@@ -82,6 +82,7 @@ pub struct Settings {
     pub save_shortcut: Option<Shortcut>,
     pub record_shortcut: Option<Shortcut>,
     pub color_shortcut: Option<Shortcut>,
+    pub text_shortcut: Option<Shortcut>,
     /// What the main shortcut does with a selection.
     pub then: Then,
     /// Seconds to wait after a shortcut.
@@ -109,6 +110,7 @@ pub struct Settings {
     pub color_picker: bool,
     /// How the color picker writes a color.
     pub color_format: ColorFormat,
+    pub copy_text: bool,
     /// The user's own shell command, which runs after each copy or save.
     pub command: Option<String>,
     /// Where to save. `None` asks every time.
@@ -138,6 +140,7 @@ impl Default for Settings {
             save_shortcut: None,
             record_shortcut: None,
             color_shortcut: None,
+            text_shortcut: None,
             then: Then::Choose,
             delay: 0,
             highlight_windows: true,
@@ -155,6 +158,7 @@ impl Default for Settings {
             recording: true,
             color_picker: false,
             color_format: ColorFormat::Hex,
+            copy_text: false,
             command: None,
             folder: None,
             last_folder: None,
@@ -229,13 +233,19 @@ pub enum Switch {
     Screenshots,
     Recording,
     ColorPicker,
+    CopyText,
 }
 
 impl Switch {
     /// The tools, in the order in which the user sees them.
-    pub const TOOLS: [Self; 3] = [Self::Screenshots, Self::Recording, Self::ColorPicker];
+    pub const TOOLS: [Self; 4] = [
+        Self::Screenshots,
+        Self::Recording,
+        Self::ColorPicker,
+        Self::CopyText,
+    ];
 
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::HighlightWindows,
         Self::Magnifier,
         Self::Pointer,
@@ -250,6 +260,7 @@ impl Switch {
         Self::Screenshots,
         Self::Recording,
         Self::ColorPicker,
+        Self::CopyText,
     ];
 
     /// What the user reads. Only the tools have a name.
@@ -258,6 +269,7 @@ impl Switch {
             Self::Screenshots => "Screenshots",
             Self::Recording => "Recording",
             Self::ColorPicker => "Color Picker",
+            Self::CopyText => "Copy Text",
             _ => "",
         }
     }
@@ -280,6 +292,7 @@ impl Switch {
             Self::Screenshots => ("toolbox", "screenshots"),
             Self::Recording => ("toolbox", "recording"),
             Self::ColorPicker => ("toolbox", "color_picker"),
+            Self::CopyText => ("toolbox", "copy_text"),
         }
     }
 }
@@ -290,11 +303,12 @@ pub struct Tools {
     pub screenshots: bool,
     pub recording: bool,
     pub color_picker: bool,
+    pub copy_text: bool,
 }
 
 impl Tools {
     pub fn any(self) -> bool {
-        self.saves() || self.color_picker
+        self.saves() || self.color_picker || self.copy_text
     }
 
     /// Whether one is on that saves files.
@@ -312,6 +326,7 @@ const SHORTCUT_KEYS: [&str; Purpose::COUNT] = [
     "save_shortcut",
     "record_shortcut",
     "color_shortcut",
+    "text_shortcut",
 ];
 
 impl Settings {
@@ -331,6 +346,7 @@ impl Settings {
             Switch::Screenshots => self.screenshots,
             Switch::Recording => self.recording,
             Switch::ColorPicker => self.color_picker,
+            Switch::CopyText => self.copy_text,
         }
     }
 
@@ -350,6 +366,7 @@ impl Settings {
             Switch::Screenshots => &mut self.screenshots,
             Switch::Recording => &mut self.recording,
             Switch::ColorPicker => &mut self.color_picker,
+            Switch::CopyText => &mut self.copy_text,
         }
     }
 
@@ -360,6 +377,7 @@ impl Settings {
             Purpose::Save => self.save_shortcut,
             Purpose::Record => self.record_shortcut,
             Purpose::Color => self.color_shortcut,
+            Purpose::Text => self.text_shortcut,
         }
     }
 
@@ -377,13 +395,14 @@ impl Settings {
             Purpose::Save => Then::Save,
             Purpose::Record => Then::Record,
             Purpose::Color => Then::Color,
+            Purpose::Text => Then::Text,
         }
     }
 
     /// How long to wait after this shortcut, in seconds. The delay is for pictures of open menus.
     pub fn delay_for(&self, purpose: Purpose) -> u32 {
         match purpose {
-            Purpose::Record | Purpose::Color => 0,
+            Purpose::Record | Purpose::Color | Purpose::Text => 0,
             Purpose::Choose | Purpose::Copy | Purpose::Save => self.delay,
         }
     }
@@ -393,6 +412,7 @@ impl Settings {
             screenshots: self.screenshots,
             recording: self.recording,
             color_picker: self.color_picker,
+            copy_text: self.copy_text,
         }
     }
 
@@ -418,6 +438,7 @@ impl Settings {
             Change::Shortcut(Purpose::Save, shortcut) => self.save_shortcut = *shortcut,
             Change::Shortcut(Purpose::Record, shortcut) => self.record_shortcut = *shortcut,
             Change::Shortcut(Purpose::Color, shortcut) => self.color_shortcut = *shortcut,
+            Change::Shortcut(Purpose::Text, shortcut) => self.text_shortcut = *shortcut,
             Change::Then(then) => self.then = *then,
             Change::Delay(seconds) => self.delay = *seconds,
             Change::Switch(switch, on) => *self.switch(*switch) = *on,
@@ -457,6 +478,7 @@ impl Settings {
             (SHORTCUT_KEYS[2], &mut settings.save_shortcut),
             (SHORTCUT_KEYS[3], &mut settings.record_shortcut),
             (SHORTCUT_KEYS[4], &mut settings.color_shortcut),
+            (SHORTCUT_KEYS[5], &mut settings.text_shortcut),
         ] {
             let get = |item: &Item| match item.as_str()? {
                 "" => Some(None),
@@ -959,6 +981,19 @@ mod tests {
                 prop_assert!(Settings::parse(&new).is_ok());
             }
         }
+    }
+
+    #[test]
+    fn copying_text_has_to_be_turned_on() {
+        let off = "text_shortcut = \"ctrl+alt+t\"\n";
+        let (settings, bad) = Settings::parse(off).unwrap();
+        assert!(bad.is_empty() && !settings.tools().copy_text);
+        assert_eq!(settings.active_shortcut(Purpose::Text), None);
+        let new = edit(off, &Change::Switch(Switch::CopyText, true)).unwrap();
+        let (settings, _) = Settings::parse(&new).unwrap();
+        assert!(settings.active_shortcut(Purpose::Text).is_some());
+        assert_eq!(settings.then_for(Purpose::Text), Then::Text);
+        assert_eq!(settings.delay_for(Purpose::Text), 0);
     }
 
     #[test]

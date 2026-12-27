@@ -16,6 +16,13 @@ const PROGRAM: &str = "tesseract";
 const MISSING: &str = "boomrust reads text with Tesseract, which is not installed. Install the \
                        package \"tesseract-ocr\" (\"tesseract\" on Fedora and Arch), and try again.";
 
+/// What the user has to do before text can be read, as far as that is known without trying.
+pub fn problem() -> Option<&'static str> {
+    let folders = std::env::var_os("PATH").unwrap_or_default();
+    let is_there = std::env::split_paths(&folders).any(|folder| folder.join(PROGRAM).is_file());
+    (!is_there).then_some(MISSING)
+}
+
 /// The text in the picture, one line per line. Takes up to a few seconds, so call it from
 /// a background thread.
 pub fn recognize(picture: &Picture) -> Result<String, String> {

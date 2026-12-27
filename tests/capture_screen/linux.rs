@@ -661,6 +661,32 @@ fn pick_colors(desktop: &Desktop, program: &Program) {
     println!("ok: a click copies the color of the pixel, and so does Enter");
 }
 
+/// Copies the text of a window that is really on the screen.
+fn copy_text(desktop: &Desktop, program: &Program) {
+    program.run(&["settings"]);
+    wait_until("the settings", || has_window(desktop));
+    sleep(Duration::from_secs(4));
+    program.run(&["text"]);
+    wait_until("the capture screen", || {
+        program.helper("--select").is_some()
+    });
+    sleep(Duration::from_secs(2));
+    let (width, height) = desktop.size;
+    desktop.drag((20, 40), (width as i16 - 20, height as i16 - 20));
+    wait_until("the text", || {
+        clipboard::text().is_some_and(|text| text.contains("After selecting"))
+    });
+    wait_until("the end of the process that reads", || {
+        program.helper("--read").is_none()
+    });
+    desktop.keys(&[CONTROL, W]);
+    wait_until("the settings to close", || {
+        program.helper("--window settings").is_none()
+    });
+    wait_until("the end of the window", || desktop.is_free());
+    println!("ok: the text of a window is copied");
+}
+
 fn pin(desktop: &Desktop, program: &Program) {
     start_capture(desktop, program);
     desktop.drag((100, 100), (299, 249));
@@ -962,10 +988,10 @@ fn tray(program: &mut Program) {
     };
     let answer = call("GetLayout", (0, -1, Vec::new()));
     let (_, (_, _, lines)): (u32, panel::Layout) = answer.body().deserialize().unwrap();
-    assert_eq!(lines.len(), 15);
+    assert_eq!(lines.len(), 16);
     println!("ok: a panel gets the icon and its menu");
     // The last line is "Quit".
-    let body = (16, "clicked", zbus::Variant::from(0), 0u32);
+    let body = (17, "clicked", zbus::Variant::from(0), 0u32);
     let to = Some(name.as_str());
     let on = Some("com.canonical.dbusmenu");
     // It may be gone before it has answered.
@@ -1060,6 +1086,7 @@ pub fn main() {
     save(&desktop, &program);
     command_line(&desktop, &program);
     pick_colors(&desktop, &program);
+    copy_text(&desktop, &program);
     pin(&desktop, &program);
     measure(&desktop, &program);
     if let Some(captures) = std::env::var("BOOMRUST_SOAK")

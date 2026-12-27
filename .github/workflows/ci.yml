@@ -106,7 +106,7 @@ jobs:
           # On this virtual Mac, Apple's text recognition only gives an error (CRImageReaderError 9).
           # It works on a real one with macOS 27, and the macOS 15 job runs these tests.
           - runner: xcode-27
-            skip: --skip platform::macos::recognize
+            skip: --skip platform::macos::recognize --skip a_process_finds_nothing
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     defaults:

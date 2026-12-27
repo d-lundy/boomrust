@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/images/icon.png" width="112" alt="">
   <h1>boomrust</h1>
-  <p><b>A small, fast toolbox for macOS, Windows and Linux: screenshots, screen recordings and a color picker.</b></p>
+  <p><b>A small, fast toolbox for macOS, Windows and Linux: screenshots, screen recordings, a color picker, and text from the screen.</b></p>
   <p>
     <a href="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
     <a href="https://github.com/d-lundy/boomrust/actions/workflows/release.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/release.yml/badge.svg?branch=main" alt="Release build"></a>
@@ -31,9 +31,15 @@
 
 ## What it does
 
-boomrust has three tools: **Screenshots**, **Recording** and **Color Picker**. Turn on only what you need, in Settings under
-**Tools**. A tool that is off is not in the menu, its shortcut is free for other apps, and nothing of it runs. The color
-picker is off at first.
+boomrust has four tools. Turn on only what you need, in Settings under **Tools**. A tool that is off is not in the menu, its
+shortcut is free for other apps, and nothing of it runs.
+
+| Tool | | On at first |
+| --- | --- | --- |
+| **Screenshots** | Capture a part of the screen, draw on it, copy, save or pin it | yes |
+| **Recording** | Record a part of the screen as a video | yes |
+| **Color Picker** | Click anywhere on the screen to copy its color | no |
+| **Copy Text** | Copy the text or the QR code in a part of the screen | no |
 
 Press **Ctrl+Shift+X**, then drag an area or click a window. On the Mac, that is Control, not Command. You can choose
 another key in Settings. On some Linux desktops, you set the key in the desktop's own settings:
@@ -200,6 +206,7 @@ boomrust picture.png       # edit a picture
 boomrust capture --copy    # capture and copy at once; also --save
 boomrust record            # choose an area and record it
 boomrust color             # click a color to copy it
+boomrust text              # select an area to copy its text
 boomrust --help            # everything else
 ```
 

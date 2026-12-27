@@ -36,7 +36,7 @@ mod tray;
 
 use app::on_main_thread;
 pub use app::{main_thread, run as run_tray};
-pub use recognize::recognize;
+pub use recognize::{codes, problem as text_problem, recognize};
 
 #[global_allocator]
 static ALLOCATOR: memory::Allocator = memory::Allocator;

@@ -74,6 +74,7 @@ fn shortcuts_can_say_what_to_do(mtm: MainThreadMarker) {
         (Then::Save, Outcome::Save(DRAGGED)),
         (Then::Both, Outcome::CopyAndSave(DRAGGED)),
         (Then::Record, Outcome::Record(DRAGGED)),
+        (Then::Text, Outcome::Text(DRAGGED)),
     ] {
         let screen = Driver::open(mtm, Options { then, ..ALL_ON });
         screen.drag((50.0, 40.0), (300.0, 200.0));
@@ -109,6 +110,17 @@ fn a_tool_that_is_off_can_not_be_used(mtm: MainThreadMarker) {
     assert_eq!(screen.key(36, "\r", NONE), None);
     screen.mouse(NSEventType::LeftMouseUp, (300.0, 200.0));
     assert_eq!(OUTCOME.take(), Some(Outcome::Record(DRAGGED)));
+    drop(screen);
+
+    let then = Then::Text;
+    let screen = Driver::open(mtm, Options { then, ..ALL_ON });
+    screen.mouse(NSEventType::LeftMouseDown, (50.0, 40.0));
+    screen.mouse(NSEventType::LeftMouseDragged, (300.0, 200.0));
+    for (code, key) in COPIES.into_iter().chain([(15, "r")]) {
+        assert_eq!(screen.key(code, key, COMMAND), None, "{key}");
+    }
+    screen.mouse(NSEventType::LeftMouseUp, (300.0, 200.0));
+    assert_eq!(OUTCOME.take(), Some(Outcome::Text(DRAGGED)));
 }
 
 /// Nothing is selected. A click takes the color of one pixel.

@@ -92,6 +92,7 @@ fn shortcuts_can_say_what_to_do(mt: MainThread) {
         (Then::Save, Outcome::Save(DRAGGED)),
         (Then::Both, Outcome::CopyAndSave(DRAGGED)),
         (Then::Record, Outcome::Record(DRAGGED)),
+        (Then::Text, Outcome::Text(DRAGGED)),
     ] {
         let screen = Driver::open(mt, Options { then, ..ALL_ON });
         screen.drag((100, 80), (599, 399));
@@ -124,6 +125,17 @@ fn a_tool_that_is_off_can_not_be_used(mt: MainThread) {
     assert_eq!(screen.key(VK_RETURN.0, &[]), None);
     screen.send(WM_LBUTTONUP, 0, (599, 399));
     assert_eq!(OUTCOME.take(), Some(Outcome::Record(DRAGGED)));
+    drop(screen);
+
+    let then = Then::Text;
+    let screen = Driver::open(mt, Options { then, ..ALL_ON });
+    screen.send(WM_LBUTTONDOWN, 1, (100, 80));
+    screen.send(WM_MOUSEMOVE, 1, (599, 399));
+    for key in b"CSEPR" {
+        assert_eq!(screen.key((*key).into(), &[CONTROL]), None);
+    }
+    screen.send(WM_LBUTTONUP, 0, (599, 399));
+    assert_eq!(OUTCOME.take(), Some(Outcome::Text(DRAGGED)));
 }
 
 /// Nothing is selected. A click takes the color of one pixel.

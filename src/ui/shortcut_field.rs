@@ -264,11 +264,13 @@ impl ShortcutField {
                 let action = match purpose {
                     Purpose::Record => "record",
                     Purpose::Color => "color",
+                    Purpose::Text => "text",
                     Purpose::Choose | Purpose::Copy | Purpose::Save => "capture",
                 };
                 let other = if self.outside.has_tray() {
                     let verb = match purpose {
                         Purpose::Color => "pick a color",
+                        Purpose::Text => "copy text",
                         _ => action,
                     };
                     format!("{verb} from the {} icon", words::TRAY)
@@ -315,6 +317,7 @@ fn describe(purpose: Purpose) -> (&'static str, &'static str) {
         Purpose::Save => "the save shortcut",
         Purpose::Record => "the record shortcut",
         Purpose::Color => "the color shortcut",
+        Purpose::Text => "the text shortcut",
     };
     (purpose.name(), name)
 }
@@ -422,32 +425,45 @@ impl ShortcutField {
     }
 
     fn of_user(&self, colors: Colors, cx: &mut Context<Self>) -> Div {
-        let can_capture = self.purposes.contains(&Purpose::Choose);
-        let can_record = self.purposes.contains(&Purpose::Record);
-        let can_pick = self.purposes.contains(&Purpose::Color);
-        let action = match (can_capture, can_record) {
-            (true, _) => "capture",
-            (false, true) => "record",
-            (false, false) => "color",
-        };
-        let (steps, command) = self.outside.shortcut_steps(action);
-        let mut advice = match can_capture {
-            true => format!(
-                "On other desktops, boomrust uses {}. Add --copy or --save to the command to copy or \
-                 save at once.",
-                Shortcut::default().symbols()
+        // The words for the command, what else they do, and what to know if they come first.
+        let first = format!(
+            "On other desktops, boomrust uses {}. Add --copy or --save to the command to copy or save at \
+             once.",
+            Shortcut::default().symbols()
+        );
+        let mut actions = [
+            (Purpose::Choose, "capture", "captures", first.as_str()),
+            (
+                Purpose::Record,
+                "record",
+                "records",
+                "The same command stops a recording.",
             ),
-            false if can_record => "The same command stops a recording.".into(),
-            false => "The color that you click is copied.".into(),
-        };
-        if can_capture && can_record {
-            advice.push_str(" With “record” instead of “capture”, it records.");
-        }
-        if can_pick && (can_capture || can_record) {
+            (
+                Purpose::Color,
+                "color",
+                "picks a color",
+                "The color that you click is copied.",
+            ),
+            (
+                Purpose::Text,
+                "text",
+                "copies text",
+                "The text in the area that you select is copied.",
+            ),
+        ]
+        .into_iter()
+        .filter(|(purpose, ..)| self.purposes.contains(purpose));
+        let (_, action, _, advice) = actions
+            .next()
+            .unwrap_or((Purpose::Choose, "capture", "", ""));
+        let mut advice = String::from(advice);
+        for (_, other, does, _) in actions {
             advice.push_str(&format!(
-                " With “color” instead of “{action}”, it picks a color."
+                " With “{other}” instead of “{action}”, it {does}."
             ));
         }
+        let (steps, command) = self.outside.shortcut_steps(action);
         let copy = command.clone();
         div()
             .flex()

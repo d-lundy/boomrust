@@ -36,6 +36,7 @@ use crate::core::{
     last_areas::LastAreas,
     message::{FromWindow, ToWindow},
     picture::Picture,
+    reading::Found,
     recording::Recording,
     request::Request,
     selection::{PixelRect, PointRect},
@@ -43,7 +44,7 @@ use crate::core::{
     shortcut::{Purpose, Shortcut, Then},
     update,
 };
-use crate::platform::updates;
+use crate::platform::{reader, updates};
 
 enum Capture {
     Idle,
@@ -374,6 +375,7 @@ fn run_command_now(command: Command) {
         Command::CaptureIn(seconds) => count_down(seconds, settings().then),
         Command::Record => after(MENU_FADE, || start_capture_for(Then::Record)),
         Command::PickColor => after(MENU_FADE, || start_capture_for(Then::Color)),
+        Command::CopyText => after(MENU_FADE, || start_capture_for(Then::Text)),
         Command::OpenImage => {
             open_window("open");
         }
@@ -935,8 +937,7 @@ fn start_capture() {
 
 fn start_capture_for(then: Then) {
     timing::mark("trigger");
-    // A color can also be picked during a recording.
-    if then != Then::Color && stop_recording(false) {
+    if !then.only_reads() && stop_recording(false) {
         return;
     }
     // A dialog would be in the picture, and under the capture screen.
@@ -967,8 +968,7 @@ fn start_capture_for(then: Then) {
 fn show_capture(mt: MainThread) {
     let settings = settings();
     let then = with_app(|app| app.then).unwrap_or_default();
-    // The pointer would hide the pixel under it.
-    match capture::take(settings.pointer && then != Then::Color) {
+    match capture::take(settings.pointer && !then.only_reads()) {
         Ok(shot) => {
             // They may have been changed by hand.
             use_switches(&settings);
@@ -1054,6 +1054,7 @@ fn finish_now(outcome: Outcome) {
         | Outcome::Save(area)
         | Outcome::CopyAndSave(area)
         | Outcome::Pin(area)
+        | Outcome::Text(area)
         | Outcome::Edit(area) => area,
     };
     remember_area(screen.shot(), area);
@@ -1067,6 +1068,10 @@ fn finish_now(outcome: Outcome) {
         Outcome::Edit(_) => {
             drop(screen);
             return open_editor(next_editor, picture);
+        }
+        Outcome::Text(_) => {
+            drop((screen, next_editor));
+            return copy_text_in(picture, frame);
         }
         Outcome::Pin(_) => {
             // It stays where it was on the screen.
@@ -1109,6 +1114,40 @@ fn finish_now(outcome: Outcome) {
     screen.show_again();
     with_app(|app| app.capture = Capture::Selecting(screen));
     prepare_editor();
+}
+
+/// Copies the text or the QR code in the picture.
+fn copy_text_in(picture: Picture, screen: Display) {
+    if settings().confirmations {
+        // It stays until there is an answer.
+        let timer = show_notice(screen, "Reading the text…");
+        // On a Mac, the first time after an update can take 15 seconds.
+        after(3000, move || {
+            if with_app(|app| app.timer) == timer {
+                show_notice(screen, "Still reading the text…");
+            }
+        });
+    }
+    reader::read(picture, move |answer| {
+        run_soon(move || text_arrived(answer))
+    });
+}
+
+fn text_arrived(answer: Result<Found, String>) {
+    let screen = capture::under_pointer();
+    with_app(|app| {
+        app.timer += 1;
+        app.notice = None;
+    });
+    match answer {
+        Ok(found) => match found.text().map(clipboard::copy_text) {
+            Some(Ok(())) => tell(screen, &found.says()),
+            // Otherwise it would look as if something was copied.
+            None => tell_always(screen, &found.says()),
+            Some(Err(reason)) => say("The text could not be copied", reason),
+        },
+        Err(reason) => say("The text could not be read", reason),
+    }
 }
 
 fn remember_area(shot: &Shot, area: PixelRect) {
@@ -1393,15 +1432,23 @@ fn save_recording(path: &Path) {
 
 /// Shows for a moment that something is done, unless the user turned that off.
 fn tell(screen: Display, text: &str) {
-    if !settings().confirmations {
-        return;
+    if settings().confirmations {
+        tell_always(screen, text);
     }
+}
+
+/// Shows it until something else takes its place.
+fn show_notice(screen: Display, text: &str) -> Option<u32> {
     let mt = main_thread();
-    let timer = with_app(|app| {
+    with_app(|app| {
         app.timer += 1;
         app.notice = Notice::show(mt, screen, text, 20.0);
         app.timer
-    });
+    })
+}
+
+fn tell_always(screen: Display, text: &str) {
+    let timer = show_notice(screen, text);
     after(1200, move || {
         with_app(|app| {
             if Some(app.timer) == timer {

@@ -29,13 +29,14 @@ use crate::core::{
     files::{self, Target},
     message::{FromWindow, ToWindow},
     picture::Picture,
+    reading::Found,
     request::Request,
     selection::PointRect,
     settings::{Change, Settings, Switch, Tools},
     shortcut::{Keeper, Purpose, Shortcut, Then},
     update,
 };
-use crate::platform::updates;
+use crate::platform::{reader, updates};
 
 enum Capture {
     Idle,
@@ -334,6 +335,7 @@ fn run_command_now(command: Command) {
         Command::CaptureIn(seconds) => count_down(seconds, settings().then),
         Command::Record => after(MENU_FADE, || start_capture_for(Then::Record)),
         Command::PickColor => after(MENU_FADE, || start_capture_for(Then::Color)),
+        Command::CopyText => after(MENU_FADE, || start_capture_for(Then::Text)),
         Command::OpenImage => {
             open_window("open");
         }
@@ -950,8 +952,7 @@ fn start_capture_for(then: Then) {
 /// The token lets the capture screen have the keyboard on desktops that are strict about that.
 fn start_capture_with(then: Then, token: Option<String>) {
     timing::mark("trigger");
-    // A color can also be picked during a recording.
-    if then != Then::Color && stop_recording(false) {
+    if !then.only_reads() && stop_recording(false) {
         return;
     }
     // A dialog would be in the picture, and under the capture screen.
@@ -1045,6 +1046,11 @@ fn selected(news: News, picture: Option<Picture>) {
             end_selecting();
             return open_editor(next_editor, picture);
         }
+        select::Wish::Text => {
+            end_selecting();
+            drop(next_editor);
+            return copy_text_in(picture);
+        }
         select::Wish::Pin => {
             end_selecting();
             // It stays where it was on the screen.
@@ -1084,6 +1090,39 @@ fn selected(news: News, picture: Option<Picture>) {
             selecting.show_again();
         }
     });
+}
+
+/// Copies the text or the QR code in the picture.
+fn copy_text_in(picture: Picture) {
+    if settings().confirmations {
+        // It stays until there is an answer.
+        let timer = show_notice("Reading the text…");
+        // On a Mac, the first time after an update can take 15 seconds.
+        after(3000, move || {
+            if with_app(|app| app.timer) == timer {
+                show_notice("Still reading the text…");
+            }
+        });
+    }
+    reader::read(picture, move |answer| {
+        run_soon(move || text_arrived(answer))
+    });
+}
+
+fn text_arrived(answer: Result<Found, String>) {
+    with_app(|app| {
+        app.timer += 1;
+        app.notice = None;
+    });
+    match answer {
+        Ok(found) => match found.text().map(clipboard::copy_text) {
+            Some(Ok(())) => tell(&found.says()),
+            // Otherwise it would look as if something was copied.
+            None => tell_always(&found.says()),
+            Some(Err(reason)) => say("The text could not be copied", reason),
+        },
+        Err(reason) => say("The text could not be read", reason),
+    }
 }
 
 fn is_done(text: &str, path: Option<PathBuf>) {
@@ -1358,14 +1397,22 @@ fn save_recording(path: &Path) {
 
 /// Shows for a moment that something is done, unless the user turned that off.
 fn tell(text: &str) {
-    if !settings().confirmations {
-        return;
+    if settings().confirmations {
+        tell_always(text);
     }
-    let timer = with_app(|app| {
+}
+
+/// Shows it until something else takes its place.
+fn show_notice(text: &str) -> Option<u32> {
+    with_app(|app| {
         app.timer += 1;
         app.notice = Notice::show(text, app.notice.take());
         app.timer
-    });
+    })
+}
+
+fn tell_always(text: &str) {
+    let timer = show_notice(text);
     after(1200, move || {
         with_app(|app| {
             if Some(app.timer) == timer {

@@ -146,6 +146,8 @@ futures-lite v2.7.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/futures-lit
 futures-sink v0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs
 futures-task v0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs
 futures-util v0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs
+g2p v1.2.3 | MIT/Apache-2.0 | https://github.com/WanzenBug/g2p
+g2poly v1.2.3 | MIT/Apache-2.0 | https://github.com/WanzenBug/g2p
 gethostname v1.1.0 | Apache-2.0 | https://codeberg.org/swsnr/gethostname.rs.git
 getrandom v0.3.4 | MIT OR Apache-2.0 | https://github.com/rust-random/getrandom
 getrandom v0.4.4 | MIT OR Apache-2.0 | https://github.com/rust-random/getrandom
@@ -223,6 +225,7 @@ linux-raw-sys v0.12.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | ht
 litemap v0.8.3 | Unicode-3.0 | https://github.com/unicode-org/icu4x
 lock_api v0.4.14 | MIT OR Apache-2.0 | https://github.com/Amanieu/parking_lot
 log v0.4.35 | MIT OR Apache-2.0 | https://github.com/rust-lang/log
+lru v0.18.5 | MIT | https://github.com/jeromefroe/lru-rs.git
 lyon_geom v1.0.20 | MIT OR Apache-2.0 | https://github.com/nical/lyon
 lyon_path v1.0.19 | MIT OR Apache-2.0 | https://github.com/nical/lyon
 mach2 v0.6.0 | BSD-2-Clause OR MIT OR Apache-2.0 | https://github.com/JohnTitor/mach2
@@ -327,6 +330,7 @@ renderdoc-sys v1.1.0 | MIT OR Apache-2.0 | https://github.com/ebkalderon/renderd
 resvg v0.49.0 | Apache-2.0 OR MIT | https://github.com/linebender/resvg
 rgb v0.8.53 | MIT | https://github.com/kornelski/rust-rgb
 roxmltree v0.21.3 | MIT OR Apache-2.0 | https://github.com/RazrFalcon/roxmltree
+rqrr v0.11.0 | (MIT OR Apache-2.0) AND ISC | https://github.com/WanzenBug/rqrr
 rustc-demangle v0.1.28 | MIT/Apache-2.0 | https://github.com/rust-lang/rustc-demangle
 rustc-hash v1.1.0 | Apache-2.0/MIT | https://github.com/rust-lang-nursery/rustc-hash
 rustc-hash v2.1.5 | Apache-2.0 OR MIT | https://github.com/rust-lang/rustc-hash
@@ -723,6 +727,10 @@ futures v0.3.34, futures-channel v0.3.34, futures-core v0.3.34, futures-executor
 Copyright (c) 2016 Alex Crichton
 Copyright (c) 2017 The Tokio Authors
 
+g2p v1.2.3, g2poly v1.2.3
+The MIT License (MIT)
+Copyright (c) 2018 Moritz 'WanzenBug' Wanzenböck
+
 getrandom v0.3.4
 Copyright (c) 2018-2025 The rust-random Project Developers
 Copyright (c) 2014 The Rust Project Developers
@@ -802,6 +810,10 @@ Copyright (c) The Rust Project Developers
 
 lock_api v0.4.14, parking_lot v0.12.5, parking_lot_core v0.9.12
 Copyright (c) 2016 The Rust Project Developers
+
+lru v0.18.5
+MIT License
+Copyright (c) 2016 Jerome Froelich
 
 mach2 v0.6.0
 Copyright (c) 2019 Nick Fitzgerald, 2021 Yuki Okushi
@@ -915,6 +927,9 @@ Copyright (c) 2019 Kornel
 roxmltree v0.21.3
 The MIT License (MIT)
 Copyright (c) 2018 Yevhenii Reizner
+
+rqrr v0.11.0
+Copyright 2019 Moritz Wanzenböck <moritz@wanzenbug.xyz>
 
 same-file v1.0.6
 The MIT License (MIT)

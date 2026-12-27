@@ -33,6 +33,7 @@ pub mod timing;
 mod tray;
 mod video;
 
+pub use crate::core::qr::codes;
 pub use app::run as run_tray;
 pub use events::{MainThread, main_thread};
-pub use recognize::recognize;
+pub use recognize::{problem as text_problem, recognize};

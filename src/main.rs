@@ -21,6 +21,11 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         }
+        [order @ ("--read" | "--read-text")] => {
+            if !platform::reader::run(order == "--read") {
+                return ExitCode::FAILURE;
+            }
+        }
         #[cfg(any(target_os = "linux", windows))]
         ["--record", order, path] => {
             if !platform::recorder::run(order, path) {

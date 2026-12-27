@@ -22,6 +22,7 @@ pub enum Command {
     /// Also stops a recording.
     Record,
     PickColor,
+    CopyText,
     OpenImage,
     EditClipboard,
     ShowLastSaved,
@@ -52,6 +53,7 @@ pub struct Tray {
     later: Submenu,
     record: MenuItem,
     pick_color: MenuItem,
+    copy_text: MenuItem,
     open: MenuItem,
     clipboard: MenuItem,
     last_saved: MenuItem,
@@ -79,6 +81,7 @@ impl Tray {
         let close_pins = MenuItem::new("Close Pinned Pictures", false, None);
         let record = item("Record");
         let pick_color = item("Pick a Color");
+        let copy_text = item("Copy Text from Screen");
         let tools = item("Tools…");
         let settings = item("Settings…");
         let quit = item("Quit boomrust");
@@ -89,6 +92,7 @@ impl Tray {
             (capture.id().clone(), Command::Capture),
             (record.id().clone(), Command::Record),
             (pick_color.id().clone(), Command::PickColor),
+            (copy_text.id().clone(), Command::CopyText),
             (open.id().clone(), Command::OpenImage),
             (clipboard.id().clone(), Command::EditClipboard),
             (last_saved.id().clone(), Command::ShowLastSaved),
@@ -143,6 +147,7 @@ impl Tray {
             later,
             record,
             pick_color,
+            copy_text,
             open,
             clipboard,
             last_saved,
@@ -190,6 +195,9 @@ impl Tray {
         }
         if tools.color_picker {
             items.push(&self.pick_color);
+        }
+        if tools.copy_text {
+            items.push(&self.copy_text);
         }
         if tools.any() {
             items.push(&after_tools);

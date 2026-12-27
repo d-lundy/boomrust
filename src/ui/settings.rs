@@ -45,16 +45,18 @@ enum Tab {
     Screenshots,
     Recording,
     ColorPicker,
+    CopyText,
     Shortcuts,
     Saving,
     General,
 }
 
-const TABS: [(Tab, &str, &str); 7] = [
+const TABS: [(Tab, &str, &str); 8] = [
     (Tab::Tools, "Tools", icons::TOOLS),
     (Tab::Screenshots, "Screenshots", icons::CAPTURE),
     (Tab::Recording, "Recording", icons::RECORD),
     (Tab::ColorPicker, "Color Picker", icons::PIPETTE),
+    (Tab::CopyText, "Copy Text", icons::SCAN_TEXT),
     (Tab::Shortcuts, "Shortcuts", icons::KEYBOARD),
     (Tab::Saving, "Saving", icons::SAVE),
     (Tab::General, "General", icons::SLIDERS),
@@ -68,6 +70,7 @@ impl Tab {
             Self::Screenshots => tools.screenshots,
             Self::Recording => tools.recording,
             Self::ColorPicker => tools.color_picker,
+            Self::CopyText => tools.copy_text,
             Self::Shortcuts => tools.any(),
             Self::Saving => tools.saves(),
         }
@@ -113,6 +116,8 @@ impl SettingsWindow {
             Tab::Recording
         } else if tools.color_picker {
             Tab::ColorPicker
+        } else if tools.copy_text {
+            Tab::CopyText
         } else {
             Tab::Tools
         };
@@ -592,24 +597,9 @@ impl SettingsWindow {
                 .child(words("color-example", example).text_color(colors.quiet))
                 .into_any_element(),
         ];
-        // Otherwise they are on the page for saving, which counts for all tools.
-        if !self.settings.tools().saves() {
-            all.push(self.switch(
-                Switch::Confirmations,
-                "Say when it is done",
-                None,
-                colors,
-                cx,
-            ));
-        }
-        let start = if self.outside.has_tray() {
-            format!("Choose Pick a Color in the {}", words::TRAY_MENU)
-        } else {
-            "Use the command “boomrust color”".into()
-        };
-        let mut help = format!(
-            "{start}, or set a shortcut under Shortcuts. Then click the color. Esc cancels."
-        );
+        all.extend(self.confirmations(colors, cx));
+        let mut help = self.how_to_start("Pick a Color", "color");
+        help.push_str(" Then click the color. Esc cancels.");
         if self.settings.screenshots {
             help.push_str(" During a capture, C copies the color under the pointer, too.");
         }
@@ -617,6 +607,39 @@ impl SettingsWindow {
         let mut sections: Vec<_> = rows(all, colors).collect();
         sections.push(div().pt(px(12.0)).child(help));
         sections
+    }
+
+    /// How to copy text, and what is missing for it.
+    fn copy_text(&self, colors: Colors, cx: &mut Context<Self>) -> Vec<Div> {
+        let mut sections: Vec<_> =
+            rows(self.confirmations(colors, cx).into_iter().collect(), colors).collect();
+        let mut help = self.how_to_start("Copy Text from Screen", "text");
+        help.push_str(
+            " Then drag over the text, or click a window. If there is a QR code, what it says is \
+             copied. boomrust never opens a link from it.",
+        );
+        let above = if sections.is_empty() { 0.0 } else { 12.0 };
+        let help = words("text-help", help).text_color(colors.quiet);
+        sections.push(div().pt(px(above)).child(help));
+        let problem = self.outside.text_problem();
+        sections.extend(problem.map(|problem| alert(problem.into(), colors).pt(px(12.0))));
+        sections
+    }
+
+    /// For tools that save nothing. With others, this is on the page for saving, and counts for all.
+    fn confirmations(&self, colors: Colors, cx: &mut Context<Self>) -> Option<AnyElement> {
+        const NAME: &str = "Say when it is done";
+        let is_here = !self.settings.tools().saves();
+        is_here.then(|| self.switch(Switch::Confirmations, NAME, None, colors, cx))
+    }
+
+    fn how_to_start(&self, entry: &str, command: &str) -> String {
+        let start = if self.outside.has_tray() {
+            format!("Choose {entry} in the {}", words::TRAY_MENU)
+        } else {
+            format!("Use the command “boomrust {command}”")
+        };
+        format!("{start}, or set a shortcut under Shortcuts.")
     }
 
     fn command(&self, colors: Colors, cx: &mut Context<Self>) -> AnyElement {
@@ -810,6 +833,7 @@ impl Render for SettingsWindow {
                 }
             }
             Tab::ColorPicker => sections.extend(self.color_picker(colors, cx)),
+            Tab::CopyText => sections.extend(self.copy_text(colors, cx)),
             Tab::General => {
                 let mut all = vec![
                     switch("login", "Start at login", None, login, colors)

@@ -54,6 +54,8 @@ pub enum Outcome {
     Pin(PixelRect),
     /// Record a video of this area.
     Record(PixelRect),
+    /// Copy the text or the QR code in it.
+    Text(PixelRect),
     /// Copy the color of one pixel.
     Color(Color),
     /// The user turned this on or off. The capture goes on.
@@ -246,13 +248,17 @@ impl CaptureScreen {
     pub fn new(shot: Shot, options: Options) -> Self {
         let scale = shot.display.scale;
         let mut letters = Letters::new();
-        let is_recording = options.then == Then::Record;
-        let mut words = String::from(match (is_recording, shot.windows.is_empty()) {
-            (false, true) => "Drag, or click for everything        Alt  part of it",
-            (false, false) => "Drag, or click a window        Alt  part of it",
-            (true, true) => "To record, drag, or click for everything        Alt  part of it",
-            (true, false) => "To record, drag, or click a window        Alt  part of it",
-        });
+        let start = match options.then {
+            Then::Record => "To record, drag, or click ",
+            Then::Text => "To copy text, drag, or click ",
+            _ => "Drag, or click ",
+        };
+        let click = if shot.windows.is_empty() {
+            "for everything"
+        } else {
+            "a window"
+        };
+        let mut words = format!("{start}{click}        Alt  part of it");
         if options.last.is_some() {
             words.push_str("        R  last area");
         }
@@ -440,6 +446,7 @@ impl CaptureScreen {
             Then::Save => Outcome::Save,
             Then::Both => Outcome::CopyAndSave,
             Then::Record => Outcome::Record,
+            Then::Text => Outcome::Text,
             // Then nothing can be selected.
             Then::Color => return,
         });
@@ -452,9 +459,11 @@ impl CaptureScreen {
         };
         let outcome = outcome(area);
         // The keys belong to different tools, too.
-        let is_possible = match outcome {
-            Outcome::Record(_) => self.options.can_record,
-            _ => self.options.then != Then::Record,
+        let is_possible = match (outcome, self.options.then) {
+            (Outcome::Text(_), then) => then == Then::Text,
+            (_, Then::Text) => false,
+            (Outcome::Record(_), _) => self.options.can_record,
+            (_, then) => then != Then::Record,
         };
         if is_possible {
             self.finish(outcome);

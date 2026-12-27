@@ -37,6 +37,8 @@ pub trait Outside {
     fn copy_text(&self, text: &str) -> Result<(), String>;
     /// The function that reads text in a picture. It runs in the background.
     fn recognize(&self) -> fn(&Picture) -> Result<String, String>;
+    /// What the user has to do before text can be read.
+    fn text_problem(&self) -> Option<&'static str>;
     /// Asks the user where to save. The path always has a known extension.
     fn ask_where_to_save(
         &self,
@@ -113,6 +115,10 @@ impl Outside for Computer {
 
     fn recognize(&self) -> fn(&Picture) -> Result<String, String> {
         platform::recognize
+    }
+
+    fn text_problem(&self) -> Option<&'static str> {
+        platform::text_problem()
     }
 
     fn ask_where_to_save(

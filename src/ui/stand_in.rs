@@ -36,6 +36,7 @@ pub struct StandIn {
     pub used_by_system: RefCell<Option<Shortcut>>,
     pub fails: RefCell<bool>,
     pub permission: RefCell<fn() -> Permission>,
+    pub text_problem: RefCell<Option<&'static str>>,
     pub requests: RefCell<u32>,
     pub at_login: RefCell<bool>,
     pub keeper: RefCell<Keeper>,
@@ -58,6 +59,7 @@ impl StandIn {
             used_by_system: RefCell::default(),
             fails: RefCell::default(),
             permission: RefCell::new(|| Permission::Granted),
+            text_problem: RefCell::new(None),
             requests: RefCell::default(),
             at_login: RefCell::default(),
             keeper: RefCell::default(),
@@ -110,6 +112,10 @@ impl Outside for StandIn {
 
     fn recognize(&self) -> fn(&Picture) -> Result<String, String> {
         |picture| Ok(format!("{} wide", picture.size().0))
+    }
+
+    fn text_problem(&self) -> Option<&'static str> {
+        *self.text_problem.borrow()
     }
 
     fn ask_where_to_save(&self, _: &str, _: Format, folder: Option<&Path>) -> Answer<PathBuf> {

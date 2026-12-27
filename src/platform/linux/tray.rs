@@ -29,6 +29,7 @@ pub enum Command {
     /// Also stops a recording.
     Record,
     PickColor,
+    CopyText,
     OpenImage,
     EditClipboard,
     ShowLastSaved,
@@ -160,6 +161,7 @@ fn entries(state: &State) -> Vec<Entry> {
         screenshots,
         recording,
         color_picker,
+        copy_text,
     } = state.tools;
     let saves = state.tools.saves();
     let any = state.tools.any();
@@ -175,6 +177,7 @@ fn entries(state: &State) -> Vec<Entry> {
             .shown(screenshots),
         Entry::new(record, Command::Record).shown(recording),
         Entry::new("Pic_k a Color", Command::PickColor).shown(color_picker),
+        Entry::new("Copy Te_xt from Screen", Command::CopyText).shown(copy_text),
         line().shown(any),
         Entry::new("_Open Image…", Command::OpenImage).shown(screenshots),
         Entry::new("_Edit Clipboard Image", Command::EditClipboard).shown(screenshots),
@@ -569,16 +572,18 @@ mod tests {
         screenshots: true,
         recording: true,
         color_picker: true,
+        copy_text: true,
     };
 
     #[test]
     fn only_tools_that_are_on_are_in_the_menu() {
-        let shown = |screenshots, recording, color_picker| -> Vec<String> {
+        let shown = |screenshots, recording, color_picker, copy_text| -> Vec<String> {
             let state = State {
                 tools: Tools {
                     screenshots,
                     recording,
                     color_picker,
+                    copy_text,
                 },
                 ..State::default()
             };
@@ -591,11 +596,11 @@ mod tests {
             shown.map(|entry| entry.title.replace('_', "")).collect()
         };
         assert_eq!(
-            shown(false, false, false),
+            shown(false, false, false, false),
             ["Tools…", "Settings…", "", "Quit boomrust"]
         );
         assert_eq!(
-            shown(false, true, false),
+            shown(false, true, false, false),
             [
                 "Record",
                 "",
@@ -608,9 +613,10 @@ mod tests {
             ]
         );
         assert_eq!(
-            shown(false, false, true),
+            shown(false, false, true, true),
             [
                 "Pick a Color",
+                "Copy Text from Screen",
                 "",
                 "Tools…",
                 "Settings…",
@@ -618,8 +624,8 @@ mod tests {
                 "Quit boomrust"
             ]
         );
-        assert!(!shown(true, false, false).contains(&"Record".into()));
-        assert_eq!(shown(true, true, true).len(), 15);
+        assert!(!shown(true, false, false, false).contains(&"Record".into()));
+        assert_eq!(shown(true, true, true, true).len(), 16);
     }
 
     #[test]
@@ -634,8 +640,8 @@ mod tests {
         assert_eq!(title(203), Some("_10 Seconds".into()));
         assert_eq!(title(3), Some("_Record".into()));
         assert_eq!(title(4), Some("Pic_k a Color".into()));
-        assert_eq!(title(1105), Some("Play Sound".into()));
-        for wrong in [0, -1, 14, 17, 101, 200, 204, i32::MIN, i32::MAX] {
+        assert_eq!(title(1205), Some("Play Sound".into()));
+        for wrong in [0, -1, 15, 18, 101, 200, 204, i32::MIN, i32::MAX] {
             assert_eq!(title(wrong), None, "{wrong}");
         }
         let recording = State {
@@ -646,7 +652,7 @@ mod tests {
         assert!(!entries(&recording)[0].is_usable);
         let all = Entry::menu("boomrust", entries(&state));
         let (_, _, lines) = layout(0, &all, -1);
-        assert_eq!(lines.len(), 15);
+        assert_eq!(lines.len(), 16);
         let (_, _, lines) = layout(0, &all, 0);
         assert!(lines.is_empty());
         let update = State {
@@ -654,9 +660,9 @@ mod tests {
             ..state.clone()
         };
         let command = |number| find(entries(&update), number).and_then(|entry| entry.command);
-        assert_eq!(command(14), Some(Command::Update));
-        assert_eq!(command(16), Some(Command::Quit));
-        let look = find(entries(&state), 8).unwrap().look();
+        assert_eq!(command(15), Some(Command::Update));
+        assert_eq!(command(17), Some(Command::Quit));
+        let look = find(entries(&state), 9).unwrap().look();
         assert_eq!(look.get("enabled"), Some(&OwnedVariant::from(false)));
     }
 }

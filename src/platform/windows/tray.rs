@@ -43,6 +43,7 @@ pub enum Command {
     /// Also stops a recording.
     Record,
     PickColor,
+    CopyText,
     OpenImage,
     EditClipboard,
     ShowLastSaved,
@@ -275,6 +276,7 @@ impl Request {
                 screenshots,
                 recording,
                 color_picker,
+                copy_text,
             } = self.tools;
             if screenshots {
                 let capture = usable(!self.is_recording);
@@ -298,6 +300,9 @@ impl Request {
             }
             if color_picker {
                 add(menu, "Pic&k a Color", MF_STRING, Command::PickColor);
+            }
+            if copy_text {
+                add(menu, "Copy Te&xt from Screen", MF_STRING, Command::CopyText);
             }
             if self.tools.any() {
                 line();

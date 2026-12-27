@@ -26,16 +26,19 @@ pub enum Purpose {
     Record,
     /// Pick a color from the screen.
     Color,
+    /// Copy the text or the QR code in an area.
+    Text,
 }
 
 impl Purpose {
-    pub const COUNT: usize = 5;
+    pub const COUNT: usize = 6;
     pub const ALL: [Self; Self::COUNT] = [
         Self::Choose,
         Self::Copy,
         Self::Save,
         Self::Record,
         Self::Color,
+        Self::Text,
     ];
 
     /// What the user reads.
@@ -46,6 +49,7 @@ impl Purpose {
             Self::Save => "Capture and save",
             Self::Record => "Record",
             Self::Color => "Pick a color",
+            Self::Text => "Copy text",
         }
     }
 
@@ -59,6 +63,7 @@ impl Purpose {
         match self {
             Self::Record => Switch::Recording,
             Self::Color => Switch::ColorPicker,
+            Self::Text => Switch::CopyText,
             Self::Choose | Self::Copy | Self::Save => Switch::Screenshots,
         }
     }
@@ -70,6 +75,7 @@ impl Purpose {
             Self::Save => "save",
             Self::Record => "record",
             Self::Color => "color",
+            Self::Text => "text",
         }
     }
 
@@ -102,6 +108,8 @@ pub enum Then {
     Record,
     /// Nothing is selected. A click copies the color of one pixel.
     Color,
+    /// Copy the text or the QR code in the area.
+    Text,
 }
 
 impl Then {
@@ -116,11 +124,14 @@ impl Then {
             Self::Both => "copy-and-save",
             Self::Record => "record",
             Self::Color => "color",
+            Self::Text => "text",
         }
     }
 
     pub fn from_key(key: &str) -> Option<Self> {
-        let mut all = Self::ALL.into_iter().chain([Self::Record, Self::Color]);
+        let mut all = Self::ALL
+            .into_iter()
+            .chain([Self::Record, Self::Color, Self::Text]);
         all.find(|then| then.key() == key)
     }
 
@@ -129,8 +140,15 @@ impl Then {
         match self {
             Self::Record => Switch::Recording,
             Self::Color => Switch::ColorPicker,
+            Self::Text => Switch::CopyText,
             Self::Choose | Self::Copy | Self::Save | Self::Both => Switch::Screenshots,
         }
+    }
+
+    /// Whether it only takes something from the screen. That is also possible during a recording, and
+    /// the pointer would hide what is under it.
+    pub fn only_reads(self) -> bool {
+        matches!(self, Self::Color | Self::Text)
     }
 }
 

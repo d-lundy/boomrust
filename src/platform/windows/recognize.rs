@@ -10,6 +10,11 @@ use windows::{
 use super::system::reason;
 use crate::core::picture::Picture;
 
+/// What the user has to do before text can be read, as far as that is known without trying.
+pub fn problem() -> Option<&'static str> {
+    None
+}
+
 /// The text in the picture, one line per line. Takes up to a few seconds, so call it from
 /// a background thread.
 pub fn recognize(picture: &Picture) -> Result<String, String> {

@@ -271,6 +271,38 @@ fn the_color_picker_works_without_the_others(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn copying_text_works_without_the_others(cx: &mut TestAppContext) {
+    cx.update(keys::bind);
+    let outside = with_tools((false, false));
+    let on = Change::Switch(Switch::CopyText, true);
+    outside.settings_file().save(&on).unwrap();
+    let missing = "boomrust reads text with a program that is not installed.";
+    for problem in [None, Some(missing)] {
+        *outside.text_problem.borrow_mut() = problem;
+        let shared: Shared = outside.clone();
+        let (_, cx) =
+            cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
+        cx.simulate_resize(size(px(720.0), px(900.0)));
+        let tree = shown(cx);
+        assert!(
+            tree.contains("If there is a QR code"),
+            "its page is the first"
+        );
+        assert!(tree.contains("Say when it is done"));
+        assert_eq!(tree.contains(missing), problem.is_some());
+        check_controls(cx, 5);
+        check_texts(cx, "copying text");
+    }
+
+    let shared: Shared = outside.clone();
+    let (_, cx) = cx.add_window_view(|window, cx| Welcome::new(shared, window, cx));
+    cx.simulate_resize(size(px(520.0), px(900.0)));
+    let tree = shown(cx);
+    assert!(tree.contains("Copy text from the screen"));
+    assert!(tree.contains("Choose Copy Text from Screen in"));
+}
+
+#[gpui::test]
 fn tools_are_turned_on_and_off_at_once(cx: &mut TestAppContext) {
     let (view, outside, cx) = open(cx);
     // Something of each tool, which has to stay.

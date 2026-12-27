@@ -179,6 +179,7 @@ impl Render for Welcome {
             None if tools.screenshots => "Capture a part of the screen",
             None if tools.recording => "Record a part of the screen",
             None if tools.color_picker => "Pick a color from the screen",
+            None if tools.copy_text => "Copy text from the screen",
             None => "Turn on what you want to use",
         };
         let computer = words::COMPUTER;
@@ -188,7 +189,10 @@ impl Render for Welcome {
         };
         let text = match sees_windows {
             _ if !tools.any() => "While all tools are off, nothing of them runs.".into(),
-            _ if !tools.screenshots && !tools.recording => {
+            _ if !tools.saves() && !tools.color_picker => {
+                format!("Choose Copy Text from Screen in the {menu}, then drag over the text.")
+            }
+            _ if !tools.saves() => {
                 format!("Choose Pick a Color in the {menu}, then click the color to copy it.")
             }
             _ if !tools.screenshots => {

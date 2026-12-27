@@ -47,11 +47,12 @@ pub mod wayland;
 #[doc(hidden)]
 pub mod x11;
 
+pub use crate::core::qr::codes;
 pub use app::run as run_tray;
 pub use bus::APP_ID;
 use events::on_main_thread;
 pub use events::{MainThread, main_thread};
-pub use recognize::recognize;
+pub use recognize::{problem as text_problem, recognize};
 pub use tray::has_panel;
 
 #[global_allocator]

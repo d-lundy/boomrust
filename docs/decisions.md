@@ -23,11 +23,17 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **The color picker is off at first,** like every later tool. People turn on what they want.
 - **It uses the capture screen,** without the dark cover, because that would change the colors. The mouse pointer is never in that picture, because it would hide the pixel under it.
 - **`C` in the capture screen stays,** also with the color picker off. It then copies HEX, because nobody could see or change the setting.
+- **Text and QR codes are read in a process of their own,** `boomrust --read`. On a Mac, it needs about 170 MB for a moment, which are gone afterwards. A picture from the screen can hold anything, so if one makes the reader fail, the menu bar goes on.
+- **If the search for QR codes fails, boomrust reads the text alone.** `rqrr` gives up on some rare pictures that look a little like a code. Fuzzing found one.
+- **A QR code wins over the text around it.** People select the code, and often "Scan me" with it.
+- **boomrust shows what a QR code says and never opens it,** because nobody can see where a code leads. Signs that turn or hide letters are not shown.
+- **On a Mac, Vision reads QR codes. Windows and Linux use `rqrr`.** Neither system has something of its own that is always there.
+- **The first text after an update takes about 13 s on a Mac.** macOS prepares its engine once for each version of a program. After that it takes 0.2 s. boomrust says that it is still reading.
 - **The capture screen belongs to all tools that need the screen.** It chooses the area. Its buttons and keys follow the tools that are on.
 - **A tool that is off keeps its settings and its keys.** So turning it on again brings everything back. Another shortcut can't take its keys in the meantime, because then two would want the same ones.
 - **A video that was left over waits** while Recording is off. boomrust offers it at the first start with Recording on.
 - **In the settings file, the switches are under `[toolbox]`,** because `[tools]` already holds the drawing tools of the editor.
-- **On Linux, a right-click on boomrust in the list of programs always shows Capture, Record and Pick a Color,** because the desktop reads these from a fixed file. If the tool is off, boomrust says so.
+- **On Linux, a right-click on boomrust in the list of programs always shows all commands for the screen,** because the desktop reads these from a fixed file. If the tool is off, boomrust says so.
 
 ## License
 
@@ -191,7 +197,7 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **Libraries load only from Windows' own folder.** The linker flag covers those that load with the program, a call at the start covers the others. So a planted DLL next to a download can't get in.
 - **A window stays hidden until it has drawn once** (`first_frame.rs`). GPUI shows it first, so for about 0.1 s it would be empty, and Windows 11 would fade in the empty window. boomrust lets Windows hide the window's contents (DWM's "cloak") when it is about to show, and shows them after the first picture. Windows treats such a window as visible, so GPUI draws it as usual.
 - **The driver's memory is given back after drawing** (`graphics.rs`). GPUI has no way to its graphics device, so boomrust puts its own function in front of `D3D11CreateDevice`, which only passes the call on and remembers the device. This uses the linker's rules for imports and leaves GPUI's code as it is. Without it, a window needs 280 MB here instead of 60. If a GPUI update stops using that import, everything still works and only the saving is lost, without a message. So measure the editor's memory on Windows after each GPUI update.
-- **Windows has its own size limits,** 5 MB for the installer and 8.5 MB for the app, set from what was measured. The Mac keeps 4 and 7 MB.
+- **Windows has its own size limits,** 5 MB for the installer and 8.6 MB for the app, set from what was measured. It was 8.5 MB before Copy Text, whose QR reader brings 128 KB of tables for its calculations. The Mac keeps 4 and 7 MB.
 - **The installer is Inno Setup,** for one user and without an administrator. A newer one asks boomrust to quit and starts it again. If it does not quit, the installer says so and changes nothing.
 - **The uninstaller closes boomrust only after a yes.** Inno Setup asks after `InitializeUninstall`, so that is too early.
 - **Uninstalling deletes the settings, but only files boomrust knows.** A recording that was never saved stays.

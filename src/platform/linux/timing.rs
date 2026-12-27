@@ -30,6 +30,8 @@ pub fn mark(step: &'static str) {
 /// Says what runs for the tools, for the test that turns them on and off.
 pub fn tell_in_use(shortcuts: usize, listeners: usize) {
     if enabled() {
-        eprintln!("in use: {shortcuts} shortcuts, {listeners} listeners");
+        // In one piece, because windows and drivers write to the same place.
+        let line = format!("in use: {shortcuts} shortcuts, {listeners} listeners\n");
+        eprint!("{}", line.as_str());
     }
 }

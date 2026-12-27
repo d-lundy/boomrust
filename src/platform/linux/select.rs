@@ -46,6 +46,7 @@ pub enum Wish {
     Both,
     Edit,
     Pin,
+    Text,
 }
 
 /// From the capture screen to the tray.
@@ -61,12 +62,13 @@ pub enum News {
     Failed(String),
 }
 
-const WISHES: [(Wish, &str); 5] = [
+const WISHES: [(Wish, &str); 6] = [
     (Wish::Copy, "copy"),
     (Wish::Save, "save"),
     (Wish::Both, "both"),
     (Wish::Edit, "edit"),
     (Wish::Pin, "pin"),
+    (Wish::Text, "text"),
 ];
 const AGAIN: &str = "again";
 
@@ -150,7 +152,7 @@ fn select(then: Then) -> Result<(), String> {
     timing::mark("select started");
     // The tray reports problems with this file.
     let settings = system::settings_file().load().settings;
-    let (shots, mut stage) = freeze(settings.pointer && then != Then::Color)?;
+    let (shots, mut stage) = freeze(settings.pointer && !then.only_reads())?;
     timing::mark("captured");
     let last = std::fs::read_to_string(system::last_areas_file());
     let mut last = LastAreas::parse(&last.unwrap_or_default());
@@ -179,6 +181,7 @@ fn select(then: Then) -> Result<(), String> {
             Outcome::CopyAndSave(area) => (Wish::Both, area),
             Outcome::Edit(area) => (Wish::Edit, area),
             Outcome::Pin(area) => (Wish::Pin, area),
+            Outcome::Text(area) => (Wish::Text, area),
             Outcome::Record(area) => {
                 let place = shot.display.area;
                 say(&News::Record(Order {

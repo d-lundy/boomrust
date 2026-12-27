@@ -17,6 +17,7 @@ use boomrust::core::{
 const CAPTURE: &str = "cmd+ctrl+alt+shift+f19";
 const RECORD: &str = "cmd+ctrl+alt+shift+f20";
 const COLOR: &str = "cmd+ctrl+alt+shift+f18";
+const TEXT: &str = "cmd+ctrl+alt+shift+f17";
 
 struct Running(Child);
 
@@ -47,7 +48,7 @@ fn start(program: &str, folder: &Path) -> (Running, Receiver<String>) {
     let (sender, said) = channel();
     std::thread::spawn(move || {
         for line in lines.map_while(Result::ok) {
-            if let Some(rest) = line.strip_prefix("in use: ") {
+            if let Some((_, rest)) = line.split_once("in use: ") {
                 let _ = sender.send(rest.to_owned());
             }
         }
@@ -65,6 +66,7 @@ pub fn check(program: &str, each: usize, listeners: usize) {
         (Purpose::Choose, CAPTURE),
         (Purpose::Record, RECORD),
         (Purpose::Color, COLOR),
+        (Purpose::Text, TEXT),
     ] {
         let keys = keys.parse::<Shortcut>().unwrap();
         file.save(&Change::Shortcut(purpose, Some(keys))).unwrap();

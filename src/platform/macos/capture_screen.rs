@@ -58,6 +58,8 @@ pub enum Outcome {
     Pin(PixelRect),
     /// Record a video of this area.
     Record(PixelRect),
+    /// Copy the text or the QR code in it.
+    Text(PixelRect),
     /// Copy the color of one pixel.
     Color(Color),
     /// The user turned this on or off. The capture goes on.
@@ -558,6 +560,7 @@ impl View {
             Then::Save => Outcome::Save,
             Then::Both => Outcome::CopyAndSave,
             Then::Record => Outcome::Record,
+            Then::Text => Outcome::Text,
             // Then nothing can be selected.
             Then::Color => return,
         });
@@ -623,9 +626,11 @@ impl View {
         };
         let outcome = outcome(area);
         // The keys belong to different tools, too.
-        let is_possible = match outcome {
-            Outcome::Record(_) => options.can_record,
-            _ => options.then != Then::Record,
+        let is_possible = match (outcome, options.then) {
+            (Outcome::Text(_), then) => then == Then::Text,
+            (_, Then::Text) => false,
+            (Outcome::Record(_), _) => options.can_record,
+            (_, then) => then != Then::Record,
         };
         if is_possible {
             self.finish(outcome);
@@ -883,6 +888,7 @@ impl Layers {
         let hint = text();
         let mut words = String::from(match options.then {
             Then::Record => "To record, drag, or click a window        ⌥  part of it",
+            Then::Text => "To copy text, drag, or click a window        ⌥  part of it",
             Then::Color => {
                 "Click to copy the color        ← ↑ ↓ →  by one pixel        Esc  cancel"
             }

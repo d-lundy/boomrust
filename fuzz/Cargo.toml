@@ -20,6 +20,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 minisign-verify = "0.3"
 moxcms = "0.8"
 png = "0.18"
+rqrr = { version = "0.11", default-features = false }
 sha2 = "0.11"
 tiny-skia = "0.12"
 toml_edit = "0.25"
@@ -52,6 +53,13 @@ bench = false
 [[bin]]
 name = "editor"
 path = "fuzz_targets/editor.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "qr"
+path = "fuzz_targets/qr.rs"
 test = false
 doc = false
 bench = false

@@ -202,6 +202,16 @@ pub const DELETE: &str = lines!(
     r#"<path d="M3 6h18"/>"#
     r#"<path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>"#
 );
+/// `scan-text`
+pub const SCAN_TEXT: &str = lines!(
+    r#"<path d="M3 7V5a2 2 0 0 1 2-2h2"/>"#
+    r#"<path d="M17 3h2a2 2 0 0 1 2 2v2"/>"#
+    r#"<path d="M21 17v2a2 2 0 0 1-2 2h-2"/>"#
+    r#"<path d="M7 21H5a2 2 0 0 1-2-2v-2"/>"#
+    r#"<path d="M7 8h8"/>"#
+    r#"<path d="M7 12h10"/>"#
+    r#"<path d="M7 16h6"/>"#
+);
 /// `pipette`
 pub const PIPETTE: &str = lines!(
     r#"<path d="m12 9-8.414 8.414A2 2 0 0 0 3 18.828v1.344a2 2 0 0 1-.586 1.414A2 2 0 0 1 3.828 21h1.344a2 2 0 0 0 1.414-.586L15 12"/>"#

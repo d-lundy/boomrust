@@ -5,11 +5,12 @@ shows how to use it, [AGENTS.md](AGENTS.md) how to work on it, and [docs/design.
 
 ## Goal
 
-A small toolbox for everyday use on macOS, Windows and Linux. It has three tools, and each can be turned on and off:
+A small toolbox for everyday use on macOS, Windows and Linux. It has four tools, and each can be turned on and off:
 
 - **Screenshots:** capture a part of the screen, draw on it, copy, save or pin it.
 - **Recording:** record a part of the screen as a video.
 - **Color Picker:** click anywhere on the screen to copy its color.
+- **Copy Text:** copy the text or the QR code in a part of the screen.
 
 What counts for all of it:
 
@@ -43,7 +44,7 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 ### Menu bar or taskbar
 
 - One copy runs at a time. Starting boomrust again does not add a second icon.
-- The menu can capture, also after 3, 5 or 10 seconds, record, pick a color, open an image, edit the image on the clipboard, turn common
+- The menu can capture, also after 3, 5 or 10 seconds, record, pick a color, copy text, open an image, edit the image on the clipboard, turn common
   options on and off, open Tools and Settings, and quit. It has only what the tools that are on can do. It can show the last saved file in Finder or Explorer, also after a restart.
 - On Linux, some desktops have no place for the icon. There, opening boomrust again shows Settings, and the command line
   does everything else.
@@ -123,10 +124,14 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 - Every tool has a key, and a panel lists them all. Text works with input methods, such as those for Japanese and Chinese.
 - Closing with changes that were not copied or saved asks first.
 
-### Text recognition
+### Copy text
 
-boomrust copies the text in a picture, using the system's own engine. It downloads nothing. Linux has no engine of its own,
-so boomrust uses Tesseract there if it is installed, and else says how to install it.
+- It is off at first. The menu, a shortcut of its own or the command line starts it. The user selects an area or a window,
+  and its text is on the clipboard. boomrust says how many lines it copied, or that it found nothing.
+- If there is a QR code in the area, what it says is copied instead. boomrust shows it, but never opens a link from it.
+- It also works while a recording runs. The editor can copy the text of a picture, too, also with this tool off.
+- Text is read with the system's own engine. boomrust downloads nothing. Linux has no engine of its own, so boomrust uses
+  Tesseract there if it is installed, and else says how to install it. QR codes need no engine.
 
 ### Screen recording
 
@@ -211,7 +216,7 @@ values.
 | What | macOS | Windows | Linux |
 | --- | --- | --- | --- |
 | Disk image, installer or package | 4 MB | 5 MB | `.deb` 7 MB, `.tar.gz` 8.5 MB |
-| Installed app | 7 MB | 8.5 MB, without the uninstaller | program 19 MB |
+| Installed app | 7 MB | 8.6 MB, without the uninstaller | program 19 MB |
 | Memory, tray only, also 5 seconds after the last window closed | 20 MB | 20 MB | 20 MB |
 | Memory, editor with an 892x632 image, at rest | 120 MB | 120 MB | not set yet |
 | Memory, same editor, while drawing | 260 MB | 120 MB | not set yet |

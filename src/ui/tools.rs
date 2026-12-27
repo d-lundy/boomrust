@@ -16,6 +16,10 @@ fn describe(tool: Switch) -> (&'static str, &'static str) {
             "Click anywhere on the screen to copy its color",
             icons::PIPETTE,
         ),
+        Switch::CopyText => (
+            "Copy the text or the QR code in a part of the screen",
+            icons::SCAN_TEXT,
+        ),
         _ => (
             "Capture a part of the screen and draw on it",
             icons::CAPTURE,
