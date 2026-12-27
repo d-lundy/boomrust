@@ -1108,3 +1108,16 @@ async fn the_welcome_window_fits_what_it_shows(cx: &mut TestAppContext) {
         assert_eq!(now, size(px(600.0), px(800.0)));
     }
 }
+
+/// A button that goes away takes the focus with it.
+#[gpui::test]
+fn the_keyboard_works_after_a_button_is_gone(cx: &mut TestAppContext) {
+    let (_, outside, cx) = open(cx);
+    *outside.command.borrow_mut() = Some("upload".into());
+    click(cx, "Saving");
+    click(cx, "Set a command");
+    click(cx, "Remove the command");
+    assert_eq!(saved(&outside).command, None);
+    stand_in::keys(cx, "cmd-w");
+    assert!(cx.windows().is_empty());
+}

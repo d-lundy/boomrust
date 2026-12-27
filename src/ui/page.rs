@@ -7,7 +7,7 @@ use gpui::{
 };
 
 use super::{
-    controls::{BAR, Colors, TITLE, root, title_bar, window_buttons, words},
+    controls::{BAR, Colors, TITLE, keep_focus, root, title_bar, window_buttons, words},
     frame,
     keys::CloseWindow,
 };
@@ -30,9 +30,10 @@ pub struct Page {
 }
 
 impl Page {
-    pub fn new<V>(window: &mut Window, cx: &mut Context<V>) -> Self {
+    pub fn new<V: 'static>(window: &mut Window, cx: &mut Context<V>) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        keep_focus(&focus, window, cx);
         Self {
             focus,
             scroll: ScrollHandle::new(),

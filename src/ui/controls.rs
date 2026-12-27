@@ -6,10 +6,10 @@
 use std::rc::Rc;
 
 use gpui::{
-    AccessibleAction, AnyElement, App, Background, Context, Div, ElementId, FontWeight, Hsla,
-    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, Render, Role, SharedString, Stateful,
-    Toggled, Window, WindowAppearance, WindowControlArea, deferred, div, linear_color_stop,
-    linear_gradient, prelude::*, px, rgb, rgba,
+    AccessibleAction, AnyElement, App, Background, Context, Div, ElementId, FocusHandle,
+    FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, Render, Role,
+    SharedString, Stateful, Toggled, Window, WindowAppearance, WindowControlArea, deferred, div,
+    linear_color_stop, linear_gradient, prelude::*, px, rgb, rgba,
 };
 
 use crate::core::words;
@@ -164,6 +164,13 @@ pub fn root(colors: Colors) -> Div {
         .bg(colors.window)
         .on_action(|_: &NextControl, window, cx| window.focus_next(cx))
         .on_action(|_: &PreviousControl, window, cx| window.focus_prev(cx))
+}
+
+/// A button that goes away takes the focus with it, and no key would work after that. `home` gets it then.
+pub fn keep_focus<V: 'static>(home: &FocusHandle, window: &mut Window, cx: &mut Context<V>) {
+    let home = home.clone();
+    cx.on_focus_lost(window, move |_, window, cx| window.focus(&home, cx))
+        .detach();
 }
 
 /// What has the size of a window, with the usual text.

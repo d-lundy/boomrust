@@ -10,8 +10,8 @@ use gpui::{
 
 use super::{
     controls::{
-        BAR, CORNER, Colors, INNER_CORNER, Look, SMALL, alert, button, dimmed, icon_button, root,
-        title_bar, window_buttons, window_buttons_width, words,
+        BAR, CORNER, Colors, INNER_CORNER, Look, SMALL, alert, button, dimmed, icon_button,
+        keep_focus, root, title_bar, window_buttons, window_buttons_width, words,
     },
     frame, icons,
     keys::{
@@ -88,6 +88,8 @@ impl HistoryWindow {
             this.find(cx);
         })
         .detach();
+        let home = search.read(cx).focus.clone();
+        keep_focus(&home, window, cx);
         Self {
             outside,
             source,
@@ -712,7 +714,7 @@ mod tests {
         ui::{
             keys::bind,
             outside::Outside,
-            stand_in::{StandIn, check_controls, keys},
+            stand_in::{StandIn, check_controls, keys, press},
         },
     };
 
@@ -916,6 +918,23 @@ mod tests {
             keys(cx, "enter cmd-e escape");
             assert!(cx.windows().is_empty());
         }
+    }
+
+    #[gpui::test]
+    fn the_keyboard_works_after_removing_with_a_button(cx: &mut TestAppContext) {
+        let some = |ids: &[u64]| ids.iter().map(|id| picture(*id)).collect();
+        let (view, outside, cx) = open_from(Source::Recent, cx, Some(some(&[4, 5])));
+        // Past Edit.
+        keys(cx, "tab tab");
+        press(cx, "space");
+        assert_eq!(
+            *outside.sent.borrow(),
+            [FromWindow::History(Act::Remove(4))]
+        );
+        view.update(cx, |view, cx| view.show(Key::new().unwrap(), some(&[]), cx));
+        cx.run_until_parked();
+        keys(cx, "escape");
+        assert!(cx.windows().is_empty());
     }
 
     #[gpui::test]
