@@ -29,7 +29,7 @@ fuzz_target!(|input: (u8, bool, u8, &str)| {
         10 => Change::Delay(u32::from(number) % (LONGEST_DELAY + 1)),
         11 => Change::LastFolder(format!("/folder {number}").into()),
         8 => {
-            let purpose = Purpose::ALL[1 + usize::from(number) % 2];
+            let purpose = Purpose::ALL[1 + usize::from(number) % (Purpose::COUNT - 1)];
             Change::Shortcut(purpose, on.then(|| "cmd+shift+c".parse().unwrap()))
         }
         _ => Change::Shortcut(Purpose::Choose, "ctrl+shift+x".parse().ok()),

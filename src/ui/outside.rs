@@ -54,10 +54,11 @@ pub trait Outside {
     fn open_keyboard_settings(&self);
     /// Who decides which keys capture.
     fn keeper(&self) -> Keeper;
-    /// What a shortcut of the desktop has to run, if the user has to make it.
-    fn capture_command(&self) -> String;
+    /// What a shortcut of the desktop has to run, if the user has to make it. `action` is a word of
+    /// the command line, such as `capture`.
+    fn own_command(&self, action: &str) -> String;
     /// Where the user adds a shortcut in this desktop, and what has to go there.
-    fn shortcut_steps(&self) -> (&'static str, String);
+    fn shortcut_steps(&self, action: &str) -> (&'static str, String);
     /// Whether the desktop only gives one picture of all displays.
     fn has_one_picture(&self) -> bool;
     /// Whether the desktop asks which display a recording may show.
@@ -174,23 +175,23 @@ impl Outside for Computer {
     }
 
     #[cfg(target_os = "linux")]
-    fn capture_command(&self) -> String {
-        platform::system::capture_command()
+    fn own_command(&self, action: &str) -> String {
+        platform::system::own_command(action)
     }
 
     #[cfg(not(target_os = "linux"))]
-    fn capture_command(&self) -> String {
-        "boomrust capture".into()
+    fn own_command(&self, action: &str) -> String {
+        format!("boomrust {action}")
     }
 
     #[cfg(target_os = "linux")]
-    fn shortcut_steps(&self) -> (&'static str, String) {
-        platform::system::shortcut_steps()
+    fn shortcut_steps(&self, action: &str) -> (&'static str, String) {
+        platform::system::shortcut_steps(action)
     }
 
     #[cfg(not(target_os = "linux"))]
-    fn shortcut_steps(&self) -> (&'static str, String) {
-        ("", self.capture_command())
+    fn shortcut_steps(&self, action: &str) -> (&'static str, String) {
+        ("", self.own_command(action))
     }
 
     #[cfg(target_os = "linux")]

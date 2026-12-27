@@ -62,7 +62,7 @@ Recommends: curl, gstreamer1.0-pipewire, gstreamer1.0-plugins-good, gstreamer1.0
 Suggests: gstreamer1.0-plugins-bad, tesseract-ocr
 Section: graphics
 Priority: optional
-Description: Small, fast screenshot app
+Description: Small, fast toolbox: screenshots and screen recordings
  Captures a part of the screen, copies or saves it, and draws on it.
 END
 chmod -R u=rwX,go=rX "$deb"

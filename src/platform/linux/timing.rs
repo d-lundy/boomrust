@@ -15,10 +15,21 @@ fn now() -> u64 {
     time.tv_sec as u64 * 1_000_000_000 + time.tv_nsec as u64
 }
 
-pub fn mark(step: &'static str) {
+fn enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var_os("BOOMRUST_TIMING").is_some())
+}
+
+pub fn mark(step: &'static str) {
     log::step(step);
-    if *ENABLED.get_or_init(|| std::env::var_os("BOOMRUST_TIMING").is_some()) {
+    if enabled() {
         eprintln!("{} {step}", now());
+    }
+}
+
+/// Says what runs for the tools, for the test that turns them on and off.
+pub fn tell_in_use(shortcuts: usize, listeners: usize) {
+    if enabled() {
+        eprintln!("in use: {shortcuts} shortcuts, {listeners} listeners");
     }
 }

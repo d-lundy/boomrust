@@ -28,7 +28,7 @@ fn own(window: &Window) -> Option<Tiling> {
 }
 
 /// From the top, clockwise.
-fn shadow(window: &Window) -> [Pixels; 4] {
+pub fn shadow(window: &Window) -> [Pixels; 4] {
     let Some(tiling) = own(window) else {
         return [px(0.0); 4];
     };

@@ -2,7 +2,10 @@
 
 use std::{
     collections::HashMap,
-    sync::{Mutex, PoisonError},
+    future::poll_fn,
+    pin::pin,
+    sync::{Arc, Mutex, PoisonError},
+    task::{Context, Poll, Waker},
     time::Duration,
 };
 
@@ -75,6 +78,11 @@ pub fn portal(
     let interface = Some(interface.as_str());
     let answer = connection.call_method(Some(PORTAL), PORTAL_PATH, interface, method, body);
     zbus::block_on(answer)
+}
+
+/// Ends something that the portal has kept open for boomrust.
+pub fn close_session(path: &str) -> zbus::Result<()> {
+    call(PORTAL, path, "org.freedesktop.portal.Session", "Close", &()).map(drop)
 }
 
 /// Which version of an interface the portal has. `None` if it does not have it.
@@ -158,21 +166,60 @@ pub fn ask_portal<'a, B: Serialize + DynamicType>(
     })
 }
 
-/// Runs `found` on a thread of its own for every signal like this.
+/// Runs `found` on a thread of its own for every signal like this, until the result is dropped.
 pub fn listen(
     rule: MatchRule<'static>,
     found: impl Fn(Message) + Send + 'static,
-) -> zbus::Result<()> {
+) -> zbus::Result<Listening> {
     let connection = session()?;
     let mut signals = zbus::block_on(MessageStream::for_match_rule(rule, &connection, None))?;
+    let end = Arc::new(End::default());
+    let listening = Listening(end.clone());
     std::thread::spawn(move || {
         zbus::block_on(async {
-            while let Some(Ok(message)) = signals.next().await {
+            let mut ended = pin!(poll_fn(|cx| end.poll(cx)));
+            while let Some(Ok(message)) =
+                futures_lite::future::or(ended.as_mut(), signals.next()).await
+            {
                 found(message);
             }
         });
     });
-    Ok(())
+    Ok(listening)
+}
+
+/// Ends the thread that listens when it is dropped.
+pub struct Listening(Arc<End>);
+
+impl Listening {
+    pub fn until_the_end(self) {
+        std::mem::forget(self);
+    }
+}
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        let mut state = self.0.0.lock().unwrap_or_else(PoisonError::into_inner);
+        state.0 = true;
+        if let Some(waker) = state.1.take() {
+            waker.wake();
+        }
+    }
+}
+
+/// Whether listening is over, and who wants to know.
+#[derive(Default)]
+struct End(Mutex<(bool, Option<Waker>)>);
+
+impl End {
+    fn poll<T>(&self, cx: &Context) -> Poll<Option<T>> {
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if state.0 {
+            return Poll::Ready(None);
+        }
+        state.1 = Some(cx.waker().clone());
+        Poll::Pending
+    }
 }
 
 /// A path as the desktop writes it.

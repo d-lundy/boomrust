@@ -97,8 +97,9 @@ fn outcome(settings: &Settings, colors: Colors) -> Div {
         .text_size(px(10.0))
         .text_color(gpui::white());
     let done = match settings.then {
-        Then::Choose => {
-            return row.children(BUTTONS.into_iter().map(|(name, shape)| {
+        Then::Choose | Then::Record => {
+            let shown = |(name, _): &(&str, &str)| *name != "Record" || settings.recording;
+            return row.children(BUTTONS.into_iter().filter(shown).map(|(name, shape)| {
                 let is_main = name == "Copy";
                 let color = if is_main {
                     colors.on_accent

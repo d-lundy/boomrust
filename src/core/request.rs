@@ -2,10 +2,11 @@
 
 use std::path::{Path, PathBuf};
 
-use super::shortcut::Then;
+use super::{settings::Switch, shortcut::Then};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Request {
+    /// Also records.
     Capture(Then),
     /// Edit this picture.
     Edit(PathBuf),
@@ -22,13 +23,14 @@ pub enum Request {
 
 #[cfg(not(target_os = "linux"))]
 pub const HELP: &str = "\
-boomrust, a small screenshot app
+boomrust, a small toolbox: screenshots and screen recordings
 
 boomrust                     start it, or show Settings if it runs
 boomrust PICTURE             edit a PNG, JPEG or WebP picture
 boomrust capture             capture a part of the screen
 boomrust capture --copy      ... and copy it at once
 boomrust capture --save      ... and save it at once (both work together)
+boomrust record              record a part of the screen, or stop recording
 boomrust open                choose a picture to edit
 boomrust settings            show Settings
 boomrust --version           print the version
@@ -37,13 +39,14 @@ boomrust --help              print this
 
 #[cfg(target_os = "linux")]
 pub const HELP: &str = "\
-boomrust, a small screenshot app
+boomrust, a small toolbox: screenshots and screen recordings
 
 boomrust                     start it, or show Settings if it runs
 boomrust PICTURE             edit a PNG, JPEG or WebP picture
 boomrust capture             capture a part of the screen
 boomrust capture --copy      ... and copy it at once
 boomrust capture --save      ... and save it at once (both work together)
+boomrust record              record a part of the screen, or stop recording
 boomrust open                choose a picture to edit
 boomrust clipboard           edit the picture on the clipboard
 boomrust settings            show Settings
@@ -58,6 +61,7 @@ pub fn parse(arguments: &[String], folder: &Path) -> Result<Request, String> {
     match words[..] {
         ["open"] => Ok(Request::Open),
         ["settings"] => Ok(Request::Settings),
+        ["record"] => Ok(Request::Capture(Then::Record)),
         #[cfg(target_os = "linux")]
         ["clipboard"] => Ok(Request::Clipboard),
         #[cfg(target_os = "linux")]
@@ -88,6 +92,19 @@ pub fn parse(arguments: &[String], folder: &Path) -> Result<Request, String> {
 }
 
 impl Request {
+    /// The tool that this belongs to, if it belongs to one.
+    pub fn tool(&self) -> Option<Switch> {
+        match self {
+            Self::Capture(then) => Some(then.tool()),
+            Self::Edit(_) | Self::Open => Some(Switch::Screenshots),
+            #[cfg(target_os = "linux")]
+            Self::Clipboard => Some(Switch::Screenshots),
+            Self::Settings => None,
+            #[cfg(target_os = "linux")]
+            Self::Quit => None,
+        }
+    }
+
     pub fn to_line(&self) -> String {
         match self {
             Self::Capture(then) => format!("capture {}", then.key()),
@@ -146,12 +163,19 @@ mod tests {
             ask("capture --save --copy"),
             Ok(Request::Capture(Then::Both))
         );
+        assert_eq!(ask("record"), Ok(Request::Capture(Then::Record)));
         assert_eq!(ask("open"), Ok(Request::Open));
         assert_eq!(ask("settings"), Ok(Request::Settings));
         assert_eq!(ask("a.png"), Ok(Request::Edit("/here/a.png".into())));
         assert_eq!(ask("/b/a.png"), Ok(Request::Edit("/b/a.png".into())));
         assert_eq!(ask("-- -a.png"), Ok(Request::Edit("/here/-a.png".into())));
-        for wrong in ["--what", "a.png b.png", "capture --what", ""] {
+        for wrong in [
+            "--what",
+            "a.png b.png",
+            "capture --what",
+            "record --copy",
+            "",
+        ] {
             assert!(ask(wrong).is_err(), "{wrong}");
         }
     }
@@ -162,7 +186,7 @@ mod tests {
             let edit = Request::Edit(format!("{ROOT}{path}").into());
             prop_assert!(!edit.to_line().contains('\n'));
             prop_assert_eq!(Request::from_line(&edit.to_line()), Some(edit));
-            for then in Then::ALL {
+            for then in Then::ALL.into_iter().chain([Then::Record]) {
                 let capture = Request::Capture(then);
                 prop_assert_eq!(Request::from_line(&capture.to_line()), Some(capture));
             }

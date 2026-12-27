@@ -112,6 +112,8 @@ pub struct Options {
     pub magnifier: bool,
     /// Whether the buttons are icons.
     pub icon_buttons: bool,
+    /// Whether an area can be recorded from here.
+    pub can_record: bool,
     pub then: Then,
     /// The area that was selected last time on this display.
     pub last: Option<PixelRect>,
@@ -361,7 +363,10 @@ impl View {
         let (width, height) = (width as i32, height as i32);
 
         let font = Font::new(LETTERS, LABEL_FONT_SIZE * scale, 400);
-        let mut words = String::from("Drag, or click a window        Alt  part of it");
+        let mut words = String::from(match options.then {
+            Then::Record => "To record, drag, or click a window        Alt  part of it",
+            _ => "Drag, or click a window        Alt  part of it",
+        });
         if options.last.is_some() {
             words.push_str("        R  last area");
         }
@@ -447,6 +452,9 @@ impl View {
                 None,
             );
             for (at, (title, _, keys, _)) in BUTTONS.iter().enumerate() {
+                if *title == "Record" && !self.options.can_record {
+                    continue;
+                }
                 let width = if self.options.icon_buttons {
                     side
                 } else {
@@ -504,13 +512,23 @@ impl View {
             Then::Copy => Outcome::Copy,
             Then::Save => Outcome::Save,
             Then::Both => Outcome::CopyAndSave,
+            Then::Record => Outcome::Record,
         });
     }
 
     /// Does nothing while nothing is selected.
     fn finish_with(&self, outcome: fn(PixelRect) -> Outcome) {
-        if let Some(area) = self.selection.get() {
-            self.finish(outcome(area));
+        let Some(area) = self.selection.get() else {
+            return;
+        };
+        let outcome = outcome(area);
+        // The keys belong to different tools, too.
+        let is_possible = match outcome {
+            Outcome::Record(_) => self.options.can_record,
+            _ => self.options.then != Then::Record,
+        };
+        if is_possible {
+            self.finish(outcome);
         }
     }
 

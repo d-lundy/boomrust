@@ -233,6 +233,7 @@ fn options(settings: &Settings, then: Then, last: Option<PixelRect>, shot: &Shot
         highlight_windows: settings.highlight_windows,
         magnifier: settings.magnifier,
         icon_buttons: settings.icon_buttons,
+        can_record: settings.recording,
         then,
         // The display may have another size now.
         last: last.filter(|area| area.is_inside(shot.pixels())),

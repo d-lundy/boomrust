@@ -4,25 +4,30 @@ use std::cell::Cell;
 
 use tray_icon::{
     Icon, TrayIcon, TrayIconBuilder,
-    menu::{CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu},
+    menu::{
+        CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu,
+    },
 };
 
 use crate::core::{
     recording::time_text,
-    settings::{Settings, Switch},
+    settings::{Settings, Switch, Tools},
     update::Stage,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
-    /// Also stops a recording.
     Capture,
     CaptureIn(u32),
+    /// Also stops a recording.
+    Record,
     OpenImage,
     EditClipboard,
     ShowLastSaved,
     /// Takes all pinned pictures away.
     ClosePins,
+    /// The settings, with the page of the tools.
+    Tools,
     Settings,
     /// Gets the newer version that was found.
     Update,
@@ -44,9 +49,16 @@ pub struct Tray {
     icon: TrayIcon,
     capture: MenuItem,
     later: Submenu,
+    record: MenuItem,
+    open: MenuItem,
+    clipboard: MenuItem,
     last_saved: MenuItem,
     close_pins: MenuItem,
+    options: Submenu,
     switches: [CheckMenuItem; 5],
+    tools: MenuItem,
+    settings: MenuItem,
+    quit: MenuItem,
     menu: Menu,
     /// Only in the menu while there is something to say.
     update: MenuItem,
@@ -63,6 +75,8 @@ impl Tray {
         let clipboard = item("Edit Clipboard Image");
         let last_saved = MenuItem::new("Show Last Saved File", false, None);
         let close_pins = MenuItem::new("Close Pinned Pictures", false, None);
+        let record = item("Record");
+        let tools = item("Tools…");
         let settings = item("Settings…");
         let quit = item("Quit boomrust");
         let update = item("");
@@ -70,10 +84,12 @@ impl Tray {
 
         let mut commands: Vec<(MenuId, Command)> = vec![
             (capture.id().clone(), Command::Capture),
+            (record.id().clone(), Command::Record),
             (open.id().clone(), Command::OpenImage),
             (clipboard.id().clone(), Command::EditClipboard),
             (last_saved.id().clone(), Command::ShowLastSaved),
             (close_pins.id().clone(), Command::ClosePins),
+            (tools.id().clone(), Command::Tools),
             (settings.id().clone(), Command::Settings),
             (update.id().clone(), Command::Update),
             (quit.id().clone(), Command::Quit),
@@ -91,8 +107,7 @@ impl Tray {
                 .map(|(item, (switch, _))| (item.id().clone(), Command::Switch(switch))),
         );
 
-        let line = PredefinedMenuItem::separator;
-        let build = || -> tray_icon::menu::Result<(Menu, Submenu)> {
+        let build = || -> tray_icon::menu::Result<(Submenu, Submenu)> {
             let later = Submenu::with_items(
                 "Capture After",
                 true,
@@ -102,23 +117,10 @@ impl Tray {
             for item in &switches {
                 options.append(item)?;
             }
-            let menu = Menu::with_items(&[
-                &capture,
-                &later,
-                &line(),
-                &open,
-                &clipboard,
-                &last_saved,
-                &close_pins,
-                &line(),
-                &options,
-                &settings,
-                &line(),
-                &quit,
-            ])?;
-            Ok((menu, later))
+            Ok((later, options))
         };
-        let (menu, later) = build().map_err(|_| refused())?;
+        let (later, options) = build().map_err(|_| refused())?;
+        let menu = Menu::new();
         MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| {
             if let Some((_, command)) = commands.iter().find(|(id, _)| *id == event.id) {
                 run(*command);
@@ -135,9 +137,16 @@ impl Tray {
             icon,
             capture,
             later,
+            record,
+            open,
+            clipboard,
             last_saved,
             close_pins,
+            options,
             switches,
+            tools,
+            settings,
+            quit,
             menu,
             update,
             has_update: Cell::new(false),
@@ -149,12 +158,57 @@ impl Tray {
         let time = seconds.map(|seconds| format!("● {}", time_text(seconds)));
         let is_recording = time.is_some();
         self.icon.set_title(Some(time.unwrap_or_default()));
-        self.capture.set_text(if is_recording {
+        self.record.set_text(if is_recording {
             "Stop Recording"
         } else {
-            "Capture"
+            "Record"
         });
+        self.capture.set_enabled(!is_recording);
         self.later.set_enabled(!is_recording);
+    }
+
+    /// Fills the menu with what the tools that are on can do.
+    pub fn show_tools(&self, tools: Tools) {
+        while self.menu.remove_at(0).is_some() {}
+        let line = PredefinedMenuItem::separator;
+        let (after_tools, after_pictures) = (line(), line());
+        let last = line();
+        let mut items: Vec<&dyn IsMenuItem> = Vec::new();
+        if self.has_update.get() {
+            items.push(&self.update);
+        }
+        if tools.screenshots {
+            items.extend([&self.capture as &dyn IsMenuItem, &self.later]);
+        }
+        if tools.recording {
+            items.push(&self.record);
+        }
+        if tools.any() {
+            items.push(&after_tools);
+        }
+        if tools.screenshots {
+            items.extend([&self.open as &dyn IsMenuItem, &self.clipboard]);
+        }
+        if tools.any() {
+            items.push(&self.last_saved);
+        }
+        if tools.screenshots {
+            items.push(&self.close_pins);
+        }
+        if tools.any() {
+            items.push(&after_pictures);
+        }
+        if tools.screenshots {
+            items.push(&self.options);
+        }
+        items.extend([
+            &self.tools as &dyn IsMenuItem,
+            &self.settings,
+            &last,
+            &self.quit,
+        ]);
+        // Settings can still be reached by opening boomrust again.
+        let _ = self.menu.append_items(&items);
     }
 
     /// Checks what is on.

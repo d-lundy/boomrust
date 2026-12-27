@@ -18,20 +18,23 @@ use super::{
 use crate::core::{
     mark,
     recording::time_text,
-    settings::{Settings, Switch},
+    settings::{Settings, Switch, Tools},
     update::Stage,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
-    /// Also stops a recording.
     Capture,
     CaptureIn(u32),
+    /// Also stops a recording.
+    Record,
     OpenImage,
     EditClipboard,
     ShowLastSaved,
     /// Takes all pinned pictures away.
     ClosePins,
+    /// The settings, with the page of the tools.
+    Tools,
     Settings,
     /// Gets the newer version that was found.
     Update,
@@ -64,6 +67,7 @@ struct State {
     update: Option<(String, bool)>,
     /// For how many seconds a recording has been running.
     recorded: Option<u64>,
+    tools: Tools,
     /// Counts the changes, so that the panel knows whether its copy is old.
     revision: u32,
 }
@@ -81,6 +85,9 @@ struct Entry {
     command: Option<Command>,
     is_usable: bool,
     is_checked: Option<bool>,
+    /// An entry that is not shown keeps its number, so that a click on an old copy of the menu does
+    /// nothing wrong.
+    is_shown: bool,
     inside: Vec<Self>,
 }
 
@@ -91,6 +98,7 @@ impl Entry {
             command: Some(command),
             is_usable: true,
             is_checked: None,
+            is_shown: true,
             inside: Vec::new(),
         }
     }
@@ -105,6 +113,10 @@ impl Entry {
 
     fn usable(self, is_usable: bool) -> Self {
         Self { is_usable, ..self }
+    }
+
+    fn shown(self, is_shown: bool) -> Self {
+        Self { is_shown, ..self }
     }
 
     fn look(&self) -> HashMap<String, OwnedVariant> {
@@ -138,30 +150,42 @@ fn entries(state: &State) -> Vec<Entry> {
         is_checked: Some(is_on),
         ..Entry::new(title, Command::Switch(switch))
     });
-    let capture = match state.recorded {
+    let record = match state.recorded {
         Some(_) => "Stop _Recording",
-        None => "_Capture",
+        None => "_Record",
     };
-    let mut all = vec![
-        Entry::new(capture, Command::Capture),
-        Entry::menu("Capture _After", later.into()),
-        line(),
-        Entry::new("_Open Image…", Command::OpenImage),
-        Entry::new("_Edit Clipboard Image", Command::EditClipboard),
-        Entry::new("Show _Last Saved File", Command::ShowLastSaved).usable(state.has_last_saved),
-        Entry::new("Close _Pinned Pictures", Command::ClosePins).usable(state.has_pins),
-        line(),
-        Entry::menu("Op_tions", options.collect()),
+    let is_free = state.recorded.is_none();
+    let Tools {
+        screenshots,
+        recording,
+    } = state.tools;
+    let any = state.tools.any();
+    let last = Entry::new("Show _Last Saved File", Command::ShowLastSaved);
+    let pins = Entry::new("Close _Pinned Pictures", Command::ClosePins);
+    let (update, is_update_usable) = state.update.clone().unwrap_or_default();
+    vec![
+        Entry::new("_Capture", Command::Capture)
+            .usable(is_free)
+            .shown(screenshots),
+        Entry::menu("Capture _After", later.into())
+            .usable(is_free)
+            .shown(screenshots),
+        Entry::new(record, Command::Record).shown(recording),
+        line().shown(any),
+        Entry::new("_Open Image…", Command::OpenImage).shown(screenshots),
+        Entry::new("_Edit Clipboard Image", Command::EditClipboard).shown(screenshots),
+        last.usable(state.has_last_saved).shown(any),
+        pins.usable(state.has_pins).shown(screenshots),
+        line().shown(any),
+        Entry::menu("Opt_ions", options.collect()).shown(screenshots),
+        Entry::new("_Tools…", Command::Tools),
         Entry::new("_Settings…", Command::Settings),
-    ];
-    // After the others, so that a click on an old copy of the menu does nothing wrong.
-    let update = state.update.iter();
-    all.extend(
-        update
-            .map(|(text, is_usable)| Entry::new(text.clone(), Command::Update).usable(*is_usable)),
-    );
-    all.extend([line(), Entry::new("_Quit boomrust", Command::Quit)]);
-    all
+        Entry::new(update, Command::Update)
+            .usable(is_update_usable)
+            .shown(state.update.is_some()),
+        line(),
+        Entry::new("_Quit boomrust", Command::Quit),
+    ]
 }
 
 /// All entries with their numbers. The menu itself is number 0, and an entry inside another one
@@ -174,6 +198,9 @@ fn find(entries: Vec<Entry>, number: i32) -> Option<Entry> {
     };
     let at = usize::try_from(outer).ok()?.checked_sub(1)?;
     let entry = entries.into_iter().nth(at)?;
+    if !entry.is_shown {
+        return None;
+    }
     match inner {
         Some(inner) => entry
             .inside
@@ -189,7 +216,8 @@ type Layout = (i32, HashMap<String, OwnedVariant>, Vec<OwnedVariant>);
 fn layout(number: i32, entry: &Entry, depth: i32) -> Layout {
     let mut inside = Vec::new();
     if depth != 0 {
-        for (at, entry) in (1..).zip(&entry.inside) {
+        let numbered = (1..).zip(&entry.inside);
+        for (at, entry) in numbered.filter(|(_, entry)| entry.is_shown) {
             let line = layout(number * 100 + at, entry, depth - 1);
             inside.extend(OwnedVariant::try_from(Variant::from(line)));
         }
@@ -445,6 +473,13 @@ impl Tray {
         }
     }
 
+    /// The menu has only what the tools that are on can do.
+    pub fn show_tools(&self, tools: Tools) {
+        if read(&self.state).tools != tools {
+            self.change(|state| state.tools = tools);
+        }
+    }
+
     /// Tells about a newer version.
     pub fn show_update(&self, stage: &Stage) {
         let update = stage.menu_line();
@@ -502,7 +537,8 @@ fn offer(state: Shared, run: fn(Command)) -> zbus::Result<()> {
         if owner.is_ok_and(|(_, _, new)| !new.is_empty()) {
             let _ = register();
         }
-    })?;
+    })?
+    .until_the_end();
     // It is no problem if there is none yet.
     let _ = register();
     Ok(())
@@ -525,38 +561,84 @@ pub fn has_panel() -> bool {
 mod tests {
     use super::*;
 
+    const BOTH: Tools = Tools {
+        screenshots: true,
+        recording: true,
+    };
+
+    #[test]
+    fn only_tools_that_are_on_are_in_the_menu() {
+        let shown = |screenshots, recording| -> Vec<String> {
+            let state = State {
+                tools: Tools {
+                    screenshots,
+                    recording,
+                },
+                ..State::default()
+            };
+            let all = Entry::menu("boomrust", entries(&state));
+            let (_, _, lines) = layout(0, &all, 1);
+            // What is not shown can't be clicked either.
+            let clickable = (1..100).filter_map(|number| find(entries(&state), number));
+            assert_eq!(clickable.count(), lines.len());
+            let shown = all.inside.into_iter().filter(|entry| entry.is_shown);
+            shown.map(|entry| entry.title.replace('_', "")).collect()
+        };
+        assert_eq!(
+            shown(false, false),
+            ["Tools…", "Settings…", "", "Quit boomrust"]
+        );
+        assert_eq!(
+            shown(false, true),
+            [
+                "Record",
+                "",
+                "Show Last Saved File",
+                "",
+                "Tools…",
+                "Settings…",
+                "",
+                "Quit boomrust"
+            ]
+        );
+        assert!(!shown(true, false).contains(&"Record".into()));
+        assert_eq!(shown(true, true).len(), 14);
+    }
+
     #[test]
     fn every_line_is_found_by_its_number() {
         let state = State {
             has_pins: true,
+            tools: BOTH,
             ..State::default()
         };
         let title = |number| find(entries(&state), number).map(|entry| entry.title.into_owned());
         assert_eq!(title(1), Some("_Capture".into()));
         assert_eq!(title(203), Some("_10 Seconds".into()));
-        assert_eq!(title(905), Some("Play Sound".into()));
-        for wrong in [0, -1, 13, 101, 200, 204, i32::MIN, i32::MAX] {
+        assert_eq!(title(3), Some("_Record".into()));
+        assert_eq!(title(1005), Some("Play Sound".into()));
+        for wrong in [0, -1, 13, 16, 101, 200, 204, i32::MIN, i32::MAX] {
             assert_eq!(title(wrong), None, "{wrong}");
         }
         let recording = State {
             recorded: Some(3),
             ..state.clone()
         };
-        assert_eq!(entries(&recording)[0].title, "Stop _Recording");
+        assert_eq!(entries(&recording)[2].title, "Stop _Recording");
+        assert!(!entries(&recording)[0].is_usable);
         let all = Entry::menu("boomrust", entries(&state));
         let (_, _, lines) = layout(0, &all, -1);
-        assert_eq!(lines.len(), 12);
+        assert_eq!(lines.len(), 14);
         let (_, _, lines) = layout(0, &all, 0);
         assert!(lines.is_empty());
         let update = State {
             update: Some(("Download…".into(), true)),
             ..state.clone()
         };
-        let commands = entries(&update).into_iter().map(|entry| entry.command);
-        let commands: Vec<_> = commands.collect();
-        assert_eq!(commands[10], Some(Command::Update));
-        assert_eq!(commands[12], Some(Command::Quit));
-        let look = find(entries(&state), 6).unwrap().look();
+        let command = |number| find(entries(&update), number).and_then(|entry| entry.command);
+        assert_eq!(command(13), Some(Command::Update));
+        assert_eq!(command(15), Some(Command::Quit));
+        let look = find(entries(&state), 7).unwrap().look();
         assert_eq!(look.get("enabled"), Some(&OwnedVariant::from(false)));
     }
 }

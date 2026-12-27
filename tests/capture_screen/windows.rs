@@ -64,6 +64,8 @@ pub fn main() {
     }
     shortcuts_can_say_what_to_do(mt);
     println!("ok: shortcuts can say what to do");
+    a_tool_that_is_off_can_not_be_used(mt);
+    println!("ok: a tool that is off can not be used");
     the_last_area_can_be_taken_again(mt);
     println!("ok: the last area can be taken again");
     let options = Options {
@@ -76,6 +78,7 @@ pub fn main() {
     println!("ok: closing leaves nothing");
     a_pinned_picture_listens(mt);
     println!("ok: a pinned picture listens");
+    super::tools::check(env!("CARGO_BIN_EXE_boomrust"), 1, 0);
 }
 
 type Test = fn(&Driver);
@@ -85,12 +88,39 @@ fn shortcuts_can_say_what_to_do(mt: MainThread) {
         (Then::Copy, Outcome::Copy(DRAGGED)),
         (Then::Save, Outcome::Save(DRAGGED)),
         (Then::Both, Outcome::CopyAndSave(DRAGGED)),
+        (Then::Record, Outcome::Record(DRAGGED)),
     ] {
         let screen = Driver::open(mt, Options { then, ..ALL_ON });
         screen.drag((100, 80), (599, 399));
         assert_eq!(OUTCOME.take(), Some(outcome));
         assert_eq!(SELECTED.get(), 0);
     }
+}
+
+/// Recording works without screenshots, and the other way around.
+fn a_tool_that_is_off_can_not_be_used(mt: MainThread) {
+    let can_record = false;
+    let options = Options {
+        can_record,
+        ..ALL_ON
+    };
+    let screen = Driver::open(mt, options);
+    screen.drag((100, 80), (599, 399));
+    assert_eq!(screen.key(b'R'.into(), &[CONTROL]), None);
+    assert!(!screen.has_button("Record"));
+    assert!(screen.has_button("Copy"));
+    drop(screen);
+
+    let then = Then::Record;
+    let screen = Driver::open(mt, Options { then, ..ALL_ON });
+    screen.send(WM_LBUTTONDOWN, 1, (100, 80));
+    screen.send(WM_MOUSEMOVE, 1, (599, 399));
+    for key in b"CSEP" {
+        assert_eq!(screen.key((*key).into(), &[CONTROL]), None);
+    }
+    assert_eq!(screen.key(VK_RETURN.0, &[]), None);
+    screen.send(WM_LBUTTONUP, 0, (599, 399));
+    assert_eq!(OUTCOME.take(), Some(Outcome::Record(DRAGGED)));
 }
 
 fn the_last_area_can_be_taken_again(mt: MainThread) {
@@ -363,6 +393,7 @@ const ALL_ON: Options = Options {
     highlight_windows: true,
     magnifier: true,
     icon_buttons: false,
+    can_record: true,
     then: Then::Choose,
     last: None,
 };
@@ -436,6 +467,12 @@ impl Driver {
     fn key(&self, key: u16, held: &[u16]) -> Option<Outcome> {
         send_key(self.window, key, held);
         OUTCOME.take()
+    }
+
+    fn has_button(&self, name: &str) -> bool {
+        let (class, name) = (HSTRING::from("BUTTON"), HSTRING::from(name));
+        // SAFETY: the window is valid.
+        unsafe { FindWindowExW(Some(self.window), None, &class, &name) }.is_ok()
     }
 
     fn button(&self, name: &str) -> HWND {

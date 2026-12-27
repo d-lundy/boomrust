@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 license = "GPL-3.0-only"
-description = "A small, fast screenshot app"
+description = "A small, fast toolbox: screenshots and screen recordings"
 
 [features]
 # For tools/measure.py and tools/soak.py on a Mac: `BOOMRUST_BENCH` makes captures by itself and

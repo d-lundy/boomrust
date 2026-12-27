@@ -2,7 +2,7 @@
 
 use std::{fmt, str::FromStr};
 
-use super::words;
+use super::{settings::Switch, words};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Shortcut {
@@ -14,7 +14,7 @@ pub struct Shortcut {
     key: Key,
 }
 
-/// What happens once something is selected.
+/// What a shortcut is for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Purpose {
     /// The user chooses with a button or a key.
@@ -22,16 +22,43 @@ pub enum Purpose {
     Choose,
     Copy,
     Save,
+    /// Start or stop a recording.
+    Record,
 }
 
 impl Purpose {
-    pub const ALL: [Self; 3] = [Self::Choose, Self::Copy, Self::Save];
+    pub const COUNT: usize = 4;
+    pub const ALL: [Self; Self::COUNT] = [Self::Choose, Self::Copy, Self::Save, Self::Record];
+
+    /// What the user reads.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Choose => "Capture",
+            Self::Copy => "Capture and copy",
+            Self::Save => "Capture and save",
+            Self::Record => "Record",
+        }
+    }
+
+    /// Why another one can't have the same keys.
+    pub fn uses_it(self) -> String {
+        format!("boomrust already uses it for “{}”.", self.name())
+    }
+
+    /// The tool that it belongs to. While that is off, the shortcut is too.
+    pub fn tool(self) -> Switch {
+        match self {
+            Self::Record => Switch::Recording,
+            _ => Switch::Screenshots,
+        }
+    }
 
     pub fn key(self) -> &'static str {
         match self {
             Self::Choose => "choose",
             Self::Copy => "copy",
             Self::Save => "save",
+            Self::Record => "record",
         }
     }
 
@@ -60,9 +87,12 @@ pub enum Then {
     Copy,
     Save,
     Both,
+    /// Record it. The only one that belongs to Recording.
+    Record,
 }
 
 impl Then {
+    /// What the user can choose for the main shortcut.
     pub const ALL: [Self; 4] = [Self::Choose, Self::Copy, Self::Save, Self::Both];
 
     pub fn key(self) -> &'static str {
@@ -71,11 +101,21 @@ impl Then {
             Self::Copy => "copy",
             Self::Save => "save",
             Self::Both => "copy-and-save",
+            Self::Record => "record",
         }
     }
 
     pub fn from_key(key: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|then| then.key() == key)
+        let mut all = Self::ALL.into_iter().chain([Self::Record]);
+        all.find(|then| then.key() == key)
+    }
+
+    /// The tool that does it.
+    pub fn tool(self) -> Switch {
+        match self {
+            Self::Record => Switch::Recording,
+            _ => Switch::Screenshots,
+        }
     }
 }
 

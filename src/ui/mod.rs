@@ -18,6 +18,7 @@ mod shortcut_field;
 mod stand_in;
 #[cfg(test)]
 mod tests;
+mod tools;
 mod welcome;
 
 use std::{io::stdin, rc::Rc};
@@ -85,11 +86,11 @@ pub fn run(kind: &str) {
                     let picture = cx.background_executor().spawn(async { named_file() });
                     edit_when_ready(picture, outside, cx);
                 }
-                "settings" => open_panel(
+                "settings" | "tools" => open_panel(
                     "boomrust Settings",
                     size(px(720.0), px(640.0)),
                     cx,
-                    |window, cx| SettingsWindow::new(outside, window, cx),
+                    move |window, cx| SettingsWindow::new(outside, kind == "tools", window, cx),
                     SettingsWindow::hear,
                 ),
                 "welcome" => open_panel(
@@ -226,6 +227,7 @@ fn open_panel<V: Render>(
     let opening = cx.open_window(options, move |window, cx| {
         let view = cx.new(|cx| build(window, cx));
         let listener = view.downgrade();
+        let handle = window.window_handle();
         cx.spawn(async move |cx| {
             loop {
                 let line = cx
@@ -237,6 +239,14 @@ fn open_panel<V: Render>(
                     return;
                 };
                 if let Some(message) = ToWindow::from_line(&line) {
+                    if matches!(message, ToWindow::ComeForward | ToWindow::ShowTools) {
+                        let _ = handle.update(cx, |_, window, cx| {
+                            window.activate_window();
+                            come_to_front(cx);
+                        });
+                        #[cfg(windows)]
+                        dialog::bring_window_forward();
+                    }
                     let _ = listener.update(cx, |view, cx| hear(view, message, cx));
                 }
             }

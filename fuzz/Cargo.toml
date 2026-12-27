@@ -17,8 +17,10 @@ libfuzzer-sys = "0.4"
 
 # What `src/core` uses. Keep these the same as in ../Cargo.toml.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+minisign-verify = "0.3"
 moxcms = "0.8"
 png = "0.18"
+sha2 = "0.11"
 tiny-skia = "0.12"
 toml_edit = "0.25"
 unicode-segmentation = "1"

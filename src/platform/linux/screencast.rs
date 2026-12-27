@@ -10,7 +10,7 @@ use std::{
 use zbus::{MatchRule, ObjectPath, OwnedVariant, Variant, message::Type};
 
 use super::{
-    bus::{self, Answer, Options, Results},
+    bus::{self, Answer, Listening, Options, Results},
     own_files::recording_answers_file,
 };
 use crate::core::files;
@@ -133,6 +133,7 @@ fn listen_for_end(session: &ObjectPath) -> zbus::Result<()> {
         .path(session.to_string())
         .build()?;
     bus::listen(rule.into_owned(), |_| ENDED.store(true, Ordering::Relaxed))
+        .map(Listening::until_the_end)
 }
 
 fn kind(look: &HashMap<String, OwnedVariant>) -> Option<u32> {

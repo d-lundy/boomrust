@@ -72,6 +72,8 @@ pub struct Options {
     pub magnifier: bool,
     /// Whether the buttons are icons.
     pub icon_buttons: bool,
+    /// Whether an area can be recorded from here.
+    pub can_record: bool,
     pub then: Then,
     /// The area that was selected last time on this display.
     pub last: Option<PixelRect>,
@@ -480,6 +482,9 @@ impl View {
             }),
         ];
         for (title, symbol, keys, press) in buttons {
+            if title == "Record" && !self.ivars().options.can_record {
+                continue;
+            }
             // An icon alone needs its name in the tooltip.
             let icon = self.ivars().options.icon_buttons.then_some(symbol);
             let help = match icon {
@@ -523,6 +528,7 @@ impl View {
             Then::Copy => Outcome::Copy,
             Then::Save => Outcome::Save,
             Then::Both => Outcome::CopyAndSave,
+            Then::Record => Outcome::Record,
         });
     }
 
@@ -583,8 +589,18 @@ impl View {
 
     /// Does nothing while nothing is selected.
     fn finish_with(&self, outcome: fn(PixelRect) -> Outcome) {
-        if let Some(area) = self.ivars().selection.get() {
-            self.finish(outcome(area));
+        let options = self.ivars().options;
+        let Some(area) = self.ivars().selection.get() else {
+            return;
+        };
+        let outcome = outcome(area);
+        // The keys belong to different tools, too.
+        let is_possible = match outcome {
+            Outcome::Record(_) => options.can_record,
+            _ => options.then != Then::Record,
+        };
+        if is_possible {
+            self.finish(outcome);
         }
     }
 
@@ -828,7 +844,10 @@ impl Layers {
 
         // Says what works here, until something is selected.
         let hint = text();
-        let mut words = String::from("Drag, or click a window        ⌥  part of it");
+        let mut words = String::from(match options.then {
+            Then::Record => "To record, drag, or click a window        ⌥  part of it",
+            _ => "Drag, or click a window        ⌥  part of it",
+        });
         if options.last.is_some() {
             words.push_str("        R  last area");
         }

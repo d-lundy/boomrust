@@ -56,6 +56,10 @@ pub enum ToWindow {
     Update(Stage),
     /// Edit the picture in this file.
     Open(PathBuf),
+    /// The user wants to see this window again.
+    ComeForward,
+    /// The same, with the page of the tools.
+    ShowTools,
 }
 
 const LONGEST_LINE: u64 = 16 * 1024;
@@ -141,6 +145,8 @@ impl ToWindow {
             Self::SettingsChanged => "settings-changed".into(),
             Self::Update(stage) => format!("update {}", escape(&stage.to_line())),
             Self::Open(path) => format!("open {}", escape(&path.to_string_lossy())),
+            Self::ComeForward => "come-forward".into(),
+            Self::ShowTools => "show-tools".into(),
             Self::ShortcutFailed(purpose, reason) => {
                 format!("shortcut-failed {} {}", purpose.key(), escape(reason))
             }
@@ -160,6 +166,8 @@ impl ToWindow {
             ("settings-changed", "") => Self::SettingsChanged,
             ("update", stage) => Self::Update(Stage::from_line(&unescape(stage))?),
             ("open", path) if !path.is_empty() => Self::Open(unescape(path).into()),
+            ("come-forward", "") => Self::ComeForward,
+            ("show-tools", "") => Self::ShowTools,
             ("shortcut-failed", rest) => {
                 let (purpose, reason) = split(rest);
                 Self::ShortcutFailed(Purpose::from_key(purpose)?, unescape(reason))
@@ -274,6 +282,9 @@ mod tests {
             ToWindow::ShortcutIs(Purpose::Copy, Some("Press <Control>x".into())),
             ToWindow::SettingsChanged,
             ToWindow::Update(Stage::Failed("one\ntwo".into())),
+            ToWindow::ShortcutFailed(Purpose::Record, "Taken.".into()),
+            ToWindow::ComeForward,
+            ToWindow::ShowTools,
             ToWindow::Open("/a \\n\nb.png".into()),
         ] {
             assert_eq!(ToWindow::from_line(&message.to_line()), Some(message));

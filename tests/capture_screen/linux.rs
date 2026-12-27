@@ -497,11 +497,27 @@ fn see_welcome(desktop: &Desktop, program: &Program, name: &str) {
     wait_until("the first window", || has_window(desktop));
     sleep(Duration::from_secs(3));
     desktop.keep(name);
+    if name == "0-welcome" {
+        let below = below_the_last_button(&desktop.now());
+        assert!((20..=30).contains(&below), "{below} px below the button");
+    }
     desktop.keys(&[CONTROL, W]);
     wait_until("the first window to close", || {
         program.helper("--window welcome").is_none()
     });
     wait_until("the end of the window", || desktop.is_free());
+}
+
+/// How much of the window is empty below its lowest blue, which is the button at its end.
+fn below_the_last_button(now: &Canvas) -> usize {
+    let width = now.size().0 as usize;
+    let is = |pixel: &u32, color| pixel & 0xff_ff_ff == color;
+    let last = now.pixels.iter().rposition(|pixel| is(pixel, 0x25_63_eb));
+    let below = now.pixels[last.expect("no button")..].iter().step_by(width);
+    below
+        .skip(1)
+        .take_while(|pixel| is(pixel, 0xff_ff_ff))
+        .count()
 }
 
 /// Writes into the desktop's list whether boomrust may capture.
@@ -818,6 +834,48 @@ fn measure(desktop: &Desktop, program: &Program) {
     );
 }
 
+/// Turns both tools off and on again while it runs. In between, no key does anything.
+fn tools_off(desktop: &Desktop, program: &Program) {
+    let file = SettingsFile::new(program.folder.path().join("settings.toml"));
+    let threads = || {
+        let tasks = std::fs::read_dir(format!("/proc/{}/task", program.child.id()));
+        tasks.unwrap().count()
+    };
+    let turn = |on: bool| {
+        for tool in Switch::TOOLS {
+            file.save(&Change::Switch(tool, on)).unwrap();
+        }
+        // It reads them before it answers.
+        program.run(&["settings"]);
+        wait_until("the window with the tools", || has_window(desktop));
+        sleep(Duration::from_secs(4));
+        desktop.keep(if on { "8-tools-on" } else { "8-tools-off" });
+        desktop.keys(&[CONTROL, W]);
+        wait_until("the settings to close", || {
+            program.helper("--window settings").is_none()
+        });
+        wait_until("the end of the window", || desktop.is_free());
+        sleep(Duration::from_secs(2));
+    };
+    let before = threads();
+    turn(false);
+    let off = threads();
+    println!("  {before} threads with both tools, {off} without");
+    if desktop_keys::keeper() == Keeper::Desktop && is_installed() {
+        assert!(off < before, "something still listens");
+    }
+    if has_shortcut() && std::env::var_os(SHORTCUT).is_none() {
+        desktop.keys(&[CONTROL, SHIFT, X]);
+        sleep(Duration::from_secs(3));
+        assert!(desktop.is_free(), "a tool that is off has no shortcut");
+    }
+    turn(true);
+    start_capture(desktop, program);
+    desktop.keys(&[ESCAPE]);
+    wait_until("the end of the capture", || desktop.is_free());
+    println!("ok: with both tools off no key does anything, and turned on they work at once");
+}
+
 /// Stands in for the panel of a desktop, which shows icons and their menus.
 mod panel {
     use super::*;
@@ -862,10 +920,10 @@ fn tray(program: &mut Program) {
     };
     let answer = call("GetLayout", (0, -1, Vec::new()));
     let (_, (_, _, lines)): (u32, panel::Layout) = answer.body().deserialize().unwrap();
-    assert_eq!(lines.len(), 12);
+    assert_eq!(lines.len(), 14);
     println!("ok: a panel gets the icon and its menu");
     // The last line is "Quit".
-    let body = (12, "clicked", zbus::Variant::from(0), 0u32);
+    let body = (15, "clicked", zbus::Variant::from(0), 0u32);
     let to = Some(name.as_str());
     let on = Some("com.canonical.dbusmenu");
     // It may be gone before it has answered.
@@ -969,9 +1027,13 @@ pub fn main() {
     if std::env::var_os("BOOMRUST_RECORD").is_some() {
         recording::test(&desktop, &mut program);
     }
+    tools_off(&desktop, &program);
     tray(&mut program);
     start_again(&desktop, &mut program);
     drop(program);
+    if desktop_keys::keeper() == Keeper::Boomrust {
+        super::tools::check(&self::program(), 1, 0);
+    }
     if !has_wayland() {
         without_drivers();
     }

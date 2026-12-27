@@ -15,6 +15,17 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **A version tag builds a draft release, without tests.** CI has to pass on the commit before the tag, and the draft is published by hand. The steps are in [releasing.md](releasing.md).
 - **Work goes from the main queue to the run loop.** A dialog opened from the main queue holds up every timer and message until it closes.
 
+## Tools
+
+- **boomrust is a small toolbox** (decided on 2026-12-26). Screenshots and Recording are its first two tools. The list shows only tools that exist.
+- **Both are on at first,** so nothing changes for people who used boomrust before.
+- **Off means off.** The process in the menu bar or taskbar ends what it had running for a tool: shortcuts, and on a Mac the prepared capture. On Wayland it also closes its session for shortcuts at the desktop. On X11, one connection stays open, because it tells when the user logs out. It then asks for no keys.
+- **The capture screen belongs to both.** It chooses the area. Its buttons and keys follow the tools that are on.
+- **A tool that is off keeps its settings and its keys.** So turning it on again brings everything back. Another shortcut can't take its keys in the meantime, because then two would want the same ones.
+- **A video that was left over waits** while Recording is off. boomrust offers it at the first start with Recording on.
+- **In the settings file, the switches are under `[toolbox]`,** because `[tools]` already holds the drawing tools of the editor.
+- **On Linux, a right-click on boomrust in the list of programs always shows Capture and Record,** because the desktop reads these from a fixed file. If the tool is off, boomrust says so.
+
 ## License
 
 - **boomrust is under the GNU GPL, version 3 only.** Whoever passes on a changed boomrust has to share its source code too, so nobody can make a closed version of it. "Only" means that no later version applies by itself, because nobody knows what it will say.
@@ -46,6 +57,7 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **Errors are in plain words.** A library's own text appears only for a mistake in the settings file, where the line and column help. Texts from macOS stay as they are.
 - **The delay counts only for shortcuts.** The menu has its own delays, and the command line starts at once. Pressing the shortcut again stops a countdown.
 - **Copying and saving together keeps the copy** if the save is cancelled or fails.
+- **The delay does not count for the shortcut of Recording,** because the video starts only after an area is chosen.
 - **The extra shortcuts are empty at first,** so that boomrust takes no keys nobody asked for.
 
 ## Editor
@@ -114,8 +126,9 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **The app icon and the mark in the editor's title bar are the blue of boomzip.** The mark itself is boomrust's own. In the menu bar, macOS picks its color.
 - **Tests keep to the scheme:** one checks the contrast of all colors, one that views use only its sizes.
 - **The mark is a flash inside the corners of a selection.**
-- **Settings has five pages,** because one long list was hard to search. It opens on "Shortcuts" while macOS or another app holds the shortcut, and a dot marks a page that needs the user.
-- **The page "Capture" shows a small capture screen** that changes with each setting. It is drawn from the same few shapes, so it needs no pictures and hardly any space.
+- **Settings has a page for each tool that is on,** and four for all of them: Tools, Shortcuts, Saving and General. One long list was hard to search. It opens on "Shortcuts" while macOS or another app holds the shortcut, and a dot marks a page that needs the user.
+- **The page "Screenshots" shows a small capture screen** that changes with each setting. It is drawn from the same few shapes, so it needs no pictures and hardly any space.
+- **The first-run window is as high as what it shows,** on all systems. It changes with the tools that are on.
 - **The first-run window begins with the keys to press,** drawn as keys. Only one button at a time is blue: the next thing to do.
 - **The editor has one dock.** The tools and the options of the chosen one are in one panel, so they clearly belong together. Zoom is in the title bar.
 - **"Save" and "Copy" show their keys,** so that people learn them without looking for them.

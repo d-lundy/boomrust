@@ -16,6 +16,26 @@ Version 0.1.0, the packaged app, measured on 2026-12-24 on a Mac with an M4 Max,
 
 The sizes are from 2026-12-26, with updates. Those made the program 0.1 MB larger. Speed was not measured again after that. The menu bar process, 23 s after the start, needs 12 to 13 MB with the check for updates on, and 12 MB with it off. The processor time is the same.
 
+The switches for the tools, measured on 2026-12-26 against the version right before them, on the same Mac:
+
+| | Before | With the switches |
+| --- | --- | --- |
+| Memory, tray only, both tools on | 14.7 MB | 14.6 MB |
+| Memory, tray only, both tools off | | 14.0 MB |
+| Shortcut to visible capture screen, median of 20 | 77 and 82 ms | 76 and 73 ms |
+| Selection to open editor, median of 8 | 168 ms | 168 ms |
+
+Memory is the average of 28 starts each, side by side. At rest, neither one did anything in 8 s but the few wake-ups that macOS causes. Shortly before, 5 of 19 starts of the new version did more for some seconds: up to 142 wake-ups, 94 ms of processor time and 24 MB. It did not come back in 72 further starts, so its cause is not known.
+
+| Size | Before | With the switches |
+| --- | --- | --- |
+| Mac app, disk image | 6,676 and 2,989 KB | 6,693 and 2,992 KB |
+| Windows x64 app, installer | 8,318 and 4,644 KB | 8,329 and 4,648 KB |
+| Windows ARM64 app, installer | 7,493 and 4,464 KB | 7,503 and 4,468 KB |
+| Linux program, `.deb`, `.tar.gz` | 17,460, 6,142 and 7,888 KB | 17,481, 6,151 and 7,901 KB |
+
+On the virtual Linux desktops, the capture screen opened in 34 to 67 ms instead of 54 to 84, but GitHub's computers differ from run to run, so that says only that nothing got slower. The tray needed 6.8 to 7.9 MB instead of 7.0 to 8.0. KDE 5.27 is apart, with 0.8 s instead of 1.0. On Windows, speed and memory were not measured again.
+
 Runs: 3 rounds of 6 captures that each opened an editor. Idle CPU is from an earlier build of the same day.
 
 ## Why the editor uses more while it draws

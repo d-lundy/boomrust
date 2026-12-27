@@ -1,12 +1,18 @@
 //! Shortcuts that the desktop keeps for boomrust. On Wayland a program cannot see keys that are pressed
 //! in other programs, so it asks the desktop. The user has the last word on the keys, there.
 
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use zbus::{MatchRule, Message, ObjectPath, Variant, message::Type};
 
 use super::{
-    bus::{self, Answer, Results},
+    bus::{self, Answer, Listening, Results},
     events::on_main_thread,
     keyboard, system,
 };
@@ -32,7 +38,7 @@ pub fn keeper() -> Keeper {
 }
 
 /// What the desktop calls the keys for each `Purpose`. `None` means that there are none.
-pub type Bound = [Option<String>; 3];
+pub type Bound = [Option<String>; Purpose::COUNT];
 
 /// What happens on the main thread.
 #[derive(Clone, Copy)]
@@ -42,27 +48,72 @@ pub struct Handler {
     pub bound: fn(Bound),
 }
 
-fn description(purpose: Purpose) -> &'static str {
-    match purpose {
-        Purpose::Choose => "Capture",
-        Purpose::Copy => "Capture and copy",
-        Purpose::Save => "Capture and save",
+/// The shortcuts that boomrust asked for. The desktop keeps them until `close`.
+pub struct Binding(Arc<Held>);
+
+#[derive(Default)]
+struct Held {
+    is_over: AtomicBool,
+    parts: Mutex<Option<(String, [Listening; 2])>>,
+}
+
+/// A session of the desktop has a fixed name, so there can only be one at a time.
+static TURN: Mutex<()> = Mutex::new(());
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Binding {
+    /// Waits for the desktop.
+    fn close(self) {
+        self.0.is_over.store(true, Ordering::Relaxed);
+        let _turn = lock(&TURN);
+        if let Some((session, listening)) = lock(&self.0.parts).take() {
+            drop(listening);
+            let _ = bus::close_session(&session);
+        }
     }
 }
 
-/// Asks the desktop for the shortcuts, which can take as long as the user needs.
-pub fn bind(settings: &Settings, handler: Handler) {
-    let wishes = Purpose::ALL.map(|purpose| {
-        let keys = settings.shortcut_for(purpose);
-        (purpose, keys.and_then(keyboard::trigger))
-    });
-    std::thread::spawn(move || {
-        let bound = ask(wishes, handler).unwrap_or_default();
-        on_main_thread(move || (handler.bound)(bound));
-    });
+/// Asks the desktop for the shortcuts of the tools that are on, which can take as long as the user
+/// needs. The ones from before end first. With no tool on, nothing is left.
+pub fn bind(settings: &Settings, before: Option<Binding>, handler: Handler) -> Option<Binding> {
+    let wanted = Purpose::ALL
+        .into_iter()
+        .filter(|purpose| settings.is_on(purpose.tool()));
+    let wishes: Wishes = wanted
+        .map(|purpose| {
+            let keys = settings.shortcut_for(purpose);
+            (purpose, keys.and_then(keyboard::trigger))
+        })
+        .collect();
+    let held = (!wishes.is_empty()).then(|| Arc::new(Held::default()));
+    let new = held.clone().map(Binding);
+    if before.is_some() || held.is_some() {
+        std::thread::spawn(move || {
+            if let Some(before) = before {
+                before.close();
+            }
+            let Some(held) = held else { return };
+            let bound = ask(wishes, &held, handler).unwrap_or_default();
+            on_main_thread(move || {
+                if !held.is_over.load(Ordering::Relaxed) {
+                    (handler.bound)(bound);
+                }
+            });
+        });
+    }
+    new
 }
 
-fn ask(wishes: [(Purpose, Option<String>); 3], handler: Handler) -> zbus::Result<Bound> {
+type Wishes = Vec<(Purpose, Option<String>)>;
+
+fn ask(wishes: Wishes, held: &Held, handler: Handler) -> zbus::Result<Bound> {
+    let turn = lock(&TURN);
+    if held.is_over.load(Ordering::Relaxed) {
+        return Ok(Bound::default());
+    }
     // Always the same name: KDE can keep the keys under it.
     let options = HashMap::from([("session_handle_token", "boomrust".into())]);
     let answer = bus::ask_portal("GlobalShortcuts", "CreateSession", options, |o| (o,))?;
@@ -78,13 +129,13 @@ fn ask(wishes: [(Purpose, Option<String>); 3], handler: Handler) -> zbus::Result
         rule.interface(INTERFACE).member(name).build()
     };
     let mine = session.clone();
-    bus::listen(signal("Activated")?, move |message| {
+    let pressed = bus::listen(signal("Activated")?, move |message| {
         if let Some((purpose, token)) = pressed(&message, &mine) {
             on_main_thread(move || (handler.pressed)(purpose, token));
         }
     })?;
     let mine = session.clone();
-    bus::listen(signal("ShortcutsChanged")?, move |message| {
+    let changed = bus::listen(signal("ShortcutsChanged")?, move |message| {
         let body = message.body();
         let changed = body.deserialize::<(ObjectPath, Vec<(String, Results)>)>();
         if let Ok((session, list)) = changed
@@ -94,6 +145,8 @@ fn ask(wishes: [(Purpose, Option<String>); 3], handler: Handler) -> zbus::Result
             on_main_thread(move || (handler.bound)(bound));
         }
     })?;
+    *lock(&held.parts) = Some((session.clone(), [pressed, changed]));
+    drop(turn);
     // KDE opens its settings whenever it is asked for shortcuts, so ask only for new ones.
     let path = ObjectPath::try_from(session)?;
     let known = bus::ask_portal("GlobalShortcuts", "ListShortcuts", HashMap::new(), |o| {
@@ -101,21 +154,22 @@ fn ask(wishes: [(Purpose, Option<String>); 3], handler: Handler) -> zbus::Result
     });
     if let Ok(Answer::Yes(results)) = known {
         let list = shortcuts(results);
-        let has = |purpose: &Purpose| list.iter().any(|(key, _)| key == purpose.key());
-        if Purpose::ALL.iter().all(has) {
+        let has = |(purpose, _): &(Purpose, _)| list.iter().any(|(key, _)| key == purpose.key());
+        if wishes.iter().all(has) {
             return Ok(bound(list));
         }
     }
-    let list = wishes.map(|(purpose, trigger)| {
+    let list = wishes.into_iter().map(|(purpose, trigger)| {
         let mut look: HashMap<&str, Variant> = HashMap::new();
-        look.insert("description", description(purpose).into());
+        look.insert("description", purpose.name().into());
         if let Some(trigger) = trigger {
             look.insert("preferred_trigger", trigger.into());
         }
         (purpose.key(), look)
     });
+    let list: Vec<_> = list.collect();
     let answer = bus::ask_portal("GlobalShortcuts", "BindShortcuts", HashMap::new(), |o| {
-        (path, list.to_vec(), "", o)
+        (path, list.clone(), "", o)
     })?;
     let Answer::Yes(results) = answer else {
         return Ok(Bound::default());

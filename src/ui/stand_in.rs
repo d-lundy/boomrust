@@ -148,12 +148,12 @@ impl Outside for StandIn {
         *self.keeper.borrow()
     }
 
-    fn capture_command(&self) -> String {
-        "boomrust capture".into()
+    fn own_command(&self, action: &str) -> String {
+        format!("boomrust {action}")
     }
 
-    fn shortcut_steps(&self) -> (&'static str, String) {
-        ("Add it in the settings:", self.capture_command())
+    fn shortcut_steps(&self, action: &str) -> (&'static str, String) {
+        ("Add it in the settings:", self.own_command(action))
     }
 
     fn has_one_picture(&self) -> bool {

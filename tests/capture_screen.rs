@@ -16,6 +16,9 @@ mod system;
 #[path = "capture_screen/windows.rs"]
 mod system;
 
+#[path = "capture_screen/tools.rs"]
+mod tools;
+
 fn main() {
     system::main();
 }

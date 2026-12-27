@@ -7,6 +7,7 @@ use dispatch2::DispatchQueue;
 use objc2::{
     AnyThread, MainThreadMarker,
     rc::{Retained, autoreleasepool},
+    runtime::{NSObjectProtocol, ProtocolObject},
 };
 use objc2_app_kit::{
     NSApplication, NSApplicationDidChangeScreenParametersNotification, NSEvent, NSScreen,
@@ -246,10 +247,10 @@ fn on_main(work: impl FnOnce(MainThreadMarker) + Send + 'static) {
 /// The first list of windows and the first picture take about 100 ms longer than later ones.
 /// So this takes a picture of 16 x 16 pixels, and drops it, while the user is not waiting.
 ///
-/// `changed` runs whenever the displays have changed.
-pub fn prepare(mtm: MainThreadMarker, changed: fn()) {
+/// `changed` runs whenever the displays have changed, until the result is dropped.
+pub fn prepare(mtm: MainThreadMarker, changed: fn()) -> Option<Prepared> {
     if !super::permission::granted() {
-        return;
+        return None;
     }
     windows_on(CGRect::default());
     list_displays(|_| {
@@ -273,8 +274,22 @@ pub fn prepare(mtm: MainThreadMarker, changed: fn()) {
             &changed,
         )
     };
-    // It observes until boomrust quits.
-    std::mem::forget(observer);
+    Some(Prepared { observer })
+}
+
+/// While this exists, captures start fast.
+pub struct Prepared {
+    observer: Retained<ProtocolObject<dyn NSObjectProtocol>>,
+}
+
+impl Drop for Prepared {
+    fn drop(&mut self) {
+        // SAFETY: the center itself has made this observer.
+        unsafe {
+            NSNotificationCenter::defaultCenter().removeObserver(self.observer.as_ref());
+        }
+        DISPLAYS.take();
+    }
 }
 
 /// The next capture asks macOS for a new list.

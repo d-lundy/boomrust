@@ -1,4 +1,5 @@
-//! A small window: a title, sections that scroll, and maybe a list of pages on the side.
+//! A small window: a title, sections that scroll, and maybe a list of pages on the side and a row that
+//! stays at the bottom.
 
 use gpui::{
     Context, Div, FocusHandle, FontWeight, Pixels, Role, ScrollHandle, Window, div, point,
@@ -15,6 +16,8 @@ use super::{
 const EDGE: f32 = 24.0;
 /// Space above the first section.
 const TOP: f32 = 4.0;
+/// Space above the row at the bottom.
+const BOTTOM: f32 = 16.0;
 
 pub struct Page {
     focus: FocusHandle,
@@ -22,6 +25,8 @@ pub struct Page {
     /// One for each section, to find the one that has the focus.
     sections: Vec<FocusHandle>,
     last_focus: Option<FocusHandle>,
+    /// Space below the last section.
+    below: f32,
 }
 
 impl Page {
@@ -33,15 +38,18 @@ impl Page {
             scroll: ScrollHandle::new(),
             sections: Vec::new(),
             last_focus: None,
+            below: EDGE,
         }
     }
 
+    #[expect(clippy::too_many_arguments)]
     pub fn show<V>(
         &mut self,
         title: &'static str,
         colors: Colors,
         side: Option<Div>,
         sections: Vec<Div>,
+        bottom: Option<Div>,
         window: &mut Window,
         cx: &mut Context<V>,
     ) -> Div {
@@ -57,6 +65,14 @@ impl Page {
             .zip(&self.sections)
             .map(|(section, handle)| section.flex_none().track_focus(handle));
         let has_side = side.is_some();
+        // The row at the bottom has its own space above it.
+        self.below = if bottom.is_some() { 0.0 } else { EDGE };
+        let is_cut = self.scroll.max_offset().y > px(1.0);
+        let line = if is_cut {
+            colors.line
+        } else {
+            gpui::transparent_black()
+        };
         let page = root(colors)
             .track_focus(&self.focus)
             .on_action(|_: &CloseWindow, window, _| window.remove_window())
@@ -94,9 +110,18 @@ impl Page {
                             .flex_col()
                             .px(px(EDGE))
                             .pt(px(TOP))
-                            .pb(px(EDGE))
+                            .pb(px(self.below))
                             .children(sections),
-                    ),
+                    )
+                    .children(bottom.map(|bottom| {
+                        bottom
+                            .flex_none()
+                            .px(px(EDGE))
+                            .pt(px(BOTTOM))
+                            .pb(px(EDGE))
+                            .border_t_1()
+                            .border_color(line)
+                    })),
             )
             .children(window_buttons(colors, window, cx));
         frame::around(page, colors, window)
@@ -108,7 +133,7 @@ impl Page {
         let last = (0..)
             .map_while(|index| self.scroll.bounds_for_item(index))
             .last()?;
-        let content = px(TOP) + (last.bottom() - first.top()) + px(EDGE);
+        let content = px(TOP) + (last.bottom() - first.top()) + px(self.below);
         let around = window.viewport_size().height - self.scroll.bounds().size.height;
         Some((around + content).ceil())
     }

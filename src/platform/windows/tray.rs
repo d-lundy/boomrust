@@ -32,20 +32,23 @@ use super::{
 use crate::core::{
     mark,
     recording::time_text,
-    settings::{Settings, Switch},
+    settings::{Settings, Switch, Tools},
     update::Stage,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
-    /// Also stops a recording.
     Capture,
     CaptureIn(u32),
+    /// Also stops a recording.
+    Record,
     OpenImage,
     EditClipboard,
     ShowLastSaved,
     /// Takes all pinned pictures away.
     ClosePins,
+    /// The settings, with the page of the tools.
+    Tools,
     Settings,
     /// Gets the newer version that was found.
     Update,
@@ -72,6 +75,7 @@ pub struct Tray {
     has_pins: Cell<bool>,
     switches: RefCell<[bool; 5]>,
     update: RefCell<Option<(String, bool)>>,
+    tools: Cell<Tools>,
 }
 
 const ID: u32 = 1;
@@ -87,6 +91,7 @@ impl Tray {
             has_pins: Cell::default(),
             switches: RefCell::default(),
             update: RefCell::default(),
+            tools: Cell::default(),
         };
         tray.show();
         Ok(tray)
@@ -157,6 +162,7 @@ impl Tray {
             has_pins: self.has_pins.get(),
             switches: *self.switches.borrow(),
             update: self.update.borrow().clone(),
+            tools: self.tools.get(),
         })
     }
 
@@ -169,6 +175,11 @@ impl Tray {
     /// Checks what is on.
     pub fn show_switches(&self, settings: &Settings) {
         *self.switches.borrow_mut() = SWITCHES.map(|(switch, _)| settings.is_on(switch));
+    }
+
+    /// The menu has only what the tools that are on can do.
+    pub fn show_tools(&self, tools: Tools) {
+        self.tools.set(tools);
     }
 
     /// Tells about a newer version, at the top of the menu.
@@ -205,6 +216,7 @@ pub struct Request {
     has_pins: bool,
     switches: [bool; 5],
     update: Option<(String, bool)>,
+    tools: Tools,
 }
 
 impl Request {
@@ -258,13 +270,15 @@ impl Request {
             if let Some((text, is_usable)) = &self.update {
                 add(menu, text, usable(*is_usable), Command::Update);
             }
-            let capture = if self.is_recording {
-                "Stop &Recording"
-            } else {
-                "&Capture"
-            };
-            add(menu, capture, MF_STRING, Command::Capture);
-            if let Ok(later) = CreatePopupMenu() {
+            let Tools {
+                screenshots,
+                recording,
+            } = self.tools;
+            if screenshots {
+                let capture = usable(!self.is_recording);
+                add(menu, "&Capture", capture, Command::Capture);
+            }
+            if screenshots && let Ok(later) = CreatePopupMenu() {
                 for (seconds, title) in [(3, "&3 Seconds"), (5, "&5 Seconds"), (10, "&10 Seconds")]
                 {
                     add(later, title, MF_STRING, Command::CaptureIn(seconds));
@@ -272,26 +286,41 @@ impl Request {
                 let state = MF_POPUP | usable(!self.is_recording);
                 let _ = AppendMenuW(menu, state, later.0 as usize, w!("Capture &After"));
             }
-            line();
-            add(menu, "&Open Image…", MF_STRING, Command::OpenImage);
-            add(
-                menu,
-                "&Edit Clipboard Image",
-                MF_STRING,
-                Command::EditClipboard,
-            );
-            let last = usable(self.has_last_saved);
-            add(menu, "Show &Last Saved File", last, Command::ShowLastSaved);
-            let pins = usable(self.has_pins);
-            add(menu, "Close &Pinned Pictures", pins, Command::ClosePins);
-            line();
-            if let Ok(options) = CreatePopupMenu() {
+            if recording {
+                let record = if self.is_recording {
+                    "Stop &Recording"
+                } else {
+                    "&Record"
+                };
+                add(menu, record, MF_STRING, Command::Record);
+            }
+            if self.tools.any() {
+                line();
+            }
+            if screenshots {
+                add(menu, "&Open Image…", MF_STRING, Command::OpenImage);
+                let clipboard = "&Edit Clipboard Image";
+                add(menu, clipboard, MF_STRING, Command::EditClipboard);
+            }
+            if self.tools.any() {
+                let last = usable(self.has_last_saved);
+                add(menu, "Show &Last Saved File", last, Command::ShowLastSaved);
+            }
+            if screenshots {
+                let pins = usable(self.has_pins);
+                add(menu, "Close &Pinned Pictures", pins, Command::ClosePins);
+            }
+            if self.tools.any() {
+                line();
+            }
+            if screenshots && let Ok(options) = CreatePopupMenu() {
                 for (is_on, (switch, title)) in self.switches.into_iter().zip(SWITCHES) {
                     let state = if is_on { MF_CHECKED } else { MF_STRING };
                     add(options, title, state, Command::Switch(switch));
                 }
-                let _ = AppendMenuW(menu, MF_POPUP, options.0 as usize, w!("Op&tions"));
+                let _ = AppendMenuW(menu, MF_POPUP, options.0 as usize, w!("Opt&ions"));
             }
+            add(menu, "&Tools…", MF_STRING, Command::Tools);
             add(menu, "&Settings…", MF_STRING, Command::Settings);
             line();
             add(menu, "&Quit boomrust", MF_STRING, Command::Quit);

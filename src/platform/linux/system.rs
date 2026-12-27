@@ -158,18 +158,19 @@ pub fn start_for(request: &str) -> Result<(), String> {
 }
 
 /// What a shortcut of the desktop has to run.
-pub fn capture_command() -> String {
+/// `action` is a word of the command line, such as `capture`.
+pub fn own_command(action: &str) -> String {
     let program = std::env::current_exe().unwrap_or_default();
     if program == std::path::Path::new("/usr/bin/boomrust") {
-        return "boomrust capture".into();
+        return format!("boomrust {action}");
     }
     // In quotes, because folders can have spaces.
-    format!("\"{}\" capture", program.display())
+    format!("\"{}\" {action}", program.display())
 }
 
 /// Where to add a shortcut in this desktop, and what has to go there.
-pub fn shortcut_steps() -> (&'static str, String) {
-    let command = capture_command();
+pub fn shortcut_steps(action: &str) -> (&'static str, String) {
+    let command = own_command(action);
     if desktop_is("sway") {
         return (
             "In Sway, only you can add a shortcut. Put this line into ~/.config/sway/config, and \

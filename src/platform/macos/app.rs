@@ -19,7 +19,7 @@ use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
 use objc2_foundation::{NSArray, NSRunLoop, NSRunLoopCommonModes};
 
 use super::{
-    capture::{self, Shot},
+    capture::{self, Prepared, Shot},
     capture_screen::{CaptureScreen, Options, Outcome},
     clipboard, delegate, dialog,
     link::{self, WindowLink},
@@ -41,7 +41,7 @@ use crate::core::{
     recording::Recording,
     request::Request,
     selection::PixelRect,
-    settings::{Change, Settings, Switch, color_text},
+    settings::{Change, Settings, Switch, Tools, color_text},
     shortcut::{Purpose, Shortcut, Then},
     update,
 };
@@ -96,6 +96,10 @@ struct App {
     /// What the running capture is for.
     then: Then,
     last_areas: LastAreas,
+    /// The tools that boomrust is running for. `None` until it has started.
+    tools: Option<Tools>,
+    /// Only while a tool needs it.
+    prepared: Option<Prepared>,
     /// Messages, as title and text, that wait until no capture is in the way.
     waiting: Vec<(String, String)>,
 }
@@ -140,10 +144,6 @@ pub fn run(after_restart: bool, request: Option<Request>) {
         Ok(tray) => tray,
         Err(reason) => return failed(&reason),
     };
-    let shortcuts = match Shortcuts::new() {
-        Ok(shortcuts) => shortcuts,
-        Err(reason) => return failed(&reason),
-    };
     let last_saved = system::read_path(&system::last_saved_file());
     if last_saved.is_some() {
         tray.enable_last_saved();
@@ -151,7 +151,7 @@ pub fn run(after_restart: bool, request: Option<Request>) {
     APP.set(Some(App {
         tray,
         capture: Capture::Idle,
-        shortcuts,
+        shortcuts: Shortcuts::default(),
         windows: Vec::new(),
         next_editor: None,
         recording: None,
@@ -165,16 +165,17 @@ pub fn run(after_restart: bool, request: Option<Request>) {
         last_areas: std::fs::read_to_string(system::last_areas_file())
             .map(|text| LastAreas::parse(&text))
             .unwrap_or_default(),
+        tools: None,
+        prepared: None,
         waiting: Vec::new(),
     }));
 
-    use_switches(&loaded.settings);
+    use_looks(&loaded.settings);
 
     let bench = timing::bench_runs() > 0;
     // Dialogs need the event loop, so they wait for it to start.
     run_soon(move || {
-        let refused = use_shortcuts(&loaded.settings);
-        capture::prepare(main_thread(), move_recording_frame);
+        let refused = use_tools(&loaded.settings);
         report_problem(loaded.problem);
         // The command line is a convenience, so boomrust works without it too.
         if let Err(reason) = requests::listen(|request| run_soon(move || answer(request))) {
@@ -183,17 +184,8 @@ pub fn run(after_restart: bool, request: Option<Request>) {
         if !bench {
             if first_run {
                 open_window("welcome");
-            } else if !refused.is_empty() {
-                open_window("settings");
             }
-            // The window shows the reason next to the shortcut, where the user can change it.
-            with_app(|app| {
-                if let Some((window, _)) = app.windows.last() {
-                    for (purpose, reason) in refused {
-                        window.send(&ToWindow::ShortcutFailed(purpose, reason));
-                    }
-                }
-            });
+            explain_refused(refused);
             if let Some(request) = request {
                 answer(request);
             }
@@ -202,7 +194,9 @@ pub fn run(after_restart: bool, request: Option<Request>) {
         // macOS may still be finishing it, if boomrust was ended a moment ago.
         after(3000, || {
             // From the first recording on, the file belongs to that.
-            if with_app(|app| app.recordings) == Some(0) {
+            // While recording is off, it waits until that is on again.
+            let is_first = with_app(|app| app.recordings == 0);
+            if is_first == Some(true) && settings().recording {
                 save_leftover_recording();
             }
         });
@@ -233,10 +227,66 @@ fn show_in_dock(on: bool) {
 
 /// Does what the settings say, wherever they were changed.
 fn use_switches(settings: &Settings) {
+    use_looks(settings);
+    explain_refused(use_tools(settings));
+}
+
+fn use_looks(settings: &Settings) {
     log::turn(settings.log);
     show_in_dock(settings.dock_icon);
     with_app(|app| app.tray.show_switches(settings));
     updates::look_if_due();
+}
+
+/// Starts what the tools need that were turned on, and ends all that the others had running.
+/// Returns the shortcuts that do not work, with the reason.
+fn use_tools(settings: &Settings) -> Vec<(Purpose, String)> {
+    let tools = settings.tools();
+    let refused = with_app(|app| {
+        if app.tools.replace(tools) == Some(tools) {
+            return Vec::new();
+        }
+        app.tray.show_tools(tools);
+        if let Capture::CountingDown(_, then) = app.capture
+            && !settings.is_on(then.tool())
+        {
+            app.capture = Capture::Idle;
+            app.notice = None;
+        }
+        if !tools.any() {
+            app.prepared = None;
+        } else if app.prepared.is_none() {
+            app.prepared = capture::prepare(main_thread(), move_recording_frame);
+        }
+        let refused = app.shortcuts.follow(settings);
+        let shortcuts = app.shortcuts.active.iter().flatten().count();
+        let listeners =
+            usize::from(app.shortcuts.manager.is_some()) + usize::from(app.prepared.is_some());
+        timing::tell_in_use(shortcuts, listeners);
+        refused
+    });
+    if !tools.recording {
+        stop_recording(false);
+    }
+    refused.unwrap_or_default()
+}
+
+/// A window shows the reasons next to the shortcuts, where the user can change them.
+fn explain_refused(refused: Vec<(Purpose, String)>) {
+    if refused.is_empty() {
+        return;
+    }
+    let shows_shortcuts = |kind: &str| matches!(kind, "settings" | "welcome");
+    if with_app(|app| app.windows.iter().any(|(_, kind)| shows_shortcuts(kind))) == Some(false) {
+        open_window("settings");
+    }
+    with_app(|app| {
+        for (window, _) in app.windows.iter().filter(|(_, kind)| shows_shortcuts(kind)) {
+            for (purpose, reason) in &refused {
+                window.send(&ToWindow::ShortcutFailed(*purpose, reason.clone()));
+            }
+        }
+    });
 }
 
 /// Changes a setting from the menu or while capturing.
@@ -254,6 +304,15 @@ fn set_switch(switch: Switch, on: bool) {
 
 /// Does what the command line asks.
 fn answer(request: Request) {
+    // They may have been changed by hand.
+    let settings = settings();
+    use_switches(&settings);
+    if let Some(tool) = request.tool()
+        && !settings.is_on(tool)
+    {
+        let title = format!("{} is off", tool.tool_name());
+        return say(title, "Turn it on under Tools in boomrust's settings.");
+    }
     match request {
         // Without options it is like the main shortcut.
         Request::Capture(Then::Choose) => start_capture(),
@@ -337,6 +396,7 @@ fn run_command_now(command: Command) {
     match command {
         Command::Capture => after(MENU_FADE, start_capture),
         Command::CaptureIn(seconds) => count_down(seconds, settings().then),
+        Command::Record => after(MENU_FADE, || start_capture_for(Then::Record)),
         Command::OpenImage => {
             open_window("open");
         }
@@ -358,6 +418,9 @@ fn run_command_now(command: Command) {
         }
         Command::Settings => {
             open_window("settings");
+        }
+        Command::Tools => {
+            open_window("tools");
         }
         Command::ClosePins => {
             let pins = with_app(|app| {
@@ -402,10 +465,12 @@ fn report_problem(problem: Option<String>) {
 
 // The global shortcut
 
+#[derive(Default)]
 struct Shortcuts {
-    manager: GlobalHotKeyManager,
+    /// Listens for keys. Only while there are some to listen for.
+    manager: Option<GlobalHotKeyManager>,
     /// One for each `Purpose`.
-    active: [Option<HotKey>; 3],
+    active: [Option<HotKey>; Purpose::COUNT],
     /// A new shortcut that waits for the user to press it once, and the window that asked.
     trying: Option<(HotKey, Purpose, WindowLink)>,
     /// The window in which the user is choosing new keys. The shortcut is off until then.
@@ -413,23 +478,66 @@ struct Shortcuts {
 }
 
 impl Shortcuts {
-    fn new() -> Result<Self, String> {
-        let manager = GlobalHotKeyManager::new()
-            .map_err(|_| "macOS does not let boomrust listen for shortcuts.".to_string())?;
-        GlobalHotKeyEvent::set_event_handler(Some(|event: GlobalHotKeyEvent| {
-            if event.state == HotKeyState::Pressed {
-                shortcut_pressed(event.id);
-            }
-        }));
-        Ok(Self {
-            manager,
-            active: [None; 3],
-            trying: None,
-            paused_by: None,
-        })
+    fn listen(&mut self) -> Result<&GlobalHotKeyManager, String> {
+        if self.manager.is_none() {
+            let manager = GlobalHotKeyManager::new()
+                .map_err(|_| "macOS does not let boomrust listen for shortcuts.".to_string())?;
+            GlobalHotKeyEvent::set_event_handler(Some(|event: GlobalHotKeyEvent| {
+                if event.state == HotKeyState::Pressed {
+                    shortcut_pressed(event.id);
+                }
+            }));
+            self.manager = Some(manager);
+        }
+        self.manager
+            .as_ref()
+            .ok_or_else(|| "macOS gave no reason.".into())
     }
 
-    fn register(&self, shortcut: Shortcut) -> Result<HotKey, String> {
+    /// Stops listening if there is nothing to listen for.
+    fn rest(&mut self) {
+        let is_needed = self.active.iter().any(Option::is_some) || self.trying.is_some();
+        if !is_needed && self.paused_by.is_none() {
+            self.manager = None;
+        }
+    }
+
+    /// Uses the shortcuts of the tools that are on, and no others. Returns those that do not work,
+    /// with the reason. The ones that are in use already stay as they are.
+    fn follow(&mut self, settings: &Settings) -> Vec<(Purpose, String)> {
+        let mut refused = Vec::new();
+        for purpose in Purpose::ALL {
+            let Some(shortcut) = settings.active_shortcut(purpose) else {
+                self.drop(purpose);
+                continue;
+            };
+            if self.active[purpose as usize].is_some() {
+                continue;
+            }
+            let same = Purpose::ALL.into_iter().find(|other| {
+                self.active[*other as usize].is_some()
+                    && settings.shortcut_for(*other) == Some(shortcut)
+            });
+            let key = match same {
+                Some(other) => Err(other.uses_it()),
+                None => self.register(shortcut),
+            };
+            match key {
+                Ok(key) => {
+                    self.active[purpose as usize] = Some(key);
+                    // It starts when the user has chosen the new keys.
+                    if self.paused_by.is_some() {
+                        self.unregister(key);
+                    }
+                }
+                Err(reason) => refused.push((purpose, reason)),
+            }
+        }
+        self.rest();
+        refused
+    }
+
+    fn register(&mut self, shortcut: Shortcut) -> Result<HotKey, String> {
         let mut held = Modifiers::empty();
         for (on, modifier) in [
             (shortcut.command, Modifiers::META),
@@ -444,7 +552,7 @@ impl Shortcuts {
             .parse()
             .map_err(|_| "This key can't be used in a shortcut.".to_string())?;
         let key = HotKey::new(Some(held), code);
-        self.manager.register(key).map_err(|error| -> String {
+        self.listen()?.register(key).map_err(|error| -> String {
             match error {
                 global_hotkey::Error::AlreadyRegistered(_) => "Another app already uses it.".into(),
                 _ => "macOS did not accept this shortcut.".into(),
@@ -454,7 +562,9 @@ impl Shortcuts {
     }
 
     fn unregister(&self, key: HotKey) {
-        let _ = self.manager.unregister(key);
+        if let Some(manager) = &self.manager {
+            let _ = manager.unregister(key);
+        }
     }
 
     fn pause(&mut self, window: u32) {
@@ -478,10 +588,17 @@ impl Shortcuts {
     }
 
     fn go_on(&mut self) {
-        for active in self.active.into_iter().flatten() {
-            let _ = self.manager.register(active);
-        }
+        self.start_active();
         self.paused_by = None;
+        self.rest();
+    }
+
+    fn start_active(&mut self) {
+        for active in self.active.into_iter().flatten() {
+            if let Ok(manager) = self.listen() {
+                let _ = manager.register(active);
+            }
+        }
     }
 
     fn try_out(&mut self, purpose: Purpose, shortcut: Shortcut, window: WindowLink) {
@@ -493,9 +610,9 @@ impl Shortcuts {
             let other = Purpose::ALL
                 .into_iter()
                 .find(|other| *other != purpose && self.active[*other as usize] == Some(key));
-            if other.is_some() {
+            if let Some(other) = other {
                 self.unregister(key);
-                return Err("boomrust already uses it for something else.".into());
+                return Err(other.uses_it());
             }
             Ok(key)
         });
@@ -515,8 +632,9 @@ impl Shortcuts {
         if let Some((key, purpose, _)) = self.trying.take() {
             // It is registered already, and all others are not.
             self.active[purpose as usize] = None;
-            self.go_on();
+            self.start_active();
             self.active[purpose as usize] = Some(key);
+            self.paused_by = None;
         }
     }
 
@@ -526,25 +644,8 @@ impl Shortcuts {
         {
             self.unregister(key);
         }
+        self.rest();
     }
-}
-
-/// Returns the shortcuts that do not work, with the reason.
-fn use_shortcuts(settings: &Settings) -> Vec<(Purpose, String)> {
-    with_app(|app| {
-        let mut refused = Vec::new();
-        for purpose in Purpose::ALL {
-            let Some(shortcut) = settings.shortcut_for(purpose) else {
-                continue;
-            };
-            match app.shortcuts.register(shortcut) {
-                Ok(key) => app.shortcuts.active[purpose as usize] = Some(key),
-                Err(reason) => refused.push((purpose, reason)),
-            }
-        }
-        refused
-    })
-    .unwrap_or_default()
 }
 
 fn shortcut_pressed(id: u32) {
@@ -563,16 +664,12 @@ fn shortcut_pressed(id: u32) {
     if let Some(Some(purpose)) = purpose {
         run_soon(move || {
             let settings = settings();
-            let then = match purpose {
-                Purpose::Choose => settings.then,
-                Purpose::Copy => Then::Copy,
-                Purpose::Save => Then::Save,
-            };
+            let (then, delay) = (settings.then_for(purpose), settings.delay_for(purpose));
             let is_idle =
                 with_app(|app| matches!(app.capture, Capture::Idle) && app.recording.is_none());
             // The shortcut also stops a recording or a countdown, and that at once.
-            if settings.delay > 0 && is_idle == Some(true) {
-                count_down(settings.delay, then);
+            if delay > 0 && is_idle == Some(true) {
+                count_down(delay, then);
             } else {
                 start_capture_for(then);
             }
@@ -595,12 +692,22 @@ const HANDLER: link::Handler = link::Handler {
 };
 
 fn open_window(kind: &'static str) -> Option<WindowLink> {
+    let start = kind;
+    let (kind, wish) = match kind {
+        "tools" => ("settings", ToWindow::ShowTools),
+        kind => (kind, ToWindow::ComeForward),
+    };
     // One settings window is enough.
     let only_one = matches!(kind, "settings" | "welcome");
-    if only_one && with_app(|app| app.windows.iter().any(|(_, open)| *open == kind)) == Some(true) {
+    let open = with_app(|app| {
+        let mut open = app.windows.iter().filter(|_| only_one);
+        let window = open.find(|(_, open)| *open == kind);
+        window.map(|(window, _)| window.send(&wish))
+    });
+    if open.flatten().is_some() {
         return None;
     }
-    match link::open(kind, HANDLER) {
+    match link::open(start, HANDLER) {
         Ok(window) => {
             with_app(|app| app.windows.push((window.clone(), kind)));
             if kind == "settings" {
@@ -986,6 +1093,7 @@ fn show_capture(mtm: MainThreadMarker, number: u32, shot: Result<Shot, String>) 
                 highlight_windows: settings.highlight_windows,
                 magnifier: settings.magnifier,
                 icon_buttons: settings.icon_buttons,
+                can_record: settings.recording,
                 then,
                 // The display may have another size now.
                 last: last.filter(|area| area.is_inside(shot.pixels())),

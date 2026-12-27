@@ -104,6 +104,8 @@ pub struct Options {
     pub magnifier: bool,
     /// Whether the buttons are icons.
     pub icon_buttons: bool,
+    /// Whether an area can be recorded from here.
+    pub can_record: bool,
     pub then: Then,
     /// The area that was selected last time on this display.
     pub last: Option<PixelRect>,
@@ -241,10 +243,12 @@ impl CaptureScreen {
     pub fn new(shot: Shot, options: Options) -> Self {
         let scale = shot.display.scale;
         let mut letters = Letters::new();
-        let mut words = String::from(if shot.windows.is_empty() {
-            "Drag, or click for everything        Alt  part of it"
-        } else {
-            "Drag, or click a window        Alt  part of it"
+        let is_recording = options.then == Then::Record;
+        let mut words = String::from(match (is_recording, shot.windows.is_empty()) {
+            (false, true) => "Drag, or click for everything        Alt  part of it",
+            (false, false) => "Drag, or click a window        Alt  part of it",
+            (true, true) => "To record, drag, or click for everything        Alt  part of it",
+            (true, false) => "To record, drag, or click a window        Alt  part of it",
         });
         if options.last.is_some() {
             words.push_str("        R  last area");
@@ -364,7 +368,11 @@ impl CaptureScreen {
     fn add_buttons(&mut self) {
         let (gap, side) = (self.px(6.0), self.px(32.0));
         let mut x = gap;
-        for button in &BUTTONS {
+        let can_record = self.options.can_record;
+        for button in BUTTONS
+            .iter()
+            .filter(|button| can_record || button.title != "Record")
+        {
             let width = if self.options.icon_buttons {
                 side
             } else {
@@ -411,13 +419,23 @@ impl CaptureScreen {
             Then::Copy => Outcome::Copy,
             Then::Save => Outcome::Save,
             Then::Both => Outcome::CopyAndSave,
+            Then::Record => Outcome::Record,
         });
     }
 
     /// Does nothing while nothing is selected.
     fn finish_with(&mut self, outcome: fn(PixelRect) -> Outcome) {
-        if let Some(area) = self.selection {
-            self.finish(outcome(area));
+        let Some(area) = self.selection else {
+            return;
+        };
+        let outcome = outcome(area);
+        // The keys belong to different tools, too.
+        let is_possible = match outcome {
+            Outcome::Record(_) => self.options.can_record,
+            _ => self.options.then != Then::Record,
+        };
+        if is_possible {
+            self.finish(outcome);
         }
     }
 

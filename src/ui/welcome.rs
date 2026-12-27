@@ -1,20 +1,24 @@
-//! The first window a new user sees: the shortcut and the permission.
+//! The first window a new user sees: the tools, the shortcut and the permission.
 
-use gpui::{Context, Div, Entity, Pixels, Size, Window, div, prelude::*, px, size};
+use std::time::{Duration, Instant};
+
+use gpui::{App, Context, Div, Entity, Pixels, Size, Window, div, prelude::*, px, size};
 
 use super::{
     controls::{Caps, Colors, HERO, alert, button, heading, keycaps, main_button, switch, words},
+    frame,
     outside::Shared,
     page::Page,
     permission_field::PermissionField,
     settings::{UPDATES, UPDATES_NOTE},
     shortcut_field::ShortcutField,
+    tools,
 };
 use crate::{
     core::{
         message::{FromWindow, ToWindow},
-        settings::{Change, Switch},
-        shortcut::{Keeper, Purpose},
+        settings::{Change, Settings, Switch},
+        shortcut::Keeper,
         words,
     },
     platform::permission,
@@ -25,12 +29,22 @@ pub struct Welcome {
     pub permission: Entity<PermissionField>,
     problem: Option<String>,
     has_tray: bool,
-    /// Whether to look for updates. `None` if this boomrust can't.
-    updates: Option<bool>,
+    settings: Settings,
+    /// Whether this boomrust can look for updates.
+    has_updates: bool,
     outside: Shared,
     page: Page,
-    /// What the window was made as large as.
-    fitted: Option<Size<Pixels>>,
+    fitted: Option<Fitted>,
+    /// When it was drawn for the first time.
+    opened: Option<Instant>,
+}
+
+/// What the window was made as large as.
+struct Fitted {
+    size: Size<Pixels>,
+    since: Instant,
+    /// How often that was undone.
+    undone: u8,
 }
 
 impl Welcome {
@@ -39,9 +53,8 @@ impl Welcome {
         let file = outside.settings_file();
         let problem = file.create().err();
         let has_tray = outside.has_tray();
-        let updates = outside.has_updates().then(|| file.load().settings.updates);
-        let field =
-            cx.new(|cx| ShortcutField::new(outside.clone(), &[Purpose::Choose], window, cx));
+        let settings = file.load().settings;
+        let field = cx.new(|cx| ShortcutField::new(outside.clone(), true, window, cx));
         // The large keys follow it.
         cx.observe(&field, |_, _, cx| cx.notify()).detach();
         let permission = cx.new(|cx| PermissionField::new(outside.clone(), window, cx));
@@ -51,18 +64,23 @@ impl Welcome {
             permission,
             problem: problem.map(|reason| format!("Settings could not be saved: {reason}")),
             has_tray,
-            updates,
+            settings,
+            has_updates: outside.has_updates(),
             outside,
             page: Page::new(window, cx),
             fitted: None,
+            opened: None,
         }
     }
 
-    fn set_updates(&mut self, on: bool, cx: &mut Context<Self>) {
-        let change = Change::Switch(Switch::Updates, on);
+    fn set(&mut self, switch: Switch, on: bool, cx: &mut Context<Self>) {
+        let change = Change::Switch(switch, on);
         match self.outside.settings_file().save(&change) {
             Ok(()) => {
-                self.updates = Some(on);
+                self.settings.apply(&change);
+                let settings = self.settings.clone();
+                self.shortcut
+                    .update(cx, |field, cx| field.follow(&settings, cx));
                 self.outside.send(FromWindow::SettingsChanged);
             }
             Err(reason) => self.problem = Some(format!("Settings could not be saved: {reason}")),
@@ -71,17 +89,51 @@ impl Welcome {
     }
 
     /// Makes the window as high as what it shows, and again when that changes. In between, it stays as
-    /// the user made it.
-    fn fit(&mut self, window: &mut Window) {
+    /// the user made it. On a small screen it is lower, and what it shows can be scrolled.
+    fn fit(&mut self, window: &mut Window, cx: &App) {
+        /// Room for the bar of the desktop.
+        const BESIDE: f32 = 32.0;
+        /// While a window opens on Wayland, the desktop can still change its width, or send sizes from
+        /// before. So for this long it insists on its own height, but never forever, in case the
+        /// desktop really wants another.
+        const SETTLING: Duration = Duration::from_secs(2);
+        const TRIES: u8 = 10;
         let now = window.viewport_size();
         let Some(height) = self.page.whole_height(window) else {
             return;
         };
-        let wanted = size(now.width, height);
-        let before = self.fitted.replace(wanted);
-        // Another width breaks the lines elsewhere. That is the user's doing.
-        let is_new = before.is_none_or(|before| before.width == wanted.width && before != wanted);
-        if is_new && now != wanted && !window.is_maximized() && !window.is_fullscreen() {
+        let screen = window
+            .display(cx)
+            .map(|display| display.visible_bounds().size);
+        // The shadow may reach over the edge.
+        let [above, _, below, _] = frame::shadow(window);
+        let room = screen.map_or(height, |screen| screen.height - px(BESIDE) + above + below);
+        let wanted = size(now.width, height.min(room));
+        let time = cx.background_executor().now();
+        let opened = *self.opened.get_or_insert(time);
+        let is_wanted = match &mut self.fitted {
+            Some(before) if before.size == wanted => {
+                let is_undone = now != wanted
+                    && time.duration_since(before.since) < SETTLING
+                    && before.undone < TRIES;
+                before.undone += u8::from(is_undone);
+                is_undone
+            }
+            before => {
+                // Another width breaks the lines elsewhere. Later than this, that is the user's doing.
+                let is_new = time.duration_since(opened) < SETTLING
+                    || before
+                        .as_ref()
+                        .is_none_or(|before| before.size.width == wanted.width);
+                *before = Some(Fitted {
+                    size: wanted,
+                    since: time,
+                    undone: if is_new { 0 } else { TRIES },
+                });
+                is_new && now != wanted
+            }
+        };
+        if is_wanted && !window.is_maximized() && !window.is_fullscreen() {
             window.resize(wanted);
         }
     }
@@ -92,15 +144,12 @@ impl Welcome {
     }
 }
 
-/// How high the window opens. Except on a Mac, it then fits what it shows, so this only has to be near.
+/// How high the window opens. It then fits what it shows, so this only has to be near.
 pub fn height(outside: &Shared) -> f32 {
-    if cfg!(target_os = "macos") {
-        return if outside.has_updates() { 700.0 } else { 640.0 };
-    }
     let tray = if outside.has_tray() { 0.0 } else { 75.0 };
     let permission = if permission::is_needed() { 135.0 } else { 0.0 };
     let updates = if outside.has_updates() { 90.0 } else { 0.0 };
-    385.0 + tray + permission + updates
+    575.0 + tray + permission + updates
 }
 
 /// One thing to do before the first capture.
@@ -117,20 +166,41 @@ fn step(name: &'static str, field: impl IntoElement) -> Div {
 impl Render for Welcome {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Until the permission is known, the text is only there for a moment.
-        if !cfg!(target_os = "macos") && self.permission.read(cx).is_known() {
-            cx.defer_in(window, |this, window, _| this.fit(window));
+        if self.permission.read(cx).is_known() {
+            cx.defer_in(window, |this, window, cx| this.fit(window, cx));
         }
         let colors = Colors::of(window);
         let keys = self.shortcut.read(cx).keys();
         // A program sees other windows only where it can also have its own shortcuts.
         let sees_windows = self.shortcut.read(cx).keeper() == Keeper::Boomrust;
+        let tools = self.settings.tools();
         let title = match keys {
             Some(_) => "Press these keys to capture",
-            None => "Capture a part of the screen",
+            None if tools.screenshots => "Capture a part of the screen",
+            None if tools.recording => "Record a part of the screen",
+            None => "Turn on what you want to use",
         };
-        let first = match sees_windows {
-            true => "Then drag over a part of the screen or click a window.",
-            false => "Drag over what you want.",
+        let computer = words::COMPUTER;
+        let text = match sees_windows {
+            _ if !tools.any() => "While all tools are off, nothing of them runs.".into(),
+            _ if !tools.screenshots => {
+                let menu = match self.has_tray {
+                    true => words::TRAY_MENU,
+                    false => "menu that you get with a right-click on boomrust",
+                };
+                format!(
+                    "Choose Record in the {menu}, then drag over what you want. Videos stay on this \
+                     {computer}."
+                )
+            }
+            true => format!(
+                "Then drag over a part of the screen or click a window. Copy it, save it or draw on \
+                 it. Pictures stay on this {computer}."
+            ),
+            false => format!(
+                "Drag over what you want. Copy it, save it or draw on it. Pictures stay on this \
+                 {computer}."
+            ),
         };
         let intro = div()
             .flex()
@@ -138,16 +208,7 @@ impl Render for Welcome {
             .gap(px(12.0))
             .child(heading(title).aria_level(1).text_size(px(HERO)))
             .children(keys.map(|keys| keycaps("welcome-keys", keys, Caps::Large, colors)))
-            .child(
-                words(
-                    "intro",
-                    format!(
-                        "{first} Copy it, save it or draw on it. Pictures stay on this {}.",
-                        words::COMPUTER
-                    ),
-                )
-                .text_color(colors.quiet),
-            )
+            .child(words("intro", text).text_color(colors.quiet))
             .children((!self.has_tray).then(|| {
                 words(
                     "no-tray",
@@ -157,8 +218,8 @@ impl Render for Welcome {
                 .text_color(colors.quiet)
             }));
         // Only one button at a time should stand out.
-        let is_ready =
-            !self.shortcut.read(cx).needs_help() && !self.permission.read(cx).needs_help();
+        let needs_permission = tools.any() && self.permission.read(cx).needs_help();
+        let is_ready = !self.shortcut.read(cx).needs_help() && !needs_permission;
         let done = if is_ready { main_button } else { button };
         let done = done("done", "Done", colors);
         let mut sections = vec![intro];
@@ -167,30 +228,37 @@ impl Render for Welcome {
                 .clone()
                 .map(|problem| alert(problem, colors).pt(px(12.0))),
         );
-        if permission::is_needed() || self.permission.read(cx).needs_help() {
+        let list = tools::list(&self.settings, colors, |tool, on| {
+            cx.listener(move |this, _, _, cx| this.set(tool, on, cx))
+        });
+        sections.push(step("Tools", list));
+        if needs_permission || tools.any() && permission::is_needed() {
             sections.push(step("Let boomrust see the screen", self.permission.clone()));
         }
-        sections.push(step(
-            if sees_windows {
-                "Check the shortcut"
-            } else {
-                "The shortcut"
-            },
-            self.shortcut.clone(),
-        ));
-        sections.extend(self.updates.map(|on| {
+        if tools.screenshots {
+            sections.push(step(
+                if sees_windows {
+                    "Check the shortcut"
+                } else {
+                    "The shortcut"
+                },
+                self.shortcut.clone(),
+            ));
+        }
+        sections.extend(self.has_updates.then(|| {
+            let on = self.settings.updates;
             div().pt(px(24.0)).child(
-                switch("updates", UPDATES, Some(UPDATES_NOTE), on, colors)
-                    .on_click(cx.listener(move |this, _, _, cx| this.set_updates(!on, cx))),
+                switch("updates", UPDATES, Some(UPDATES_NOTE), on, colors).on_click(
+                    cx.listener(move |this, _, _, cx| this.set(Switch::Updates, !on, cx)),
+                ),
             )
         }));
-        sections.push(
-            div()
-                .pt(px(20.0))
-                .flex()
-                .justify_end()
-                .child(done.on_click(|_, window, _| window.remove_window())),
-        );
-        self.page.show("", colors, None, sections, window, cx)
+        // Always in sight, also where the rest has to be scrolled.
+        let bottom = div()
+            .flex()
+            .justify_end()
+            .child(done.on_click(|_, window, _| window.remove_window()));
+        self.page
+            .show("", colors, None, sections, Some(bottom), window, cx)
     }
 }

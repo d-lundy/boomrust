@@ -79,6 +79,7 @@ pub struct Settings {
     /// Shortcuts that copy or save at once.
     pub copy_shortcut: Option<Shortcut>,
     pub save_shortcut: Option<Shortcut>,
+    pub record_shortcut: Option<Shortcut>,
     /// What the main shortcut does with a selection.
     pub then: Then,
     /// Seconds to wait after a shortcut.
@@ -100,6 +101,9 @@ pub struct Settings {
     /// Whether recordings have the computer's sound, and the microphone.
     pub record_sound: bool,
     pub record_microphone: bool,
+    /// The tools that are on.
+    pub screenshots: bool,
+    pub recording: bool,
     /// The user's own shell command, which runs after each copy or save.
     pub command: Option<String>,
     /// Where to save. `None` asks every time.
@@ -127,6 +131,7 @@ impl Default for Settings {
             shortcut: Shortcut::default(),
             copy_shortcut: None,
             save_shortcut: None,
+            record_shortcut: None,
             then: Then::Choose,
             delay: 0,
             highlight_windows: true,
@@ -140,6 +145,8 @@ impl Default for Settings {
             updates: false,
             record_sound: false,
             record_microphone: false,
+            screenshots: true,
+            recording: true,
             command: None,
             folder: None,
             last_folder: None,
@@ -209,10 +216,16 @@ pub enum Switch {
     Updates,
     RecordSound,
     RecordMicrophone,
+    /// These two are whole tools. While one is off, nothing of it runs.
+    Screenshots,
+    Recording,
 }
 
 impl Switch {
-    pub const ALL: [Self; 11] = [
+    /// The tools, in the order in which the user sees them.
+    pub const TOOLS: [Self; 2] = [Self::Screenshots, Self::Recording];
+
+    pub const ALL: [Self; 13] = [
         Self::HighlightWindows,
         Self::Magnifier,
         Self::Pointer,
@@ -224,7 +237,18 @@ impl Switch {
         Self::Updates,
         Self::RecordSound,
         Self::RecordMicrophone,
+        Self::Screenshots,
+        Self::Recording,
     ];
+
+    /// What the user reads. Only the tools have a name.
+    pub fn tool_name(self) -> &'static str {
+        match self {
+            Self::Screenshots => "Screenshots",
+            Self::Recording => "Recording",
+            _ => "",
+        }
+    }
 
     /// Table and key in the file.
     fn place(self) -> (&'static str, &'static str) {
@@ -240,14 +264,35 @@ impl Switch {
             Self::Updates => ("", "updates"),
             Self::RecordSound => ("record", "sound"),
             Self::RecordMicrophone => ("record", "microphone"),
+            // `tools` was taken by the ones of the editor.
+            Self::Screenshots => ("toolbox", "screenshots"),
+            Self::Recording => ("toolbox", "recording"),
         }
+    }
+}
+
+/// Which tools are on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Tools {
+    pub screenshots: bool,
+    pub recording: bool,
+}
+
+impl Tools {
+    pub fn any(self) -> bool {
+        self.screenshots || self.recording
     }
 }
 
 /// In seconds.
 pub const LONGEST_DELAY: u32 = 60;
 
-const SHORTCUT_KEYS: [&str; 3] = ["shortcut", "copy_shortcut", "save_shortcut"];
+const SHORTCUT_KEYS: [&str; Purpose::COUNT] = [
+    "shortcut",
+    "copy_shortcut",
+    "save_shortcut",
+    "record_shortcut",
+];
 
 impl Settings {
     pub fn is_on(&self, switch: Switch) -> bool {
@@ -263,6 +308,8 @@ impl Settings {
             Switch::Updates => self.updates,
             Switch::RecordSound => self.record_sound,
             Switch::RecordMicrophone => self.record_microphone,
+            Switch::Screenshots => self.screenshots,
+            Switch::Recording => self.recording,
         }
     }
 
@@ -279,6 +326,8 @@ impl Settings {
             Switch::Updates => &mut self.updates,
             Switch::RecordSound => &mut self.record_sound,
             Switch::RecordMicrophone => &mut self.record_microphone,
+            Switch::Screenshots => &mut self.screenshots,
+            Switch::Recording => &mut self.recording,
         }
     }
 
@@ -287,6 +336,38 @@ impl Settings {
             Purpose::Choose => Some(self.shortcut),
             Purpose::Copy => self.copy_shortcut,
             Purpose::Save => self.save_shortcut,
+            Purpose::Record => self.record_shortcut,
+        }
+    }
+
+    /// The same, but only if its tool is on.
+    pub fn active_shortcut(&self, purpose: Purpose) -> Option<Shortcut> {
+        self.shortcut_for(purpose)
+            .filter(|_| self.is_on(purpose.tool()))
+    }
+
+    /// What happens with a selection after this shortcut.
+    pub fn then_for(&self, purpose: Purpose) -> Then {
+        match purpose {
+            Purpose::Choose => self.then,
+            Purpose::Copy => Then::Copy,
+            Purpose::Save => Then::Save,
+            Purpose::Record => Then::Record,
+        }
+    }
+
+    /// How long to wait after this shortcut, in seconds. The delay is for pictures of open menus.
+    pub fn delay_for(&self, purpose: Purpose) -> u32 {
+        match purpose {
+            Purpose::Record => 0,
+            _ => self.delay,
+        }
+    }
+
+    pub fn tools(&self) -> Tools {
+        Tools {
+            screenshots: self.screenshots,
+            recording: self.recording,
         }
     }
 
@@ -301,6 +382,7 @@ impl Settings {
             }
             Change::Shortcut(Purpose::Copy, shortcut) => self.copy_shortcut = *shortcut,
             Change::Shortcut(Purpose::Save, shortcut) => self.save_shortcut = *shortcut,
+            Change::Shortcut(Purpose::Record, shortcut) => self.record_shortcut = *shortcut,
             Change::Then(then) => self.then = *then,
             Change::Delay(seconds) => self.delay = *seconds,
             Change::Switch(switch, on) => *self.switch(*switch) = *on,
@@ -337,6 +419,7 @@ impl Settings {
         for (key, into) in [
             (SHORTCUT_KEYS[1], &mut settings.copy_shortcut),
             (SHORTCUT_KEYS[2], &mut settings.save_shortcut),
+            (SHORTCUT_KEYS[3], &mut settings.record_shortcut),
         ] {
             let get = |item: &Item| match item.as_str()? {
                 "" => Some(None),
@@ -347,7 +430,10 @@ impl Settings {
         reader.read(
             "after_selecting",
             "",
-            |item| Then::from_key(item.as_str()?),
+            |item| {
+                let name = item.as_str()?;
+                Then::ALL.into_iter().find(|then| then.key() == name)
+            },
             &mut settings.then,
         );
         reader.read(
@@ -776,7 +862,7 @@ mod tests {
                 Purpose::Choose,
                 "ctrl+alt+f5".parse().ok()
             )),
-            (1usize..3, any::<bool>()).prop_map(|(purpose, on)| {
+            (1..Purpose::COUNT, any::<bool>()).prop_map(|(purpose, on)| {
                 let shortcut = on.then(|| "cmd+shift+c".parse().unwrap());
                 Change::Shortcut(Purpose::ALL[purpose], shortcut)
             }),
@@ -844,6 +930,56 @@ mod tests {
         ] {
             assert!(new.contains(kept), "{new}");
         }
+    }
+
+    #[test]
+    fn a_file_from_before_the_tools_keeps_everything_on() {
+        let old = "shortcut = \"ctrl+alt+5\"\ncopy_shortcut = \"ctrl+alt+6\"\ndelay = 3\n\n\
+                   [record]\nsound = true\nmicrophone = true\n\n[tools.pen]\nsize = 7.0\n";
+        let (settings, bad) = Settings::parse(old).unwrap();
+        assert!(bad.is_empty());
+        assert!(settings.screenshots && settings.recording);
+        assert_eq!(settings.tool(Tool::Pen).size, 7.0);
+        for purpose in Purpose::ALL {
+            assert_eq!(
+                settings.active_shortcut(purpose),
+                settings.shortcut_for(purpose)
+            );
+        }
+        // Turning a tool off keeps all of it.
+        let new = edit(old, &Change::Switch(Switch::Recording, false)).unwrap();
+        assert!(new.starts_with(old), "{new}");
+        let (off, bad) = Settings::parse(&new).unwrap();
+        assert!(bad.is_empty() && !off.recording && off.record_sound && off.record_microphone);
+        let on = edit(&new, &Change::Switch(Switch::Recording, true)).unwrap();
+        assert_eq!(Settings::parse(&on).unwrap().0, settings);
+    }
+
+    #[test]
+    fn a_tool_that_is_off_has_no_shortcuts() {
+        let mut settings = Settings::default();
+        for purpose in Purpose::ALL {
+            let shortcut = "ctrl+alt+5".parse().ok();
+            settings.apply(&Change::Shortcut(purpose, shortcut));
+        }
+        for (screenshots, recording) in [(true, true), (true, false), (false, true), (false, false)]
+        {
+            settings.apply(&Change::Switch(Switch::Screenshots, screenshots));
+            settings.apply(&Change::Switch(Switch::Recording, recording));
+            let has = |purpose| settings.active_shortcut(purpose).is_some();
+            for purpose in [Purpose::Choose, Purpose::Copy, Purpose::Save] {
+                assert_eq!(has(purpose), screenshots);
+            }
+            assert_eq!(has(Purpose::Record), recording);
+            assert_eq!(settings.tools().any(), screenshots || recording);
+        }
+    }
+
+    #[test]
+    fn the_main_shortcut_can_not_record() {
+        let (settings, bad) = Settings::parse("after_selecting = \"record\"").unwrap();
+        assert_eq!(settings.then, Then::Choose);
+        assert_eq!(bad, ["after_selecting"]);
     }
 
     #[test]

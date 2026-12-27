@@ -53,6 +53,7 @@ process (`boomrust --window <kind>`) and talks to it over pipes, in `link.rs`.
 ## Good to know
 
 - The menu bar process must not start GPUI. Once started, it keeps about 35 MB until the process ends.
+- boomrust is a toolbox: `Switch::TOOLS` in `core/settings.rs` lists the tools. `use_tools` in each `app.rs` is the only place that starts and ends what they need. Whatever runs for a tool belongs there, so that nothing is left when it is off. `tests/capture_screen/tools.rs` checks that with the real program.
 - Nothing may poll. The only repeating timer shows the time of a running recording. The check for updates has one timer, for its next look.
 - Before opening a dialog or starting a capture in `app.rs`, look at `run_now`, `say` and `dialog::is_open`. Events keep arriving while a dialog is open.
 - Memory that macOS shares between processes is missing from Activity Monitor. `tools/soak.py` counts it.

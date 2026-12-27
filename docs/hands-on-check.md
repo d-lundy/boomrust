@@ -12,7 +12,14 @@ These need a person at the Mac. It takes about ten minutes. Open `dist/boomrust.
 - [ ] Choose `Cmd+Shift+4`. boomrust says that macOS uses it itself. Click **Open Keyboard Settings**, then **Keyboard Shortcuts… > Screenshots**, and turn off **Save picture of selected area as a file**. Go back to boomrust: the message is gone.
 - [ ] After an update signed with the same certificate, capture again. macOS does not ask for the permission.
 
-## 2. Capture
+## 2. Tools
+
+- [ ] Open **Tools…** in the menu. Turn off Recording: **Record** leaves the menu, and the capture screen has no such button.
+- [ ] Turn off Screenshots too. The menu has only Tools, Settings and Quit. `Ctrl+Shift+X` does nothing in boomrust, and works in other apps.
+- [ ] Turn on only Recording, and give it a shortcut. Press it and drag: the recording starts at once. Press it again: it stops.
+- [ ] Turn both on again. Everything is as before, also the shortcuts.
+
+## 3. Capture
 
 - [ ] Drag an area by hand. The size and the magnifier follow the pointer.
 - [ ] Click a window. All of it is selected.
@@ -29,7 +36,7 @@ These need a person at the Mac. It takes about ten minutes. Open `dist/boomrust.
 - [ ] Press **Pin** on a selection. It stays in place above other windows. Drag it, scroll over it, double-click it, right-click it, and close it with its button.
 - [ ] Pin two pictures and choose **Close Pinned Pictures** in the menu.
 
-## 3. Copy and save
+## 4. Copy and save
 
 - [ ] Copy, then paste into a chat app, a document and an image editor.
 - [ ] Save as PNG, JPEG and WebP. Open each file.
@@ -39,7 +46,7 @@ These need a person at the Mac. It takes about ten minutes. Open `dist/boomrust.
 - [ ] Set the command `echo https://example.com`. After a copy, boomrust says **Link copied**.
 - [ ] Choose **Show Last Saved File** in the menu. Finder shows the file.
 
-## 4. Editor
+## 5. Editor
 
 - [ ] Hide something with a solid box, copy, and paste. It is gone.
 - [ ] Add text with a Japanese or Chinese input method, if you use one.
@@ -50,7 +57,7 @@ These need a person at the Mac. It takes about ten minutes. Open `dist/boomrust.
 - [ ] Draw an arrow and drag its middle: it bends. Drag a side of a crop past the edge.
 - [ ] Turn on VoiceOver (`Cmd+F5`) and move through the buttons with Tab. Each one is read out.
 
-## 5. Recording
+## 6. Recording
 
 - [ ] Select an area and press **Record**. The menu bar shows the time.
 - [ ] A thin blue and white frame is around the area. It is easy to see on a light and on a dark background. Click and type through it, and look for it in the Dock and with `Cmd+Tab`: it is not there.
@@ -61,14 +68,14 @@ These need a person at the Mac. It takes about ten minutes. Open `dist/boomrust.
 - [ ] With two displays: record on the second one. The frame is there. Unplug that display while it records: the frame disappears.
 - [ ] Go to another Space and to a full-screen app while it records. The frame stays where the recording is. Quit boomrust while it records: the frame disappears.
 
-## 6. Menu, terminal and login
+## 7. Menu, terminal and login
 
 - [ ] Turn something on and off under **Options** in the menu, with Settings open. Both show the same.
 - [ ] In Terminal, run `/Applications/boomrust.app/Contents/MacOS/boomrust capture`, with boomrust running and after quitting it.
 - [ ] Turn on **Show in the Dock**. The icon appears, and a click on it opens Settings.
 - [ ] Turn on **Start at login**, log out and in again. The icon is there.
 
-## 7. Updates
+## 8. Updates
 
 This needs a newer release that is published, so do it with the version before it.
 

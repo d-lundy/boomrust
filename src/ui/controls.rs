@@ -401,6 +401,10 @@ pub fn switch(
     let label = label.into();
     div()
         .id(id)
+        .debug_selector({
+            let label = label.clone();
+            move || format!("switch {label}")
+        })
         .role(Role::Switch)
         .aria_label(label.clone())
         .aria_toggled(toggled(on))
@@ -861,7 +865,7 @@ mod tests {
     /// New sizes have to come from the scheme. `scene.rs` is a small picture, so it has its own.
     #[test]
     fn sizes_come_from_the_scheme() {
-        const SOURCES: [&str; 9] = [
+        const SOURCES: [&str; 10] = [
             include_str!("controls.rs"),
             include_str!("editor/canvas.rs"),
             include_str!("editor/field.rs"),
@@ -870,6 +874,7 @@ mod tests {
             include_str!("permission_field.rs"),
             include_str!("settings.rs"),
             include_str!("shortcut_field.rs"),
+            include_str!("tools.rs"),
             include_str!("welcome.rs"),
         ];
         const SPACES: [f32; 9] = [1.0, 2.0, 4.0, 6.0, 8.0, 12.0, 16.0, 20.0, 24.0];

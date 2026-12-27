@@ -234,6 +234,13 @@ pub const CAPTURE: &str = lines!(
     r#"<path d="M21 17v2a2 2 0 0 1-2 2h-2"/>"#
     r#"<path d="M7 21H5a2 2 0 0 1-2-2v-2"/>"#
 );
+/// `layout-grid`
+pub const TOOLS: &str = lines!(
+    r#"<rect width="7" height="7" x="3" y="3" rx="1"/>"#
+    r#"<rect width="7" height="7" x="14" y="3" rx="1"/>"#
+    r#"<rect width="7" height="7" x="14" y="14" rx="1"/>"#
+    r#"<rect width="7" height="7" x="3" y="14" rx="1"/>"#
+);
 /// `keyboard`
 pub const KEYBOARD: &str = lines!(
     r#"<path d="M10 8h.01"/>"#

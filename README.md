@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/images/icon.png" width="112" alt="">
   <h1>boomrust</h1>
-  <p><b>A small, fast screenshot app for macOS, Windows and Linux.</b></p>
+  <p><b>A small, fast toolbox for macOS, Windows and Linux: screenshots and screen recordings.</b></p>
   <p>
     <a href="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
     <a href="https://github.com/d-lundy/boomrust/actions/workflows/release.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/release.yml/badge.svg?branch=main" alt="Release build"></a>
@@ -30,6 +30,9 @@
 - 💤 **Out of the way.** It lives in the menu bar or the taskbar. Waiting there, it needs 15 MB of memory on a Mac and 2 MB on Windows.
 
 ## What it does
+
+boomrust has two tools, **Screenshots** and **Recording**. Turn off what you don't need, in Settings under **Tools**: it
+leaves the menu, its shortcut is free for other apps, and nothing of it runs.
 
 Press **Ctrl+Shift+X**, then drag an area or click a window. On the Mac, that is Control, not Command. You can choose
 another key in Settings. On some Linux desktops, you set the key in the desktop's own settings:
@@ -87,7 +90,8 @@ except the area.
 **Pinned pictures** stay above all windows. Drag one, scroll to resize it, double-click to edit it, right-click for more.
 
 **Recordings** show the selected area. A thin frame marks it while you record, and is not in the video. A whole display
-has no frame. Settings can add the computer's sound and the microphone. Press `Ctrl+Shift+X` again to stop.
+has no frame. Settings can add the computer's sound and the microphone. Press `Ctrl+Shift+X` again to stop. **Record** in
+the menu starts one directly, and you can give it a shortcut of its own.
 
 ## Install
 
@@ -193,6 +197,7 @@ What boomrust can do depends on the desktop:
 alias boomrust=/Applications/boomrust.app/Contents/MacOS/boomrust
 boomrust picture.png       # edit a picture
 boomrust capture --copy    # capture and copy at once; also --save
+boomrust record            # choose an area and record it
 boomrust --help            # everything else
 ```
 

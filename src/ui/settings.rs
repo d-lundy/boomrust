@@ -18,37 +18,56 @@ use super::{
     permission_field::PermissionField,
     scene::scene,
     shortcut_field::ShortcutField,
+    tools,
 };
 use crate::core::{
     files::Format,
     message::{FromWindow, ToWindow},
-    settings::{Change, Settings, Switch},
-    shortcut::{Keeper, Purpose, Then},
+    settings::{Change, Settings, Switch, Tools},
+    shortcut::{Keeper, Then},
     update::{Stage, Wish},
     words,
 };
 use crate::platform::{self, permission};
 
+const HIGHLIGHT: &str = "Highlight windows";
+const HIGHLIGHT_NOTE: &str = "W turns this on and off during a capture";
+const MAGNIFIER: &str = "Show the magnifier";
+const MAGNIFIER_NOTE: &str = "M turns this on and off during a capture";
 pub const UPDATES: &str = "Check for updates";
 pub const UPDATES_NOTE: &str = "Once a day, on GitHub. Nothing about you or your pictures is sent.";
 
 /// The pages, in the order of the list on the side.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
-    Capture,
+    Tools,
+    Screenshots,
+    Recording,
     Shortcuts,
     Saving,
-    Recording,
     General,
 }
 
-const TABS: [(Tab, &str, &str); 5] = [
-    (Tab::Capture, "Capture", icons::CAPTURE),
+const TABS: [(Tab, &str, &str); 6] = [
+    (Tab::Tools, "Tools", icons::TOOLS),
+    (Tab::Screenshots, "Screenshots", icons::CAPTURE),
+    (Tab::Recording, "Recording", icons::RECORD),
     (Tab::Shortcuts, "Shortcuts", icons::KEYBOARD),
     (Tab::Saving, "Saving", icons::SAVE),
-    (Tab::Recording, "Recording", icons::RECORD),
     (Tab::General, "General", icons::SLIDERS),
 ];
+
+impl Tab {
+    /// A tool that is off has no page.
+    fn is_shown(self, tools: Tools) -> bool {
+        match self {
+            Self::Tools | Self::General => true,
+            Self::Screenshots => tools.screenshots,
+            Self::Recording => tools.recording,
+            Self::Shortcuts | Self::Saving => tools.any(),
+        }
+    }
+}
 
 pub struct SettingsWindow {
     tab: Tab,
@@ -64,18 +83,31 @@ pub struct SettingsWindow {
 }
 
 impl SettingsWindow {
-    pub fn new(outside: Shared, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    /// `shows_tools` opens it with the page of the tools.
+    pub fn new(
+        outside: Shared,
+        shows_tools: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let loaded = outside.settings_file().load();
-        let shortcut = cx.new(|cx| ShortcutField::new(outside.clone(), &Purpose::ALL, window, cx));
+        let shortcut = cx.new(|cx| ShortcutField::new(outside.clone(), false, window, cx));
         let permission = cx.new(|cx| PermissionField::new(outside.clone(), window, cx));
         // The list on the side marks what needs help.
         cx.observe(&shortcut, |_, _, cx| cx.notify()).detach();
         cx.observe(&permission, |_, _, cx| cx.notify()).detach();
         // Without its shortcut boomrust is of little use, so that comes first.
-        let tab = if shortcut.read(cx).needs_help() {
+        let tools = loaded.settings.tools();
+        let tab = if shows_tools {
+            Tab::Tools
+        } else if shortcut.read(cx).needs_help() {
             Tab::Shortcuts
+        } else if tools.screenshots {
+            Tab::Screenshots
+        } else if tools.recording {
+            Tab::Recording
         } else {
-            Tab::Capture
+            Tab::Tools
         };
         Self {
             tab,
@@ -95,8 +127,10 @@ impl SettingsWindow {
             let loaded = self.outside.settings_file().load();
             self.settings = loaded.settings;
             self.problem = loaded.problem;
-            cx.notify();
-            return;
+            return self.follow_tools(cx);
+        }
+        if message == ToWindow::ShowTools {
+            return self.open(Tab::Tools, cx);
         }
         if let ToWindow::Update(stage) = message {
             self.update = stage;
@@ -110,6 +144,17 @@ impl SettingsWindow {
             .update(cx, |field, cx| field.hear(message, cx));
     }
 
+    /// A tool was turned on or off, perhaps.
+    fn follow_tools(&mut self, cx: &mut Context<Self>) {
+        let settings = self.settings.clone();
+        self.shortcut
+            .update(cx, |field, cx| field.follow(&settings, cx));
+        if !self.tab.is_shown(settings.tools()) {
+            self.open(Tab::Tools, cx);
+        }
+        cx.notify();
+    }
+
     fn open(&mut self, tab: Tab, cx: &mut Context<Self>) {
         if self.tab != tab {
             self.tab = tab;
@@ -120,11 +165,13 @@ impl SettingsWindow {
 
     /// The list of pages. The three buttons of the window are above it.
     fn side(&self, colors: Colors, cx: &mut Context<Self>) -> Div {
-        let items = TABS.iter().map(|&(tab, name, shape)| {
+        let tools = self.settings.tools();
+        let shown = TABS.iter().filter(|(tab, ..)| tab.is_shown(tools));
+        let items = shown.map(|&(tab, name, shape)| {
             let chosen = self.tab == tab;
             let needs_help = match tab {
                 Tab::Shortcuts => self.shortcut.read(cx).needs_help(),
-                Tab::General => self.permission.read(cx).needs_help(),
+                Tab::General => tools.any() && self.permission.read(cx).needs_help(),
                 _ => false,
             };
             let has_update = tab == Tab::General && matches!(self.update, Stage::Found(..));
@@ -182,12 +229,13 @@ impl SettingsWindow {
         match self.outside.settings_file().save(change) {
             Ok(()) => {
                 self.settings.apply(change);
-                // The menu shows switches too, and the Dock icon and the log start at once.
+                // The menu shows switches too, and tools, the Dock icon and the log start at once.
                 if matches!(change, Change::Switch(..)) {
                     self.outside.send(FromWindow::SettingsChanged);
                 }
                 // A bad value in the file stays bad until the user changes that one.
                 self.problem = self.outside.settings_file().load().problem;
+                self.follow_tools(cx);
             }
             Err(reason) => {
                 self.problem = Some(format!("This setting could not be saved: {reason}"));
@@ -447,6 +495,12 @@ impl SettingsWindow {
                     words("folder-path", folder.display().to_string()).text_color(colors.quiet)
                 }))
                 .into_any_element(),
+        ];
+        // Videos have only one.
+        if !self.settings.screenshots {
+            return rows;
+        }
+        rows.push(
             setting(
                 "Format",
                 None,
@@ -454,7 +508,7 @@ impl SettingsWindow {
                 colors,
             )
             .into_any_element(),
-        ];
+        );
         if self.settings.format == Format::Jpeg {
             let quality = self.settings.jpeg_quality;
             let steps = div()
@@ -481,6 +535,28 @@ impl SettingsWindow {
             rows.push(setting("JPEG quality", None, steps, colors).into_any_element());
         }
         rows
+    }
+
+    /// How to start and stop a recording.
+    fn recording_help(&self) -> String {
+        let start = if self.outside.has_tray() {
+            format!("Record in the {}", words::TRAY_MENU)
+        } else {
+            "the command “boomrust record”".into()
+        };
+        let capture = if self.settings.screenshots {
+            format!(
+                " During a capture, {}R records the selection, and a capture shortcut stops the \
+                 recording.",
+                words::COMMAND
+            )
+        } else {
+            String::new()
+        };
+        format!(
+            "{start} starts and stops a recording. So does a shortcut of its own, which you can set \
+             under Shortcuts.{capture}"
+        )
     }
 
     fn command(&self, colors: Colors, cx: &mut Context<Self>) -> AnyElement {
@@ -540,7 +616,22 @@ impl Render for SettingsWindow {
         let mut sections = Vec::new();
         sections.extend(self.problem.clone().map(|problem| alert(problem, colors)));
         match self.tab {
-            Tab::Capture => {
+            Tab::Tools => {
+                sections.push(tools::list(&self.settings, colors, |tool, on| {
+                    cx.listener(move |this, _, _, cx| this.change(&Change::Switch(tool, on), cx))
+                }));
+                sections.push(
+                    div().pt(px(12.0)).child(
+                        words(
+                            "tools-note",
+                            "A tool that is off is not in the menu and has no shortcut, and nothing \
+                             of it runs. Its settings are kept.",
+                        )
+                        .text_color(colors.quiet),
+                    ),
+                );
+            }
+            Tab::Screenshots => {
                 let mut all = self.capture(colors, cx);
                 // On Wayland, no program knows where the others have their windows.
                 let sees_windows = self.shortcut.read(cx).keeper() == Keeper::Boomrust;
@@ -548,19 +639,12 @@ impl Render for SettingsWindow {
                 shown.highlight_windows &= sees_windows;
                 sections.push(div().pb(px(16.0)).child(scene(&shown, colors)));
                 let mut row = |which, label, note| self.switch(which, label, note, colors, cx);
-                all.extend(sees_windows.then(|| {
-                    row(
-                        Switch::HighlightWindows,
-                        "Highlight windows",
-                        Some("W turns this on and off during a capture"),
-                    )
-                }));
+                all.extend(
+                    sees_windows
+                        .then(|| row(Switch::HighlightWindows, HIGHLIGHT, Some(HIGHLIGHT_NOTE))),
+                );
                 all.extend([
-                    row(
-                        Switch::Magnifier,
-                        "Show the magnifier",
-                        Some("M turns this on and off during a capture"),
-                    ),
+                    row(Switch::Magnifier, MAGNIFIER, Some(MAGNIFIER_NOTE)),
                     row(Switch::Pointer, "Include the mouse pointer", None),
                     row(Switch::IconButtons, "Show the buttons as icons", None),
                 ]);
@@ -583,13 +667,18 @@ impl Render for SettingsWindow {
             Tab::Shortcuts => sections.push(div().child(self.shortcut.clone())),
             Tab::Saving => {
                 sections.extend(rows(self.saving(colors, cx), colors));
+                let has_pictures = self.settings.screenshots;
                 sections.push(
                     div()
                         .pt(px(24.0))
                         .pb(px(8.0))
-                        .child(heading("After a copy or save")),
+                        .child(heading(if has_pictures {
+                            "After a copy or save"
+                        } else {
+                            "After saving"
+                        })),
                 );
-                let all = vec![
+                let mut all = vec![
                     self.switch(
                         Switch::Confirmations,
                         "Say when it is done",
@@ -598,17 +687,14 @@ impl Render for SettingsWindow {
                         cx,
                     ),
                     self.switch(Switch::Sounds, "Play a sound", None, colors, cx),
-                    self.command(colors, cx),
                 ];
+                if has_pictures {
+                    all.push(self.command(colors, cx));
+                }
                 sections.extend(rows(all, colors));
             }
             Tab::Recording => {
-                let stop = if self.outside.has_tray() {
-                    words::TRAY_MENU
-                } else {
-                    "command \"boomrust\" (also a click on it among your programs)"
-                };
-                let all = vec![
+                let mut all = vec![
                     self.switch(
                         Switch::RecordSound,
                         "Record the computer's sound",
@@ -625,21 +711,29 @@ impl Render for SettingsWindow {
                         cx,
                     ),
                 ];
+                // They are for selecting an area, so they are also here if nowhere else.
+                if !self.settings.screenshots {
+                    if self.shortcut.read(cx).keeper() == Keeper::Boomrust {
+                        all.push(self.switch(
+                            Switch::HighlightWindows,
+                            HIGHLIGHT,
+                            Some(HIGHLIGHT_NOTE),
+                            colors,
+                            cx,
+                        ));
+                    }
+                    all.push(self.switch(
+                        Switch::Magnifier,
+                        MAGNIFIER,
+                        Some(MAGNIFIER_NOTE),
+                        colors,
+                        cx,
+                    ));
+                }
                 sections.extend(rows(all, colors));
-                sections.push(
-                    div().pt(px(12.0)).child(
-                        words(
-                            "recording-help",
-                            format!(
-                                "To record, select an area and press {}R. The capture shortcut \
-                                 or the {} stops it.",
-                                words::COMMAND,
-                                stop
-                            ),
-                        )
-                        .text_color(colors.quiet),
-                    ),
-                );
+                sections.push(div().pt(px(12.0)).child(
+                    words("recording-help", self.recording_help()).text_color(colors.quiet),
+                ));
                 if self.outside.asks_for_display() {
                     sections.push(
                         div().pt(px(12.0)).child(
@@ -669,7 +763,7 @@ impl Render for SettingsWindow {
                 }
                 all.push(self.version(colors, cx));
                 all.extend(self.about(colors, cx));
-                if permission::is_needed() {
+                if permission::is_needed() && self.settings.tools().any() {
                     sections.push(
                         div()
                             .pb(px(24.0))
@@ -691,6 +785,6 @@ impl Render for SettingsWindow {
         let title = title.map_or("", |(_, name, _)| name);
         let side = self.side(colors, cx);
         self.page
-            .show(title, colors, Some(side), sections, window, cx)
+            .show(title, colors, Some(side), sections, None, window, cx)
     }
 }

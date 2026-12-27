@@ -5,7 +5,12 @@ shows how to use it, [AGENTS.md](AGENTS.md) how to work on it, and [docs/design.
 
 ## Goal
 
-A screenshot app for everyday use on macOS, Windows and Linux.
+A small toolbox for everyday use on macOS, Windows and Linux. It has two tools, and each can be turned off:
+
+- **Screenshots:** capture a part of the screen, draw on it, copy, save or pin it.
+- **Recording:** record a part of the screen as a video.
+
+What counts for all of it:
 
 - **Fast, light and small come first.** A feature that breaks a [limit](#speed-memory-and-size) waits until it fits.
 - From shortcut to finished screenshot in a few seconds.
@@ -24,11 +29,20 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 
 ## Features
 
+### Tools
+
+- Settings has a page **Tools** with a switch for each tool. The first window has the same switches. Both are on at first.
+- A switch works at once. The settings of a tool stay while it is off.
+- Off means off: the tool has no entry in the menu, no shortcut and no page in Settings, asks for no permission, and nothing
+  of it runs. If both are off, boomrust listens for no keys.
+- Each works without the other. Without Recording, the capture screen has no **Record**. Without Screenshots, it only records.
+- If a command asks for a tool that is off, boomrust says so and where to turn it on.
+
 ### Menu bar or taskbar
 
 - One copy runs at a time. Starting boomrust again does not add a second icon.
-- The menu can capture, also after 3, 5 or 10 seconds, open an image, edit the image on the clipboard, turn common options
-  on and off, open Settings and quit. It can show the last saved file in Finder or Explorer, also after a restart.
+- The menu can capture, also after 3, 5 or 10 seconds, record, open an image, edit the image on the clipboard, turn common
+  options on and off, open Tools and Settings, and quit. It has only what the tools that are on can do. It can show the last saved file in Finder or Explorer, also after a restart.
 - On Linux, some desktops have no place for the icon. There, opening boomrust again shows Settings, and the command line
   does everything else.
 - It can start at login. That is off until the user turns it on. On a Mac, it can also show a Dock icon.
@@ -45,6 +59,8 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 - On Wayland, only the desktop can give out shortcuts. If it does, it asks the user, and boomrust shows the keys it got.
   If it doesn't, boomrust says so and shows the command to set in the desktop's settings.
 - Two more shortcuts can copy or save as soon as something is selected. The main one can do that too.
+- Recording can have a shortcut of its own, which goes straight to choosing the area. It has none at first.
+- No two shortcuts can have the same keys. boomrust says which one has them already.
 - A shortcut can wait before the capture, with a visible countdown.
 
 ### Permission on a Mac
@@ -116,7 +132,7 @@ so boomrust uses Tesseract there if it is installed, and else says how to instal
 
 - Each change is saved at once, as TOML in the system's usual folder. Edits by hand, comments and unknown entries stay.
 - A bad value falls back to its default. A file with a syntax error is never overwritten, and boomrust says so.
-- A first window shows the shortcut, and on a Mac the permission.
+- A first window shows the shortcut, the tools, and on a Mac the permission.
 
 ### Updates
 
@@ -130,7 +146,7 @@ so boomrust uses Tesseract there if it is installed, and else says how to instal
 
 ### Command line and log
 
-- The program can open or choose a picture, start a capture, copy or save it at once, open Settings and print its version.
+- The program can open or choose a picture, start a capture, copy or save it at once, record, open Settings and print its version.
 - A log holds only times and sizes. It is off at first.
 
 ## Not included

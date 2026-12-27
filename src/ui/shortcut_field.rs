@@ -16,7 +16,7 @@ use super::{
 use crate::{
     core::{
         message::{FromWindow, ToWindow},
-        settings::Change,
+        settings::{Change, Settings},
         shortcut::{Keeper, Purpose, Shortcut},
         words,
     },
@@ -38,8 +38,10 @@ pub enum Step {
 pub struct ShortcutField {
     outside: Shared,
     /// The ones to show here.
-    purposes: &'static [Purpose],
-    shortcuts: [Option<Shortcut>; 3],
+    purposes: Vec<Purpose>,
+    /// Whether only the main one belongs here.
+    is_short: bool,
+    shortcuts: [Option<Shortcut>; Purpose::COUNT],
     /// The one that the step is about.
     changing: Purpose,
     step: Step,
@@ -48,7 +50,7 @@ pub struct ShortcutField {
     taken: Option<Shortcut>,
     keeper: Keeper,
     /// What the desktop calls the keys, once it has said so.
-    kept: Option<[Option<String>; 3]>,
+    kept: Option<[Option<String>; Purpose::COUNT]>,
     /// Sees keys before any command does.
     listener: Option<Subscription>,
 }
@@ -56,7 +58,7 @@ pub struct ShortcutField {
 impl ShortcutField {
     pub fn new(
         outside: Shared,
-        purposes: &'static [Purpose],
+        is_short: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -72,7 +74,8 @@ impl ShortcutField {
             taken: None,
             keeper: outside.keeper(),
             kept: None,
-            purposes,
+            purposes: Vec::new(),
+            is_short,
             shortcuts: Purpose::ALL.map(|purpose| settings.shortcut_for(purpose)),
             changing: Purpose::Choose,
             outside,
@@ -80,8 +83,25 @@ impl ShortcutField {
             error: None,
             listener: None,
         };
-        this.check(cx);
+        this.follow(&settings, cx);
         this
+    }
+
+    /// Shows the shortcuts of the tools that are on.
+    pub fn follow(&mut self, settings: &Settings, cx: &mut Context<Self>) {
+        let is_shown = |purpose: &Purpose| {
+            settings.is_on(purpose.tool()) && (!self.is_short || *purpose == Purpose::Choose)
+        };
+        let purposes: Vec<_> = Purpose::ALL.into_iter().filter(is_shown).collect();
+        if self.purposes != purposes {
+            self.purposes = purposes;
+            // If it still counts, the menu bar process says so again.
+            self.error = None;
+            if self.is_active() && !self.purposes.contains(&self.changing) {
+                self.stop(cx);
+            }
+        }
+        self.check(cx);
     }
 
     /// The keys the user sees.
@@ -130,7 +150,8 @@ impl ShortcutField {
     /// The main shortcut for a picture of it, if boomrust is sure of it.
     pub fn keys(&self) -> Option<String> {
         let keys = || self.shown(Purpose::Choose).unwrap_or_default().symbols();
-        (self.keeper == Keeper::Boomrust).then(keys)
+        let is_known = self.keeper == Keeper::Boomrust && self.purposes.contains(&Purpose::Choose);
+        is_known.then(keys)
     }
 
     pub fn keeper(&self) -> Keeper {
@@ -182,7 +203,17 @@ impl ShortcutField {
         }
         let key = self.outside.pressed_key().unwrap_or(&event.keystroke.key);
         match Shortcut::new(held.platform, held.control, held.alt, held.shift, key) {
-            Ok(shortcut) => self.ask(self.changing, shortcut, cx),
+            Ok(shortcut) => {
+                // The other one may belong to a tool that is off, so nobody else would notice.
+                let other = Purpose::ALL.into_iter().find(|other| {
+                    *other != self.changing && self.shortcuts[*other as usize] == Some(shortcut)
+                });
+                if let Some(other) = other {
+                    self.error = Some(format!("{} Press other keys.", other.uses_it()));
+                    return cx.notify();
+                }
+                self.ask(self.changing, shortcut, cx);
+            }
             Err(reason) => {
                 self.error = Some(reason);
                 cx.notify();
@@ -230,10 +261,14 @@ impl ShortcutField {
             // boomrust has just started and could not use it.
             (ToWindow::ShortcutFailed(purpose, reason), Step::Resting) => {
                 let shortcut = self.shortcuts[purpose as usize].unwrap_or_default();
+                let action = match purpose {
+                    Purpose::Record => "record",
+                    _ => "capture",
+                };
                 let other = if self.outside.has_tray() {
-                    format!("capture from the {} icon", words::TRAY)
+                    format!("{action} from the {} icon", words::TRAY)
                 } else {
-                    format!("use the command {}", self.outside.capture_command())
+                    format!("use the command {}", self.outside.own_command(action))
                 };
                 self.error = Some(format!(
                     "{} does not work now. {reason} Choose other keys, or {other}.",
@@ -269,11 +304,13 @@ const SYSTEM_KEYS_HELP: &str = if cfg!(windows) {
 
 /// What a shortcut does, and what to call it in a button's name.
 fn describe(purpose: Purpose) -> (&'static str, &'static str) {
-    match purpose {
-        Purpose::Choose => ("Capture", "the shortcut"),
-        Purpose::Copy => ("Capture and copy", "the copy shortcut"),
-        Purpose::Save => ("Capture and save", "the save shortcut"),
-    }
+    let name = match purpose {
+        Purpose::Choose => "the shortcut",
+        Purpose::Copy => "the copy shortcut",
+        Purpose::Save => "the save shortcut",
+        Purpose::Record => "the record shortcut",
+    };
+    (purpose.name(), name)
 }
 
 impl ShortcutField {
@@ -358,7 +395,7 @@ impl ShortcutField {
                 .into_any_element()
         };
         let rows: Vec<_> = self.purposes.iter().map(row).collect();
-        let has_none = |kept: &[Option<String>; 3]| kept.iter().all(Option::is_none);
+        let has_none = |kept: &[Option<String>; Purpose::COUNT]| kept.iter().all(Option::is_none);
         let advice = match &self.kept {
             None => "Your desktop asks whether boomrust may have this shortcut. Allow it.",
             Some(kept) if has_none(kept) => {
@@ -379,7 +416,20 @@ impl ShortcutField {
     }
 
     fn of_user(&self, colors: Colors, cx: &mut Context<Self>) -> Div {
-        let (steps, command) = self.outside.shortcut_steps();
+        let can_capture = self.purposes.contains(&Purpose::Choose);
+        let action = if can_capture { "capture" } else { "record" };
+        let (steps, command) = self.outside.shortcut_steps(action);
+        let mut advice = match can_capture {
+            true => format!(
+                "On other desktops, boomrust uses {}. Add --copy or --save to the command to copy or \
+                 save at once.",
+                Shortcut::default().symbols()
+            ),
+            false => "The same command stops a recording.".into(),
+        };
+        if can_capture && self.purposes.contains(&Purpose::Record) {
+            advice.push_str(" With “record” instead of “capture”, it records.");
+        }
         let copy = command.clone();
         div()
             .flex()
@@ -406,17 +456,7 @@ impl ShortcutField {
                             })),
                     ),
             )
-            .child(
-                words(
-                    "shortcut-advice",
-                    format!(
-                        "On other desktops, boomrust uses {}. Add --copy or --save to the command \
-                         to copy or save at once.",
-                        Shortcut::default().symbols()
-                    ),
-                )
-                .text_color(colors.quiet),
-            )
+            .child(words("shortcut-advice", advice).text_color(colors.quiet))
             .children(self.error.clone().map(|error| {
                 words("shortcut-error", error)
                     .role(Role::Alert)

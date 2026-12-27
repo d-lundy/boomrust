@@ -15,6 +15,7 @@ use boomrust::{
     platform::{
         capture::Shot,
         capture_screen::{CaptureScreen, Options, Outcome},
+        permission,
         pin::{Pin, Wish},
     },
 };
@@ -49,12 +50,17 @@ pub fn main() {
     }
     shortcuts_can_say_what_to_do(mtm);
     println!("ok: shortcuts can say what to do");
+    a_tool_that_is_off_can_not_be_used(mtm);
+    println!("ok: a tool that is off can not be used");
     the_last_area_can_be_taken_again(mtm);
     println!("ok: the last area can be taken again");
     icon_buttons_work_the_same(mtm);
     println!("ok: icon buttons work the same");
     a_pinned_picture_listens(mtm);
     println!("ok: a pinned picture listens");
+    // The keys, and the displays if boomrust may see them.
+    let listeners = 1 + usize::from(permission::granted());
+    super::tools::check(env!("CARGO_BIN_EXE_boomrust"), 1, listeners);
 }
 
 type Test = fn(&Driver);
@@ -64,12 +70,42 @@ fn shortcuts_can_say_what_to_do(mtm: MainThreadMarker) {
         (Then::Copy, Outcome::Copy(DRAGGED)),
         (Then::Save, Outcome::Save(DRAGGED)),
         (Then::Both, Outcome::CopyAndSave(DRAGGED)),
+        (Then::Record, Outcome::Record(DRAGGED)),
     ] {
         let screen = Driver::open(mtm, Options { then, ..ALL_ON });
         screen.drag((50.0, 40.0), (300.0, 200.0));
         assert_eq!(OUTCOME.take(), Some(outcome));
         assert_eq!(SELECTED.get(), 0);
     }
+}
+
+/// Recording works without screenshots, and the other way around.
+fn a_tool_that_is_off_can_not_be_used(mtm: MainThreadMarker) {
+    const COMMAND: NSEventModifierFlags = NSEventModifierFlags::Command;
+    const COPIES: [(u16, &str); 4] = [(8, "c"), (1, "s"), (14, "e"), (35, "p")];
+    let can_record = false;
+    let screen = Driver::open(
+        mtm,
+        Options {
+            can_record,
+            ..ALL_ON
+        },
+    );
+    screen.drag((50.0, 40.0), (300.0, 200.0));
+    assert_eq!(screen.key(15, "r", COMMAND), None);
+    assert_eq!(screen.buttons(), ["Copy", "Save", "Edit", "Pin", "Cancel"]);
+    drop(screen);
+
+    let then = Then::Record;
+    let screen = Driver::open(mtm, Options { then, ..ALL_ON });
+    screen.mouse(NSEventType::LeftMouseDown, (50.0, 40.0));
+    screen.mouse(NSEventType::LeftMouseDragged, (300.0, 200.0));
+    for (code, key) in COPIES {
+        assert_eq!(screen.key(code, key, COMMAND), None, "{key}");
+    }
+    assert_eq!(screen.key(36, "\r", NONE), None);
+    screen.mouse(NSEventType::LeftMouseUp, (300.0, 200.0));
+    assert_eq!(OUTCOME.take(), Some(Outcome::Record(DRAGGED)));
 }
 
 fn the_last_area_can_be_taken_again(mtm: MainThreadMarker) {
@@ -340,6 +376,7 @@ const ALL_ON: Options = Options {
     highlight_windows: true,
     magnifier: true,
     icon_buttons: false,
+    can_record: true,
     then: Then::Choose,
     last: None,
 };
@@ -458,6 +495,12 @@ impl Driver {
             .subviews()
             .lastObject()
             .unwrap()
+    }
+
+    fn buttons(&self) -> Vec<String> {
+        let views = self.bar().subviews();
+        let names = views.iter().filter_map(|view| view.accessibilityLabel());
+        names.map(|name| name.to_string()).collect()
     }
 
     fn button(&self, name: &str) -> Retained<NSView> {
