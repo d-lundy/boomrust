@@ -123,7 +123,7 @@ pub fn run(kind: &str) {
                     },
                 ),
                 "trim" => open_panel(
-                    "Trim Recording",
+                    "Edit Recording",
                     size(px(trim::WIDTH), px(trim::HEIGHT)),
                     cx,
                     |window, cx| TrimWindow::new(outside, window, cx),

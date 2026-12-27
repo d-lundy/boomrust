@@ -3,7 +3,10 @@
 use std::{fs::File, path::Path};
 
 use boomrust::{
-    core::trim::{Movie, Time},
+    core::{
+        gif::{self, Gif},
+        trim::{Movie, Time},
+    },
     platform::video_pictures::Video,
 };
 
@@ -61,6 +64,25 @@ fn each_picture_is_the_right_one() {
     for at in 0..end / TENTH - 10 {
         assert_eq!(brightness(&mut video, at), all[at as usize + 10], "{at}");
     }
+    let mut video = Video::open(sample, 200).unwrap();
+    let mut gif = Gif::new(&video.picture(0).unwrap()).unwrap();
+    for at in gif::times(0, 30 * TENTH) {
+        gif.add(&video.picture(at + 1_000_000).unwrap(), at)
+            .unwrap();
+    }
+    let bytes = gif.finish(30 * TENTH).unwrap();
+    let mut options = ::gif::DecodeOptions::new();
+    options.set_color_output(::gif::ColorOutput::RGBA);
+    let mut played = options.read_info(&bytes[..]).unwrap();
+    let (mut length, mut last) = (0, 0);
+    while let Some(frame) = played.read_next_frame().unwrap() {
+        let middle = frame.buffer[(usize::from(frame.width) * usize::from(frame.height) / 2) * 4];
+        assert!(middle > last || length == 0, "each one is brighter");
+        (length, last) = (length + frame.delay, middle);
+    }
+    assert_eq!(length, 300);
+    assert!((i32::from(last) - all[29]).abs() < 12, "{last}");
+
     let small = Video::open(sample, 40).unwrap().picture(0).unwrap();
     assert!(small.size().0 <= 40 && small.size().1 <= 30);
     assert!(

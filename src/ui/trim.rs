@@ -1,4 +1,4 @@
-//! The window that cuts the beginning and the end off a video.
+//! The window that cuts the beginning and the end off a video, or makes a GIF of what stays.
 
 use std::{
     cell::Cell,
@@ -16,8 +16,8 @@ use gpui::{
 
 use super::{
     controls::{
-        BAR, CORNER, Colors, INNER_CORNER, SMALL, alert, dimmed, main_button, root, title_bar,
-        window_buttons, window_buttons_width, words,
+        BAR, CORNER, Colors, INNER_CORNER, SMALL, alert, button, dimmed, keep_focus, main_button,
+        root, title_bar, window_buttons, window_buttons_width, words,
     },
     frame,
     keys::{CloseWindow, HANDLE, Nudge, Save, TRIM},
@@ -25,6 +25,7 @@ use super::{
 };
 use crate::core::{
     files,
+    gif::{self, Gif},
     message::{FromWindow, ToWindow},
     picture::Picture,
     trim::{Movie, Time, nearest},
@@ -48,7 +49,14 @@ enum End {
     Stop,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Video,
+    Gif,
+}
+
 /// Reads one picture after the other. The system's decoder stays on the thread that opened it.
+#[derive(Clone)]
 struct Reader {
     ask: mpsc::Sender<Time>,
     answers: Arc<Mutex<mpsc::Receiver<Result<Picture, String>>>>,
@@ -81,6 +89,16 @@ impl Reader {
 
 /// A picture on the screen, and the time in the video that it is from.
 type Shown = Option<(Time, Arc<RenderImage>)>;
+
+impl Reader {
+    /// Waits for the picture at this time.
+    fn read(&self, at: Time) -> Result<Picture, String> {
+        let gone = || "The pictures can't be read.".to_owned();
+        self.ask.send(at).map_err(|_| gone())?;
+        let answers = self.answers.lock().map_err(|_| gone())?;
+        answers.recv().map_err(|_| gone())?
+    }
+}
 
 struct Opened {
     path: PathBuf,
@@ -158,8 +176,10 @@ pub struct TrimWindow {
     /// The handle that is being moved, and how far from its place the pointer took it.
     drag: Option<(End, Pixels)>,
     is_saving: bool,
-    /// The name of the new file, until something changes.
-    saved: Option<SharedString>,
+    /// How much of the GIF is done, from 0 to 1. Without it, the work on it ends.
+    gif: Option<f32>,
+    /// The new file, until something changes.
+    saved: Option<(Kind, SharedString)>,
     problem: Option<String>,
 }
 
@@ -167,6 +187,7 @@ impl TrimWindow {
     pub fn new(outside: Shared, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = [(); 2].map(|()| cx.focus_handle().tab_stop(true));
         window.focus(&focus[0], cx);
+        keep_focus(&focus[0], window, cx);
         Self {
             outside,
             video: None,
@@ -174,6 +195,7 @@ impl TrimWindow {
             strip: Rc::default(),
             drag: None,
             is_saving: false,
+            gif: None,
             saved: None,
             problem: None,
         }
@@ -233,18 +255,16 @@ impl TrimWindow {
             return;
         };
         video.is_reading = true;
-        let (ask, answers) = (video.reader.ask.clone(), video.reader.answers.clone());
+        let reader = video.reader.clone();
         let reading = cx.background_executor().spawn(async move {
-            ask.send(at).ok()?;
-            let picture = answers.lock().ok()?.recv().ok()?;
-            Some(picture.map(|picture| {
+            reader.read(at).map(|picture| {
                 let picture = match end {
                     Some(_) => picture,
                     None => picture.smaller(TINY),
                 };
                 let (width, height) = picture.size();
                 super::to_texture(width, height, picture.rgba())
-            }))
+            })
         });
         cx.spawn(async move |this, cx| {
             let picture = reading.await;
@@ -254,7 +274,7 @@ impl TrimWindow {
                 };
                 video.is_reading = false;
                 match picture {
-                    Some(Ok(image)) => match end {
+                    Ok(image) => match end {
                         Some(end) => {
                             let old = video.large[end as usize].replace((at, image));
                             if let Some((_, old)) = old {
@@ -263,8 +283,7 @@ impl TrimWindow {
                         }
                         None => video.small.push(image),
                     },
-                    Some(Err(reason)) => video.no_pictures = Some(reason),
-                    None => video.no_pictures = Some("The pictures can't be read.".into()),
+                    Err(reason) => video.no_pictures = Some(reason),
                 }
                 this.read_next(cx);
                 cx.notify();
@@ -356,7 +375,100 @@ impl TrimWindow {
 
     fn can_save(&self) -> bool {
         let is_cut = self.video.as_ref().is_some_and(Opened::is_cut);
-        is_cut && !self.is_saving && self.saved.is_none()
+        is_cut && self.has_no(Kind::Video)
+    }
+
+    fn can_make_gif(&self) -> bool {
+        let video = self.video.as_ref();
+        video.is_some_and(|video| video.no_pictures.is_none()) && self.has_no(Kind::Gif)
+    }
+
+    /// Whether this was not just saved, and nothing is being saved.
+    fn has_no(&self, kind: Kind) -> bool {
+        !self.is_saving && self.saved.as_ref().is_none_or(|(saved, _)| *saved != kind)
+    }
+
+    fn make_gif(&mut self, cx: &mut Context<Self>) {
+        let Some(video) = self.video.as_ref().filter(|_| self.can_make_gif()) else {
+            return;
+        };
+        let (path, from, to) = (video.path.clone(), video.from, video.to);
+        self.problem = None;
+        if to - from > gif::LONGEST {
+            self.problem = Some("A GIF can be one minute long. Move the handles closer.".into());
+            cx.notify();
+            return;
+        }
+        self.is_saving = true;
+        self.gif = Some(0.0);
+        // The other reader may be busy with the handles.
+        let reader = Reader::new(path.clone(), &self.outside);
+        cx.spawn(async move |this, cx| {
+            let work = cx.background_executor().clone();
+            let mut gif: Option<Gif> = None;
+            let mut new = Ok(None);
+            let times = gif::times(from, to);
+            let count = times.len();
+            for (done, at) in times.enumerate() {
+                let share = done as f32 / count as f32;
+                let goes_on = this.update(cx, |this, cx| {
+                    cx.notify();
+                    this.gif.as_mut().map(|gif| *gif = share).is_some()
+                });
+                if !goes_on.unwrap_or(false) {
+                    gif = None;
+                    break;
+                }
+                let reader = reader.clone();
+                let next = work.spawn(async move {
+                    let picture = reader.read(at + SECOND / 1000)?;
+                    let mut gif = match gif {
+                        Some(gif) => gif,
+                        None => Gif::new(&picture)?,
+                    };
+                    gif.add(&picture, at - from)?;
+                    Ok::<_, String>(gif)
+                });
+                match next.await {
+                    Ok(next) => gif = Some(next),
+                    Err(reason) => {
+                        gif = None;
+                        new = Err(reason);
+                        break;
+                    }
+                }
+            }
+            if let Some(gif) = gif {
+                let write = move || gif::save_beside(&path, &gif.finish(to - from)?);
+                new = work.spawn(async move { write() }).await.map(Some);
+            }
+            let _ = this.update(cx, |this, cx| {
+                this.gif = None;
+                this.finish(Kind::Gif, new, cx);
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Without a file or a reason, the user stopped it.
+    fn finish(&mut self, kind: Kind, new: Result<Option<PathBuf>, String>, cx: &mut Context<Self>) {
+        self.is_saving = false;
+        match new {
+            Ok(Some(new)) => {
+                self.saved = Some((kind, name_of(&new)));
+                self.outside.send(FromWindow::Trimmed(new));
+            }
+            Ok(None) => {}
+            Err(reason) => {
+                let what = match kind {
+                    Kind::Video => "video",
+                    Kind::Gif => "GIF",
+                };
+                self.problem = Some(format!("The {what} could not be saved: {reason}"));
+            }
+        }
+        cx.notify();
     }
 
     fn save(&mut self, cx: &mut Context<Self>) {
@@ -373,17 +485,7 @@ impl TrimWindow {
         cx.spawn(async move |this, cx| {
             let new = writing.await;
             let _ = this.update(cx, |this, cx| {
-                this.is_saving = false;
-                match new {
-                    Ok(new) => {
-                        this.saved = Some(name_of(&new));
-                        this.outside.send(FromWindow::Trimmed(new));
-                    }
-                    Err(reason) => {
-                        this.problem = Some(format!("The video could not be saved: {reason}"));
-                    }
-                }
-                cx.notify();
+                this.finish(Kind::Video, new.map(Some), cx);
             });
         })
         .detach();
@@ -567,7 +669,11 @@ impl TrimWindow {
 
     fn bottom(&self, colors: Colors, cx: &mut Context<Self>) -> Div {
         let text: SharedString = match (&self.saved, &self.video) {
-            (Some(name), _) => format!("Saved as {name}").into(),
+            _ if self.gif.is_some() => {
+                let done = self.gif.unwrap_or_default() * 100.0;
+                format!("Making the GIF: {done:.0}%").into()
+            }
+            (Some((_, name)), _) => format!("Saved as {name}").into(),
             (None, Some(video)) if video.is_cut() => format!(
                 "{} stays. The old file is kept.",
                 clock(video.to - video.from)
@@ -578,9 +684,19 @@ impl TrimWindow {
             }
             (None, None) => "".into(),
         };
-        let save = main_button("save", "Save as New File", colors)
+        let save = main_button("save", "Save as New Video", colors)
             .px(px(16.0))
             .on_click(cx.listener(|this, _, _, cx| this.save(cx)));
+        let gif = if self.gif.is_some() {
+            button("stop", "Stop", colors).on_click(cx.listener(|this, _, _, cx| {
+                this.gif = None;
+                cx.notify();
+            }))
+        } else {
+            let gif = button("gif", "Save as GIF", colors)
+                .on_click(cx.listener(|this, _, _, cx| this.make_gif(cx)));
+            dimmed(gif, !self.can_make_gif())
+        };
         div()
             .flex_none()
             .px(px(16.0))
@@ -601,7 +717,14 @@ impl TrimWindow {
                             .text_size(px(SMALL))
                             .text_color(colors.quiet),
                     )
-                    .child(dimmed(save, !self.can_save())),
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .gap(px(8.0))
+                            .child(gif.px(px(16.0)))
+                            .child(dimmed(save, !self.can_save())),
+                    ),
             )
     }
 }
@@ -655,8 +778,8 @@ impl Render for TrimWindow {
             16.0
         };
         let name = match &self.video {
-            Some(video) => format!("Trim {}", name_of(&video.path)),
-            None => "Trim Recording".into(),
+            Some(video) => format!("Edit {}", name_of(&video.path)),
+            None => "Edit Recording".into(),
         };
         let bar = title_bar()
             .h(px(BAR))
@@ -721,10 +844,12 @@ mod tests {
 
     use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext, point, size};
 
+    use ::gif as gif_file;
+
     use super::*;
     use crate::ui::{
         keys::bind,
-        stand_in::{StandIn, check_controls, keys},
+        stand_in::{self, StandIn, check_controls, keys},
     };
 
     const TENTH: Time = SECOND / 10;
@@ -831,7 +956,9 @@ mod tests {
             let movie = Movie::read(&mut File::open(new).unwrap()).unwrap();
             let start = state(&view, cx).0[0];
             assert_eq!(movie.ends().last().unwrap() / TENTH, 30 - start);
-            view.read_with(cx, |view, _| assert_eq!(view.saved.as_deref(), Some(name)));
+            view.read_with(cx, |view, _| {
+                assert_eq!(view.saved, Some((Kind::Video, name.into())))
+            });
         }
         let path = outside.folder.path().join("My day.mp4");
         assert_eq!(fs::read(&path).unwrap(), old);
@@ -845,6 +972,72 @@ mod tests {
         assert!(outside.sent.borrow().is_empty());
     }
 
+    fn press(cx: &mut VisualTestContext, name: &'static str) {
+        let at = cx.debug_bounds(name).unwrap().center();
+        cx.simulate_click(at, Modifiers::default());
+    }
+
+    #[gpui::test]
+    fn a_gif_has_the_part_that_stays(cx: &mut TestAppContext) {
+        let (view, outside, cx) = open("My day.mp4", cx);
+        keys(cx, "right");
+        press(cx, "Save as GIF");
+        cx.run_until_parked();
+        let new = outside.folder.path().join("My day.gif");
+        assert_eq!(outside.sent.take(), [FromWindow::Trimmed(new.clone())]);
+        let mut options = gif_file::DecodeOptions::new();
+        options.set_color_output(gif_file::ColorOutput::RGBA);
+        let mut played = options.read_info(File::open(&new).unwrap()).unwrap();
+        // The pictures of the stand-in differ too little to be all there.
+        let (mut length, mut last) = (0, 0);
+        while let Some(frame) = played.read_next_frame().unwrap() {
+            length += frame.delay;
+            if last == 0 {
+                assert_eq!(frame.buffer[0], 10);
+            }
+            last = frame.buffer[0];
+        }
+        assert_eq!(length, 200);
+        assert!(last > 20);
+        // The video itself can still be saved, and the same GIF not again.
+        view.read_with(cx, |view, _| {
+            assert!(!view.can_make_gif() && view.can_save() && view.gif.is_none());
+        });
+        keys(cx, "cmd-s");
+        cx.run_until_parked();
+        assert_eq!(outside.sent.borrow().len(), 1);
+    }
+
+    #[gpui::test]
+    fn the_keyboard_works_while_buttons_change(cx: &mut TestAppContext) {
+        let (view, outside, cx) = open("a.mp4", cx);
+        // This button is another one while it works.
+        keys(cx, "tab tab");
+        stand_in::press(cx, "enter");
+        assert!(outside.folder.path().join("a.gif").exists());
+        keys(cx, "right");
+        assert_eq!(state(&view, cx).0, [10, 30]);
+        keys(cx, "tab tab");
+        stand_in::press(cx, "enter");
+        keys(cx, "escape");
+        assert!(cx.windows().is_empty());
+    }
+
+    #[gpui::test]
+    fn making_a_gif_can_be_stopped(cx: &mut TestAppContext) {
+        let (view, outside, cx) = open("a.mp4", cx);
+        view.update(cx, |view, cx| {
+            view.make_gif(cx);
+            assert!(!view.can_save() && !view.can_make_gif());
+            view.gif = None;
+        });
+        cx.run_until_parked();
+        assert!(!outside.folder.path().join("a.gif").exists());
+        view.read_with(cx, |view, _| {
+            assert!(view.can_make_gif() && view.problem.is_none() && view.saved.is_none());
+        });
+    }
+
     #[gpui::test]
     fn it_works_without_pictures(cx: &mut TestAppContext) {
         let (view, outside, cx) = open("dark.mp4", cx);
@@ -853,6 +1046,7 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(outside.sent.borrow().len(), 1);
         assert_eq!(state(&view, cx), ([10, 30], [-1, -1]));
+        view.read_with(cx, |view, _| assert!(!view.can_make_gif()));
     }
 
     #[gpui::test]

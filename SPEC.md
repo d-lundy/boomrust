@@ -48,7 +48,7 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 ### Menu bar or taskbar
 
 - One copy runs at a time. Starting boomrust again does not add a second icon.
-- The menu can capture, also after 3, 5 or 10 seconds, record, trim the last recording, show recent captures, pick a color, copy text, show and clear what was copied, keep the computer awake, open an image, edit the image on the clipboard, turn common
+- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, copy text, show and clear what was copied, keep the computer awake, open an image, edit the image on the clipboard, turn common
   options on and off, open Tools and Settings, and quit. What there is only for screenshots is in a menu of its own,
   **Screenshots**. It has only what the tools that are on can do. It can show the last saved file in Finder or Explorer, also after a restart.
 - On Linux, some desktops have no place for the icon. There, opening boomrust again shows Settings, and the command line
@@ -199,6 +199,8 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 - A window cuts the beginning and the end off the last recording, or off another MP4 video. It shows the first and the last
   picture that stay. Handles move with the mouse, and with the arrow keys, Home and End.
 - It saves a new file next to the old one, without encoding again. What was cut off is not in it.
+- The same window can save what stays as a GIF: ten pictures a second, at most 960 pixels wide or high and one minute long.
+  It shows how far it is, and can be stopped.
 
 ### Settings
 
@@ -226,7 +228,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 - **Linux on ARM64.**
 - **Wide-gamut and HDR colors.** Pictures are converted to sRGB, so colors beyond that are lost.
 - **Updates without a click,** and updates inside boomrust on Linux.
-- **Not planned:** GIF recording, scrolling capture, cloud storage, sharing links, plug-ins.
+- **Not planned:** scrolling capture, cloud storage, sharing links, plug-ins.
 
 ## Technology
 

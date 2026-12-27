@@ -138,6 +138,9 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **What was cut off is really gone.** Many programs keep it in the file and only hide it. Others could still find it, which nobody expects.
 - **So a video can begin only at certain places:** at pictures that need no earlier one. boomrust asks the encoders on Windows and Linux for one each second. macOS decides itself, about every two seconds.
 - **It always saves a new file** next to the old one, so a wrong cut costs nothing.
+- **A GIF is made from a video, and not recorded** (decided on 2026-12-27, before that it was not planned). So nobody has to know in advance, and the beginning and the end can be cut off first.
+- **A GIF has only what changed since the picture before.** Differences of up to 8 of 255 steps count as unchanged, because videos have them everywhere. The comparison is with what the GIF shows, so slow changes are not lost.
+- **boomrust chooses the 255 colors of each picture itself.** The `gif` library's own choice can confuse a color with "nothing changed", and leaves old pixels behind. Large areas count less than their size, or a small red button would turn white.
 - **Only the window reads pictures from the video,** with what the system has: AVFoundation, Media Foundation or GStreamer. Without a decoder it says so, and still trims.
 
 ## Speed, memory and size

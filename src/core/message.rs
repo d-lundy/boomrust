@@ -21,7 +21,7 @@ use super::{
 pub enum FromWindow {
     /// A picture was saved here.
     Saved(PathBuf),
-    /// The user saved a part of a video here.
+    /// The user saved a part of a video here, as a video or as a GIF.
     Trimmed(PathBuf),
     /// A picture was copied here.
     Copied,

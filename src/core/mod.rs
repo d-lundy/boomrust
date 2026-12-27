@@ -9,6 +9,7 @@ pub mod document;
 pub mod files;
 pub mod frame;
 pub mod geometry;
+pub mod gif;
 pub mod history;
 pub mod last_areas;
 pub mod link;

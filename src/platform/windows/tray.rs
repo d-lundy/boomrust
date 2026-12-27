@@ -373,7 +373,7 @@ impl Request {
             }
             if recording {
                 let trim = usable(self.can_trim);
-                add(menu, "Tri&m Last Recording…", trim, Command::Trim);
+                add(menu, "E&dit Last Recording…", trim, Command::Trim);
             }
             if recent_captures {
                 add(menu, "Rece&nt Captures", MF_STRING, Command::Recent);

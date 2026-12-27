@@ -107,7 +107,7 @@ impl Tray {
             [3, 5, 10].map(|seconds| (item(&format!("Capture After {seconds} Seconds")), seconds));
         let open = item("Open Image…");
         let clipboard = item("Edit Clipboard Image");
-        let trim = MenuItem::new("Trim Last Recording…", false, None);
+        let trim = MenuItem::new("Edit Last Recording…", false, None);
         let last_saved = MenuItem::new("Show Last Saved File", false, None);
         let close_pins = MenuItem::new("Close Pinned Pictures", false, None);
         let record = item("Record");

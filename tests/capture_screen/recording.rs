@@ -378,6 +378,27 @@ fn trim_like_a_person(desktop: &Desktop, program: &Program, video: &Path) {
     );
     assert!(old[gone..] == cut[..], "only the beginning is gone");
     assert_eq!(std::fs::read(video).unwrap(), before);
+    // The other handle comes next, and then the button for a GIF.
+    let picture = video.with_file_name("taken.gif");
+    for key in [TAB, TAB, ENTER] {
+        desktop.keys(&[key]);
+    }
+    let read = || {
+        let mut played = gif::DecodeOptions::new()
+            .read_info(std::fs::File::open(&picture).ok()?)
+            .ok()?;
+        let mut length = 0;
+        while let Some(frame) = played.next_frame_info().ok()? {
+            length += u32::from(frame.delay);
+        }
+        Some(f64::from(length) / 100.0)
+    };
+    // Its last bytes are written last.
+    wait_until("the GIF", || read().is_some());
+    let stays = cut.len() as f64 / 30.0;
+    assert!((read().unwrap() - stays).abs() < 0.2, "{stays} s");
+    std::fs::remove_file(&picture).unwrap();
+    println!("ok: the window makes a GIF of what stays");
     desktop.keys(&[ESCAPE]);
     wait_until("the window to close", || {
         program.helper("--window trim").is_none()

@@ -224,7 +224,7 @@ fn entries(state: &State) -> Vec<Entry> {
         line().shown(any),
         // What else they can do.
         Entry::new("Clear Clipboard Histor_y", Command::ClearHistory).shown(clipboard_history),
-        Entry::new("Tri_m Last Recording…", Command::Trim)
+        Entry::new("E_dit Last Recording…", Command::Trim)
             .usable(state.can_trim)
             .shown(recording),
         Entry::new("Rece_nt Captures", Command::Recent).shown(recent_captures),
@@ -697,7 +697,7 @@ mod tests {
             [
                 "Record",
                 "",
-                "Trim Last Recording…",
+                "Edit Last Recording…",
                 "Show Last Saved File",
                 "",
                 "Tools…",
