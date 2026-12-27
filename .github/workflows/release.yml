@@ -1,0 +1,308 @@
+# A version tag builds all downloads and puts them in a draft release, which the owner publishes
+# by hand. It runs no tests: CI has to pass on the commit first. docs/releasing.md has the steps.
+# Started by hand, it only tries the builds: `gh workflow run Release --ref main`.
+# Never add a trigger for pull requests: the signing certificate is here.
+# Actions are pinned to full commit hashes, so that a changed tag cannot change what runs here.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event_name }}-${{ github.ref }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_VERSION: "1.100.0"
+
+jobs:
+  # First, because the builds take long.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The versions are the same everywhere
+        id: version
+        run: |
+          cargo=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          plist=$(sed -n '/CFBundleShortVersionString/{n;s:.*<string>\(.*\)</string>.*:\1:p;}' packaging/Info.plist)
+          echo "Cargo.toml: $cargo, Info.plist: $plist, started from: $GITHUB_REF_NAME"
+          if [ -z "$cargo" ] || [ "$cargo" != "$plist" ]; then
+            echo "::error::Cargo.toml has version $cargo and packaging/Info.plist has $plist."
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" != "v$cargo" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but the version is $cargo."
+            exit 1
+          fi
+          echo "version=$cargo" >>"$GITHUB_OUTPUT"
+      - name: A release has the key that signs updates
+        if: github.event_name == 'push'
+        env:
+          # Only whether it is there, not what it is.
+          COMPLETE: ${{ secrets.BOOMRUST_UPDATE_KEY != '' }}
+        run: |
+          if [ "$COMPLETE" != true ] || grep -q "no key yet" packaging/update.pub; then
+            echo "::error::There is no key for updates. Copies of this release could never update themselves. Run scripts/update-key.sh once. See docs/releasing.md."
+            exit 1
+          fi
+      - name: A release has its signing certificate
+        if: github.event_name == 'push'
+        env:
+          # Only whether they are there, not what they are.
+          COMPLETE: ${{ secrets.MACOS_CERTIFICATE != '' && secrets.MACOS_CERTIFICATE_PASSWORD != '' }}
+        run: |
+          if [ "$COMPLETE" != true ]; then
+            echo "::error::The secrets MACOS_CERTIFICATE and MACOS_CERTIFICATE_PASSWORD are missing. Without the certificate, every user would lose the Screen Recording permission. See docs/releasing.md."
+            exit 1
+          fi
+
+  # On a computer of its own, so that no library's build script ever runs next to the certificate.
+  macos-build:
+    needs: check
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
+      - run: scripts/build.sh --locked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-unsigned
+          path: target/release/boomrust
+          if-no-files-found: error
+          retention-days: 1
+
+  macos:
+    needs: [check, macos-build]
+    runs-on: macos-26
+    timeout-minutes: 10
+    env:
+      FILE: boomrust-${{ needs.check.outputs.version }}-macos-arm64.dmg
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-unsigned
+          path: built
+      - name: Import the signing certificate
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -n "$MACOS_CERTIFICATE" ] && [ -n "$MACOS_CERTIFICATE_PASSWORD" ]; then
+            echo "BOOMRUST_KEYCHAIN=$RUNNER_TEMP/signing.keychain-db" >>"$GITHUB_ENV"
+            scripts/import-certificate.sh "$RUNNER_TEMP/signing.keychain-db"
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then
+            echo "::error::A release needs the signing certificate. See docs/releasing.md."
+            exit 1
+          else
+            echo "::warning::No signing certificate, so this trial is signed AD HOC. Do not share it."
+          fi
+      # Fails if the app or the disk image is over its limit, or the app is not hardened.
+      - run: BOOMRUST_BUILT=built/boomrust scripts/package.sh
+      - name: The app has boomrust's own signature
+        if: github.event_name == 'push' || env.BOOMRUST_KEYCHAIN
+        env:
+          # What macOS remembers the permission by. Not a secret.
+          REQUIRED: identifier "io.github.d-lundy.boomrust" and certificate leaf = H"58065381d4de6fb052560a0d38dc6e1216850f7d"
+        run: |
+          requirement=$(codesign --display --requirements - dist/boomrust.app 2>/dev/null)
+          echo "$requirement"
+          if [ "$requirement" != "designated => $REQUIRED" ]; then
+            echo "::error::The app is not signed with boomrust's certificate."
+            exit 1
+          fi
+      - name: Delete the keychain
+        if: always()
+        run: |
+          if [ -e "$RUNNER_TEMP/signing.keychain-db" ]; then
+            # This also takes it off the list of keychains.
+            security delete-keychain "$RUNNER_TEMP/signing.keychain-db"
+          fi
+          security list-keychains -d user
+          ! security list-keychains -d user | grep -q signing.keychain
+      - run: mv dist/boomrust.dmg "dist/$FILE" && shasum -a 256 "dist/$FILE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-arm64
+          path: dist/${{ env.FILE }}
+          if-no-files-found: error
+          retention-days: 3
+
+  windows:
+    needs: check
+    strategy:
+      fail-fast: false # So that one run shows every problem.
+      matrix:
+        include:
+          - arch: x64
+            target: x86_64-pc-windows-msvc
+          - arch: arm64
+            target: aarch64-pc-windows-msvc
+    runs-on: windows-2025
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install $env:RUST_VERSION --profile minimal --target ${{ matrix.target }} && rustup default $env:RUST_VERSION
+      # Fails if the app or the installer is over its limit. The runner has Inno Setup.
+      - run: scripts/package-windows.ps1 -Arch ${{ matrix.arch }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-${{ matrix.arch }}
+          path: dist/boomrust-${{ needs.check.outputs.version }}-windows-${{ matrix.arch }}-setup.exe
+          if-no-files-found: error
+          retention-days: 3
+
+  linux:
+    needs: check
+    # Not a newer one: the program runs only where glibc is at least as new as here.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
+      - name: Install what boomrust is built with
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends $(cat packaging/linux/build-packages.txt)
+      # Fails if a file is over its limit, or the program needs a newer glibc.
+      - run: scripts/package-linux.sh --locked
+      - run: cd dist && sha256sum boomrust-*.deb boomrust-*.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-x64
+          path: |
+            dist/boomrust-${{ needs.check.outputs.version }}-linux-x64.deb
+            dist/boomrust-${{ needs.check.outputs.version }}-linux-x64.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+
+  # Installed copies look for update.txt. It has the checksums of the files they update with.
+  # A trial only signs a line that no copy accepts, so that nobody can pass it off as an update.
+  sign:
+    needs: [check, macos, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: files
+          pattern: "{macos-arm64,windows-*}"
+          merge-multiple: true
+      # Before the key is here.
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends minisign
+      - run: scripts/update-txt.sh "$VERSION" files | tee signed
+      - name: Sign update.txt
+        env:
+          KEY: ${{ secrets.BOOMRUST_UPDATE_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            if [ "$GITHUB_EVENT_NAME" = push ]; then
+              echo "::error::A release needs the key for updates. See docs/releasing.md."
+              exit 1
+            fi
+            echo "::warning::No key for updates, so this trial signs nothing."
+            exit 0
+          fi
+          if [ "$GITHUB_EVENT_NAME" != push ]; then echo "only a trial" >signed; fi
+          umask 077
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          printf '%s\n' "$KEY" >"$work/key"
+          minisign -S -s "$work/key" -x "$work/signature" -t "boomrust $VERSION" -m signed </dev/null
+          # With the key that the installed copies have.
+          minisign -V -p packaging/update.pub -x "$work/signature" -m signed
+          if [ "$GITHUB_EVENT_NAME" != push ]; then exit 0; fi
+          umask 022
+          { cat "$work/signature"; echo; cat signed; } >update.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: update
+          path: update.txt
+          if-no-files-found: error
+          retention-days: 3
+
+  # The only job that may write. It runs nothing from the repository.
+  draft:
+    if: github.event_name == 'push'
+    needs: [check, macos, windows, linux, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: files
+          pattern: "{macos-arm64,windows-*,linux-x64,update}"
+          merge-multiple: true
+      - name: Create a draft release
+        working-directory: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          existing=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.tag_name == env.TAG) | .html_url')
+          if [ -n "$existing" ]; then
+            echo "::error::There already is a release for $TAG, and it stays as it is: $existing. To make a new draft, delete the old draft and run this job again."
+            exit 1
+          fi
+          mac=boomrust-$VERSION-macos-arm64.dmg
+          x64=boomrust-$VERSION-windows-x64-setup.exe
+          arm64=boomrust-$VERSION-windows-arm64-setup.exe
+          linux=boomrust-$VERSION-linux-x64
+          set -- "$mac" "$x64" "$arm64" "$linux.deb" "$linux.tar.gz"
+          # Fails if one is missing.
+          sums=$(sha256sum "$@")
+          test -s update.txt
+          cat >"$RUNNER_TEMP/notes.md" <<END
+          ## Which file
+
+          | Your computer | File |
+          | --- | --- |
+          | Mac with Apple silicon, macOS 15.2 or later | \`$mac\` |
+          | Windows PC with Intel or AMD | \`$x64\` |
+          | Windows PC with Snapdragon or another ARM processor | \`$arm64\` |
+          | Ubuntu 24.04 or later, Debian 13 or later, with Intel or AMD | \`$linux.deb\` |
+          | Another Linux with glibc 2.39 or later, with Intel or AMD | \`$linux.tar.gz\` |
+
+          \`update.txt\` is for boomrust itself: installed copies find updates with it.
+
+          Windows 10 version 2004 or later is needed. macOS and Windows both warn the first time, because the app has no paid certificate. The [readme](https://github.com/$GH_REPO#readme) says what to click.
+
+          ## SHA-256
+
+          \`\`\`
+          $sums
+          \`\`\`
+          END
+          gh release create "$TAG" "$@" update.txt --draft --verify-tag --title "boomrust $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

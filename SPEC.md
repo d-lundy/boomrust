@@ -1,0 +1,243 @@
+# What boomrust is
+
+This describes version 0.1: what it does, the limits it keeps, and why it is built this way. The [README](README.md)
+shows how to use it, [AGENTS.md](AGENTS.md) how to work on it, and [docs/design.md](docs/design.md) how it looks.
+
+## Goal
+
+A screenshot app for everyday use on macOS, Windows and Linux.
+
+- **Fast, light and small come first.** A feature that breaks a [limit](#speed-memory-and-size) waits until it fits.
+- From shortcut to finished screenshot in a few seconds.
+- It works offline, without an account. Only the check for updates needs a network.
+- Standard behavior and standard tools over clever ones.
+
+## Systems
+
+| System | Versions | Processors | File |
+| --- | --- | --- | --- |
+| macOS | 15.2 and later | Apple silicon | Disk image |
+| Windows | 10 (2004) and 11 | x64 and ARM64 | Installer for each |
+| Linux | glibc 2.39 or later, such as Ubuntu 24.04 and Debian 13. X11, or Wayland with GNOME, KDE Plasma or Sway | x64 | `.deb` and `.tar.gz` |
+
+Which of these were really tried is in the [measurements](docs/measurements.md#not-tested).
+
+## Features
+
+### Menu bar or taskbar
+
+- One copy runs at a time. Starting boomrust again does not add a second icon.
+- The menu can capture, also after 3, 5 or 10 seconds, open an image, edit the image on the clipboard, turn common options
+  on and off, open Settings and quit. It can show the last saved file in Finder or Explorer, also after a restart.
+- On Linux, some desktops have no place for the icon. There, opening boomrust again shows Settings, and the command line
+  does everything else.
+- It can start at login. That is off until the user turns it on. On a Mac, it can also show a Dock icon.
+
+### Shortcuts
+
+- `Ctrl+Shift+X` starts a capture on all systems, on the Mac with Control and not Command. Somebody who chose another key
+  keeps it.
+- New keys are set by pressing them. boomrust then asks for them once more and confirms that they arrived, because some
+  apps catch keys without the system reporting a conflict.
+- If the system refuses a shortcut, boomrust says so and keeps the old one.
+- If the system uses a key itself, such as `Cmd+Shift+4` on macOS or `PrtSc` alone on Windows 11, boomrust says so, opens
+  the right settings page and notices when the key is free.
+- On Wayland, only the desktop can give out shortcuts. If it does, it asks the user, and boomrust shows the keys it got.
+  If it doesn't, boomrust says so and shows the command to set in the desktop's settings.
+- Two more shortcuts can copy or save as soon as something is selected. The main one can do that too.
+- A shortcut can wait before the capture, with a visible countdown.
+
+### Permission on a Mac
+
+- boomrust checks the Screen Recording permission before every capture. Without it, macOS returns a picture with no windows
+  and no error.
+- If it is missing, boomrust does not capture. It explains why, asks macOS for it, and has a button to the right page in
+  System Settings. Afterwards it offers a restart if it needs one.
+
+### Capture screen
+
+- It freezes the display under the pointer, on Linux all of them. A drag selects an area, a click a window.
+- With Option on a Mac or Alt on Windows, a click selects a part of a window, such as a sidebar. Scrolling makes the part
+  larger or smaller.
+- It shows the size in pixels, highlights the window under the pointer, and has a magnifier with the pixels and their
+  color. Keys turn the highlight and the magnifier on and off, and boomrust remembers that.
+- Arrow keys move and resize the selection by 1 or 10 pixels. Holding space while dragging moves all of it.
+- After selecting: copy, save, edit, pin, record or cancel, with buttons and keys. The buttons can be icons.
+- On Wayland, no app may see where other windows are. There, a click selects the whole display, and holding Alt still finds a part of it.
+- One key copies the color under the pointer. Another selects the last area on this display again, also after a restart.
+- The mouse pointer can be in the picture. That is off at first.
+- Several displays and displays at different scales work.
+
+### Copy and save
+
+- A copied picture can be pasted into chats, documents and image editors.
+- Files are PNG, JPEG with a chosen quality, or WebP. boomrust asks where to save, or always uses one folder.
+- File names hold the date and time. An existing file is never replaced without asking.
+- What is shown, copied and saved has the same pixels, except that JPEG loses some detail.
+- A copy or save is confirmed briefly. That can be turned off, but a failure always shows, with its reason.
+- A command of the user can run after each copy or save, with the path of the picture. If it prints a link, boomrust copies
+  the link.
+- The system's own sounds can play. They are off at first.
+
+### Pinned pictures
+
+A selection or an edited picture can stay on top of all windows. It can be moved, resized, copied, saved, edited and closed.
+
+### Editor
+
+- It opens a capture, an image file or the image on the clipboard.
+- **Draw:** arrows and lines, also bent, dashed or dotted; rectangles and ellipses, also filled or round; pen, highlighter,
+  text in any installed font, numbers that count on, and a spotlight.
+- **Hide:** a solid box, blur or pixelation, on an area or around it. What was hidden is gone from the copy and the file.
+  boomrust says that the solid box is the safe choice, because blur and pixelation can sometimes be reversed.
+- **Change the picture:** crop freely or to a fixed shape, also past the edge; rotate by 90 degrees; flip; put other images
+  on top; add a frame with a color or gradient, padding, round corners and a shadow.
+- **Colors and sizes** can be typed. A color can also come from the picture. Each tool remembers its style.
+- Everything added can be selected, moved, resized, duplicated, reordered and deleted. Undo and redo cover every change.
+- Every tool has a key, and a panel lists them all. Text works with input methods, such as those for Japanese and Chinese.
+- Closing with changes that were not copied or saved asks first.
+
+### Text recognition
+
+boomrust copies the text in a picture, using the system's own engine. It downloads nothing. Linux has no engine of its own,
+so boomrust uses Tesseract there if it is installed, and else says how to install it.
+
+### Screen recording
+
+- It records a selected area as an MP4 video (H.264) with the system's own encoder, 30 pictures a second, with the mouse
+  pointer.
+- The computer's sound and the microphone can be added. Both are off at first.
+- The menu bar or taskbar shows that a recording runs and for how long. The menu or the shortcut stops it.
+- On Linux, opening boomrust again stops it too, because some desktops have no place for an icon. The encoder is the
+  system's. If it is missing, boomrust says how to install it.
+- It is saved like a screenshot. If recording fails or the disk is full, boomrust says so and keeps what can be played.
+
+### Settings
+
+- Each change is saved at once, as TOML in the system's usual folder. Edits by hand, comments and unknown entries stay.
+- A bad value falls back to its default. A file with a syntax error is never overwritten, and boomrust says so.
+- A first window shows the shortcut, and on a Mac the permission.
+
+### Updates
+
+- boomrust can look for a newer version once a day. That is off until the user turns it on, in the first window or in
+  Settings. A button there looks at once.
+- If there is one, the menu and Settings say so. Nothing is downloaded before the user clicks.
+- On a Mac, and on Windows with the installer, that click gets it and puts it in place. boomrust restarts once no capture,
+  recording, editor or pinned picture is open, and says which version it is now.
+- On Linux, or if boomrust can't replace itself, the click opens the download page.
+- Only an update with the right signature is used, and never an older version.
+
+### Command line and log
+
+- The program can open or choose a picture, start a capture, copy or save it at once, open Settings and print its version.
+- A log holds only times and sizes. It is off at first.
+
+## Not included
+
+- **Linux on ARM64.**
+- **Wide-gamut and HDR colors.** Pictures are converted to sRGB, so colors beyond that are lost.
+- **Updates without a click,** and updates inside boomrust on Linux.
+- **Not planned:** GIF recording, scrolling capture, cloud storage, sharing links, plug-ins.
+
+## Technology
+
+boomrust is written in Rust. `Cargo.toml` has the versions.
+
+| Job | macOS | Windows | Linux |
+| --- | --- | --- | --- |
+| Editor, Settings, first window | `gpui` | `gpui` | `gpui` |
+| Capture screen and pinned pictures | AppKit | GDI | X11 with `x11rb`, Wayland with `wayland-client` |
+| Screen capture | ScreenCaptureKit | GDI | X11, `wlr-screencopy`, KWin or the desktop portal |
+| Recording | ScreenCaptureKit | Windows.Graphics.Capture and Media Foundation | the system's GStreamer, with the desktop portal and PipeWire on Wayland |
+| Text recognition | Vision | Windows.Media.Ocr | Tesseract, if installed |
+| Clipboard | AppKit | Win32 | X11 or Wayland |
+| Dialogs | AppKit | Win32 | the desktop portal |
+| Icon and menu | `tray-icon` | Win32 | StatusNotifierItem over D-Bus with `zbus` |
+| Global shortcut | `global-hotkey` | Win32 | X11, or the desktop portal |
+| Start at login | `auto-launch` | Registry | autostart folder |
+
+- Apple's APIs are called through the `objc2` libraries, Windows' through `windows`.
+- On all systems, `image` and `png` read and write files, `moxcms` converts colors, `tiny-skia` draws on the picture,
+  `toml_edit` keeps the settings file, and `unicode-segmentation` finds whole characters in text.
+- **The capture screen does not use GPUI,** because that opened too slowly and kept too much memory
+  ([measurements](docs/measurements.md#why-gpui-does-not-draw-the-capture-screen)).
+- **There is no component library.** The app needs only a few controls.
+
+The reasons for smaller choices are in [docs/decisions.md](docs/decisions.md).
+
+### License
+
+boomrust is under the GNU General Public License, version 3 only ([why](docs/decisions.md#license)). Every download has the
+license text and the notices of the libraries.
+
+### Rules for libraries
+
+- GPUI and every other library come from crates.io, unmodified.
+- Their license fits the GPL and allows more than it: MIT, Apache-2.0, BSD, ISC, MPL-2.0, Zlib or Unicode-3.0. [NOTICE](NOTICE) has the license text of each one.
+- Every new library must earn its place: what it adds to the app's size belongs in the pull request.
+
+## Speed, memory and size
+
+A change that breaks a limit needs a decision, not just a note. [docs/measurements.md](docs/measurements.md) has the measured
+values.
+
+| What | macOS | Windows | Linux |
+| --- | --- | --- | --- |
+| Disk image, installer or package | 4 MB | 5 MB | `.deb` 7 MB, `.tar.gz` 8.5 MB |
+| Installed app | 7 MB | 8.5 MB, without the uninstaller | program 19 MB |
+| Memory, tray only, also 5 seconds after the last window closed | 20 MB | 20 MB | 20 MB |
+| Memory, editor with an 892x632 image, at rest | 120 MB | 120 MB | not set yet |
+| Memory, same editor, while drawing | 260 MB | 120 MB | not set yet |
+| CPU while idle | 0 | 0 | 0 |
+| Shortcut to visible capture screen, median | 100 ms | 120 ms | 100 ms |
+| Selection to open editor | 200 ms | 200 ms | not set yet |
+
+Why some differ:
+
+- **Memory while drawing:** Apple's graphics driver alone adds about 193 MB to any program that draws with Metal.
+- **Sizes on Windows:** about 2 MB of each installer is Inno Setup itself, and GPUI brings more code of its own there
+  ([details](docs/measurements.md#why-the-sizes-are-larger-than-on-the-mac)).
+- **Capture screen on Windows:** on the x64 PC, about 65 ms pass until Windows has handed over the picture. boomrust can't
+  make that faster ([details](docs/measurements.md#how-fast-the-capture-screen-opens)).
+
+- **Sizes on Linux:** GPUI brings its own drawing, text and window code there, which the other systems have built in.
+- **Not set yet:** these need a computer with a graphics card, and Linux was only tested on virtual desktops so far.
+
+What keeps boomrust inside them:
+
+- The process in the menu bar or taskbar never loads GPUI. Each window is a process of its own, so closing it gives all its
+  memory back.
+- Nothing polls. The app sleeps until a key, click or system event. With the check for updates on, one timer a day wakes it
+  too, or one an hour while GitHub can't be reached.
+- It bundles only the icons it shows, and uses the system's font.
+- The release build fails if a download or an app is too big. Memory and speed are measured by hand before a release.
+
+## Accessibility
+
+Every control works by keyboard and has a name for screen readers. Text has enough contrast in light and dark, and contrast
+themes of Windows are followed.
+
+## Privacy and security
+
+- boomrust makes no network requests, unless the user turns on the check for updates or presses its button. Then it reads
+  one small file from its page on GitHub, once a day. GitHub sees the address of the computer and the word "boomrust", as
+  for any visit.
+- Every update is signed with a key that only the owner and the release workflow have. boomrust checks the signature, the
+  size and the SHA-256 before it opens anything ([details](docs/decisions.md#updates)).
+- Captures stay in memory unless the user copies or saves them. A recording is written to disk while it runs, because it is
+  too big for memory, and deleted if the user does not save it. Temporary files are deleted after use.
+- The log never holds images, recognized text, file paths or commands.
+- Only the user's own command goes through a shell.
+- Each change to the code is checked for libraries with known vulnerabilities and for licenses outside the list above.
+- The apps have no paid certificate, so macOS and Windows warn before the first start. The Mac app is signed with
+  boomrust's own certificate, so that the Screen Recording permission can stay after an update
+  ([details](docs/decisions.md#signing)).
+
+## Tests
+
+- **Automatic:** selecting, every tool and undo, the pixels of copies and files, that hidden content is really gone, damaged
+  settings files, and the real windows driven with keys and the mouse. Random input goes through fuzz targets.
+- **On Linux,** the installed package is used like by a person on virtual desktops: X11, Sway, GNOME and KDE.
+- **By hand:** what needs a person or a second display is in [docs/hands-on-check.md](docs/hands-on-check.md).
+- **On GitHub:** format, lints, vulnerabilities, licenses and all tests, on every system with each change to the code.

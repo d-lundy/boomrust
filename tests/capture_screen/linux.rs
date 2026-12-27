@@ -1,0 +1,980 @@
+//! Uses the real program like a person, with a mouse and a keyboard, on a screen that shows a made-up
+//! picture. In that picture every pixel has another color, so a wrong one is always noticed.
+//!
+//! `scripts/desktop-linux.sh` starts a virtual desktop for it. Without a desktop, nothing runs. With
+//! `BOOMRUST_SHOTS`, pictures of what the program shows go to that folder.
+
+use std::{
+    cell::RefCell,
+    path::{Path, PathBuf},
+    process::{Child, Command},
+    sync::{OnceLock, mpsc},
+    thread::sleep,
+    time::{Duration, Instant},
+};
+
+use boomrust::{
+    core::{
+        files::{self, Format},
+        geometry,
+        picture::Picture,
+        selection::PixelRect,
+        settings::{Change, SettingsFile, Switch},
+        shortcut::Keeper,
+    },
+    platform::{
+        APP_ID,
+        canvas::Canvas,
+        clipboard, desktop_keys, permission,
+        wayland::{self, Wayland},
+        x11::{Board, X11},
+    },
+};
+use x11rb::protocol::xproto::{
+    AtomEnum, ChangeWindowAttributesAux, ConfigureWindowAux, ConnectionExt as _, CreateGCAux,
+    EventMask, PropMode, Rectangle, StackMode,
+};
+use x11rb::{connection::Connection as _, wrapper::ConnectionExt as _};
+
+use super::hands::{C, CONTROL, E, ENTER, ESCAPE, Hands, P, R, S, SHIFT, TAB, W, X};
+
+#[path = "recording.rs"]
+mod recording;
+
+/// Whether this desktop runs on Wayland. Its X11 support still shows the made-up picture.
+fn has_wayland() -> bool {
+    std::env::var_os("WAYLAND_DISPLAY").is_some()
+}
+
+/// GNOME takes only one picture at a time, so looking too often would stop the captures of boomrust.
+fn is_slow_to_look() -> bool {
+    static IS_SLOW: OnceLock<bool> = OnceLock::new();
+    *IS_SLOW.get_or_init(|| has_wayland() && wayland::needs_portal())
+}
+
+/// The color of a pixel, which no other one has on screens up to 4096 x 4096.
+fn color(x: u32, y: u32) -> [u8; 3] {
+    [
+        (x & 255) as u8,
+        (y & 255) as u8,
+        ((x >> 8) << 4 | y >> 8) as u8,
+    ]
+}
+
+fn wait_until(what: &str, mut is_so: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !is_so() {
+        if start.elapsed() > Duration::from_secs(30) {
+            keep(&picture_now(), "failed");
+            panic!("waited for {what}");
+        }
+        let pause = if is_slow_to_look() { 500 } else { 30 };
+        sleep(Duration::from_millis(pause));
+    }
+}
+
+fn picture_now() -> Canvas {
+    if has_wayland() {
+        let mut wayland = Wayland::connect().unwrap();
+        let mut shots = wayland::shots(&mut wayland, false).unwrap();
+        return shots.remove(0).picture;
+    }
+    X11::connect().unwrap().capture(false).unwrap().picture
+}
+
+fn keep(now: &Canvas, name: &str) {
+    if let Some(folder) = std::env::var_os("BOOMRUST_SHOTS") {
+        let all = PixelRect::whole(now.size());
+        let png = files::encode(&now.part(all).unwrap(), Format::Png, 0).unwrap();
+        std::fs::write(Path::new(&folder).join(format!("{name}.png")), png).unwrap();
+    }
+}
+
+/// A screen with the made-up picture, and hands to use it.
+struct Desktop {
+    x11: X11,
+    hands: RefCell<Hands>,
+    board: Board,
+    size: (u32, u32),
+}
+
+impl Desktop {
+    fn new() -> Self {
+        let x11 = X11::connect().unwrap();
+        // Openbox puts all windows under one of its own, which it places at the bottom as it starts.
+        // Whatever goes to the bottom before that would hide them all.
+        let name = b"_NET_SUPPORTING_WM_CHECK";
+        let atom = x11.connection.intern_atom(false, name).unwrap();
+        let atom = atom.reply().unwrap().atom;
+        wait_until("the window manager", || {
+            let any = AtomEnum::ANY;
+            let ask = x11
+                .connection
+                .get_property(false, x11.screen.root, atom, any, 0, 1);
+            has_wayland() || ask.unwrap().reply().unwrap().value_len > 0
+        });
+        let area = x11.desktop();
+        let size = (area.width as u32, area.height as u32);
+        let mut board = Board::new(&x11, area, !has_wayland(), EventMask::NO_EVENT).unwrap();
+        let frame = board.frame();
+        for (pixel, n) in frame.pixels.iter_mut().zip(0..) {
+            let [r, g, b] = color(n % size.0, n / size.0);
+            *pixel = u32::from_be_bytes([255, r, g, b]);
+        }
+        let all = frame.area();
+        if has_wayland() {
+            fill_screen(&x11, board.window);
+        }
+        hide_pointer(&x11, board.window);
+        x11.connection.map_window(board.window).unwrap();
+        // Under everything else.
+        let below = ConfigureWindowAux::new().stack_mode(StackMode::BELOW);
+        x11.connection
+            .configure_window(board.window, &below)
+            .unwrap();
+        x11.finish().unwrap();
+        sleep(Duration::from_millis(200));
+        board.show(&x11, &[all]).unwrap();
+        // The server itself draws it again wherever something was in front of it.
+        let (root, connection) = (x11.screen.root, &x11.connection);
+        let [copy, context] = [(); 2].map(|()| connection.generate_id().unwrap());
+        let (width, height) = (size.0 as u16, size.1 as u16);
+        connection
+            .create_pixmap(x11.screen.root_depth, copy, root, width, height)
+            .unwrap();
+        connection
+            .create_gc(context, root, &CreateGCAux::new())
+            .unwrap();
+        connection
+            .copy_area(board.window, copy, context, 0, 0, 0, 0, width, height)
+            .unwrap();
+        let look = ChangeWindowAttributesAux::new().background_pixmap(copy);
+        connection
+            .change_window_attributes(board.window, &look)
+            .unwrap();
+        x11.finish().unwrap();
+        Self {
+            hands: RefCell::new(Hands::new(size)),
+            x11,
+            board,
+            size,
+        }
+    }
+
+    fn now(&self) -> Canvas {
+        picture_now()
+    }
+
+    /// Whether the screen shows only the made-up picture.
+    fn is_free(&self) -> bool {
+        let (width, _) = self.size;
+        let now = self.now();
+        now.pixels.iter().zip(0..).all(|(pixel, n)| {
+            let [_, r, g, b] = pixel.to_be_bytes();
+            [r, g, b] == color(n % width, n / width)
+        })
+    }
+
+    fn keep(&self, name: &str) {
+        keep(&self.now(), name);
+    }
+
+    fn use_hands(&self, how: impl FnOnce(&mut Hands)) {
+        how(&mut self.hands.borrow_mut());
+        // As fast as a very quick person.
+        sleep(Duration::from_millis(12));
+    }
+
+    fn move_to(&self, at: (i16, i16)) {
+        self.use_hands(|hands| hands.move_to(at));
+    }
+
+    fn press(&self) {
+        self.use_hands(|hands| hands.button(true));
+    }
+
+    fn release(&self) {
+        self.use_hands(|hands| hands.button(false));
+    }
+
+    fn click(&self, at: (i16, i16)) {
+        self.move_to(at);
+        self.press();
+        self.release();
+    }
+
+    fn drag(&self, from: (i16, i16), to: (i16, i16)) {
+        self.move_to(from);
+        self.press();
+        const STEPS: i16 = 10;
+        for step in 1..=STEPS {
+            let on_way = |from: i16, to: i16| from + (to - from) / STEPS * step;
+            self.move_to((on_way(from.0, to.0), on_way(from.1, to.1)));
+        }
+        // A hand slows down before it lets go.
+        for off in [3, 2, 1, 0] {
+            sleep(Duration::from_millis(30));
+            self.move_to((to.0 - off, to.1));
+        }
+        self.release();
+    }
+
+    /// Presses the last key while the others are held.
+    fn keys(&self, keys: &[u32]) {
+        for key in keys {
+            self.use_hands(|hands| hands.key(*key, true));
+        }
+        for key in keys.iter().rev() {
+            self.use_hands(|hands| hands.key(*key, false));
+        }
+    }
+}
+
+/// Some desktops draw the pointer into every picture if they have no graphics card.
+fn hide_pointer(x11: &X11, window: u32) {
+    let connection = &x11.connection;
+    let [empty, pointer] = [(); 2].map(|()| connection.generate_id().unwrap());
+    connection.create_pixmap(1, empty, window, 1, 1).unwrap();
+    let context = connection.generate_id().unwrap();
+    let clear = CreateGCAux::new().foreground(0);
+    connection.create_gc(context, empty, &clear).unwrap();
+    let all = Rectangle {
+        x: 0,
+        y: 0,
+        width: 1,
+        height: 1,
+    };
+    connection
+        .poly_fill_rectangle(empty, context, &[all])
+        .unwrap();
+    connection
+        .create_cursor(pointer, empty, empty, 0, 0, 0, 0, 0, 0, 0, 0)
+        .unwrap();
+    let look = ChangeWindowAttributesAux::new().cursor(pointer);
+    connection.change_window_attributes(window, &look).unwrap();
+}
+
+/// Asks for the whole screen, without a frame and a panel.
+fn fill_screen(x11: &X11, window: u32) {
+    let connection = &x11.connection;
+    let atom = |name: &str| {
+        let asked = connection.intern_atom(false, name.as_bytes()).unwrap();
+        asked.reply().unwrap().atom
+    };
+    // KDE shows a full-screen window that is in use above everything, also above pinned pictures.
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    // Sway hides new windows behind one that fills the screen. Alone, a window gets all of it anyway.
+    if desktop == "sway" {
+        return;
+    }
+    let mut states = vec![atom("_NET_WM_STATE_FULLSCREEN")];
+    if desktop == "KDE" {
+        states.push(atom("_NET_WM_STATE_BELOW"));
+    }
+    let name = atom("_NET_WM_STATE");
+    connection
+        .change_property32(PropMode::REPLACE, window, name, AtomEnum::ATOM, &states)
+        .unwrap();
+}
+
+/// Checks that `picture` is the part of the made-up picture between these two points.
+fn check(picture: &Picture, from: (u32, u32), to: (u32, u32)) {
+    // Both ends belong to it.
+    assert_eq!(picture.size(), (to.0 - from.0 + 1, to.1 - from.1 + 1));
+    let (width, _) = picture.size();
+    for (pixel, n) in picture.rgba().as_chunks::<4>().0.iter().zip(0..) {
+        let (x, y) = (from.0 + n % width, from.1 + n / width);
+        let [r, g, b] = color(x, y);
+        assert_eq!(*pixel, [r, g, b, 255], "at {x}, {y}");
+    }
+}
+
+/// The running program with a folder of its own.
+struct Program {
+    child: Child,
+    folder: tempfile::TempDir,
+}
+
+/// Names a script that this desktop runs when Ctrl+Shift+X is pressed.
+const SHORTCUT: &str = "BOOMRUST_SHORTCUT";
+/// The installed program with `BOOMRUST_PROGRAM`, and else the one built with the test.
+fn program() -> String {
+    std::env::var("BOOMRUST_PROGRAM").unwrap_or(env!("CARGO_BIN_EXE_boomrust").into())
+}
+
+fn is_installed() -> bool {
+    std::env::var_os("BOOMRUST_PROGRAM").is_some()
+}
+
+impl Program {
+    fn start() -> Self {
+        Self::start_in(&std::env::temp_dir())
+    }
+
+    fn start_in(folder: &Path) -> Self {
+        let folder = tempfile::tempdir_in(folder).unwrap();
+        let pictures = folder.path().join("pictures");
+        std::fs::create_dir(&pictures).unwrap();
+        let settings = SettingsFile::new(folder.path().join("settings.toml"));
+        settings.create().unwrap();
+        settings.save(&Change::Folder(Some(pictures))).unwrap();
+        // They would be in front of the made-up picture.
+        let quiet = Change::Switch(Switch::Confirmations, false);
+        settings.save(&quiet).unwrap();
+        if let Some(shortcut) = std::env::var_os(SHORTCUT) {
+            let data = folder.path().display();
+            let text = format!("BOOMRUST_DATA='{data}' exec '{}' capture\n", program());
+            std::fs::write(shortcut, text).unwrap();
+        }
+        Self {
+            child: Self::spawn(folder.path()),
+            folder,
+        }
+    }
+
+    /// As a new user has it, without settings.
+    fn start_for_the_first_time() -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        Self {
+            child: Self::spawn(folder.path()),
+            folder,
+        }
+    }
+
+    fn spawn(folder: &Path) -> Child {
+        let mut command = Command::new(program());
+        command.env("BOOMRUST_DATA", folder);
+        command.env("BOOMRUST_TIMING", "1").spawn().unwrap()
+    }
+
+    fn run(&self, arguments: &[&str]) {
+        let status = Command::new(program())
+            .args(arguments)
+            .env("BOOMRUST_DATA", self.folder.path())
+            .status();
+        assert!(status.unwrap().success());
+    }
+
+    fn saved(&self) -> Vec<PathBuf> {
+        let files = std::fs::read_dir(self.folder.path().join("pictures")).unwrap();
+        files.map(|file| file.unwrap().path()).collect()
+    }
+
+    /// The processes it has started, with their arguments.
+    fn helpers(&self) -> Vec<(u32, String)> {
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir("/proc").unwrap().flatten() {
+            let Ok(id) = entry.file_name().to_string_lossy().parse::<u32>() else {
+                continue;
+            };
+            let read = |name| std::fs::read_to_string(entry.path().join(name)).unwrap_or_default();
+            let parent = format!("PPid:\t{}\n", self.child.id());
+            if read("status").contains(&parent) {
+                found.push((id, read("cmdline").replace('\0', " ").trim().to_owned()));
+            }
+        }
+        found
+    }
+
+    fn helper(&self, argument: &str) -> Option<u32> {
+        let helpers = self.helpers().into_iter();
+        let mut fitting = helpers.filter(|(_, line)| line.contains(argument));
+        fitting.next().map(|(id, _)| id)
+    }
+}
+
+impl Drop for Program {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// Memory in KB: what belongs to this process alone, and with its share of the rest.
+fn memory(id: u32) -> (u64, u64) {
+    let text = std::fs::read_to_string(format!("/proc/{id}/smaps_rollup")).unwrap();
+    let sum = |names: &[&str]| {
+        let lines = text.lines();
+        let fitting = lines.filter(|line| names.iter().any(|name| line.starts_with(name)));
+        fitting
+            .filter_map(|line| line.split_whitespace().nth(1)?.parse::<u64>().ok())
+            .sum()
+    };
+    (sum(&["Private_Clean:", "Private_Dirty:"]), sum(&["Pss:"]))
+}
+
+fn tell_memory(name: &str, id: u32) {
+    let (own, shared) = memory(id);
+    println!("memory: {name}: {own} KB of its own, {shared} KB with its share");
+}
+
+fn has_shortcut() -> bool {
+    match desktop_keys::keeper() {
+        Keeper::Boomrust => true,
+        // It knows only installed programs.
+        Keeper::Desktop => is_installed(),
+        Keeper::User => std::env::var_os(SHORTCUT).is_some(),
+    }
+}
+
+/// Presses the shortcut, or uses the command where there is none.
+fn begin_capture(desktop: &Desktop, program: &Program) {
+    if has_shortcut() {
+        desktop.keys(&[CONTROL, SHIFT, X]);
+    } else {
+        program.run(&["capture"]);
+    }
+}
+
+/// Starts a capture and waits for the capture screen.
+fn start_capture(desktop: &Desktop, program: &Program) {
+    begin_capture(desktop, program);
+    if is_slow_to_look() {
+        sleep(Duration::from_millis(1500));
+    }
+    wait_until("the capture screen", || !desktop.is_free());
+}
+
+/// Says yes to a question of the desktop.
+fn click_blue(desktop: &Desktop) {
+    // The button that says yes is the highest thing in GNOME's blue.
+    let now = desktop.now();
+    let is_blue = |pixel: &u32| pixel & 0x00ff_ffff == 0x0035_84e4;
+    let first = now.pixels.iter().position(is_blue).expect("a blue button");
+    let edge = now.pixels[first..].iter().take_while(|p| is_blue(p));
+    let (width, first) = (desktop.size.0 as usize, first + edge.count() / 2);
+    desktop.click(((first % width) as i16, (first / width) as i16 + 14));
+}
+
+/// The desktop asks the user whether boomrust may have its shortcuts.
+fn allow_shortcut(desktop: &Desktop, program: &Program) {
+    wait_until("the question of the desktop", || !desktop.is_free());
+    sleep(Duration::from_secs(2));
+    let window = program.helper("--window");
+    assert_eq!(window, None, "a window would hide the question");
+    desktop.keep("0-question");
+    if recording::is_kde() {
+        desktop.click((743, 656));
+    } else {
+        click_blue(desktop);
+    }
+    desktop.move_to((60, 700));
+    wait_until("the end of the question", || desktop.is_free());
+    println!("ok: the desktop asks for its shortcuts, and gets a yes");
+}
+
+/// A new user sees the question of the desktop first, if there is one, and then the first window.
+fn first_start(desktop: &Desktop) {
+    let program = Program::start_for_the_first_time();
+    if desktop_keys::keeper() == Keeper::Desktop && is_installed() {
+        allow_shortcut(desktop, &program);
+    }
+    see_welcome(desktop, &program, "0-welcome");
+    drop(program);
+    println!("ok: the first window opens, and hides no question");
+    if permission::is_needed() && is_installed() {
+        // The test needs the permission too, to see anything.
+        permit(false);
+        let program = Program::start_for_the_first_time();
+        wait_until_helper(&program);
+        sleep(Duration::from_secs(3));
+        permit(true);
+        see_welcome(desktop, &program, "0-permission");
+        println!("ok: the first window asks for the permission");
+    }
+}
+
+fn wait_until_helper(program: &Program) {
+    let start = Instant::now();
+    while program.helper("--window welcome").is_none() {
+        assert!(start.elapsed() < Duration::from_secs(30), "no window");
+        sleep(Duration::from_millis(200));
+    }
+}
+
+fn see_welcome(desktop: &Desktop, program: &Program, name: &str) {
+    wait_until_helper(program);
+    wait_until("the first window", || has_window(desktop));
+    sleep(Duration::from_secs(3));
+    desktop.keep(name);
+    desktop.keys(&[CONTROL, W]);
+    wait_until("the first window to close", || {
+        program.helper("--window welcome").is_none()
+    });
+    wait_until("the end of the window", || desktop.is_free());
+}
+
+/// Writes into the desktop's list whether boomrust may capture.
+fn permit(yes: bool) {
+    const STORE: &str = "org.freedesktop.impl.portal.PermissionStore";
+    let method = if yes {
+        "SetPermission"
+    } else {
+        "DeletePermission"
+    };
+    let mut call = Command::new("gdbus");
+    call.args(["call", "--session", "--dest", STORE])
+        .args([
+            "--object-path",
+            "/org/freedesktop/impl/portal/PermissionStore",
+        ])
+        .args(["--method", &format!("{STORE}.{method}"), "screenshot"]);
+    match yes {
+        true => call.args(["true", "screenshot", APP_ID, "['yes']"]),
+        false => call.args(["screenshot", APP_ID]),
+    };
+    assert!(call.status().unwrap().success());
+}
+
+fn capture_and_copy(desktop: &Desktop, program: &Program) {
+    // The program needs a moment until it has the shortcut.
+    wait_until("the program", || {
+        program.folder.path().join("requests").exists()
+    });
+    sleep(Duration::from_millis(500));
+    // After the first start, no desktop asks again.
+    sleep(Duration::from_secs(2));
+    tell_memory("tray", program.child.id());
+    start_capture(desktop, program);
+    desktop.move_to((400, 300));
+    sleep(Duration::from_millis(100));
+    desktop.keep("1-capture-screen");
+    desktop.drag((100, 120), (420, 330));
+    sleep(Duration::from_millis(100));
+    desktop.keep("2-selection");
+    if let Some(id) = program.helper("--select") {
+        tell_memory("capture screen", id);
+    }
+    desktop.keys(&[ENTER]);
+    wait_until("the end of the capture", || desktop.is_free());
+    check(&copied(), (100, 120), (420, 330));
+    let how = match (desktop_keys::keeper(), has_shortcut()) {
+        (Keeper::Boomrust, _) => "its own shortcut",
+        (Keeper::Desktop, true) => "the shortcut that the desktop allowed",
+        (_, true) => "a shortcut set in the desktop",
+        (_, false) => "the command, without a shortcut,",
+    };
+    println!("ok: {how} captures and Enter copies every pixel");
+    wait_until("the process of the capture screen to end", || {
+        program.helper("--select").is_none()
+    });
+
+    start_capture(desktop, program);
+    desktop.keys(&[ESCAPE]);
+    wait_until("the end of the capture", || desktop.is_free());
+    check(&copied(), (100, 120), (420, 330));
+    println!("ok: Esc ends a capture and leaves the clipboard alone");
+}
+
+fn copied() -> Picture {
+    let mut last = Err(String::new());
+    wait_until("a picture on the clipboard", || {
+        last = clipboard::picture();
+        last.is_ok()
+    });
+    last.unwrap()
+}
+
+fn save(desktop: &Desktop, program: &Program) {
+    start_capture(desktop, program);
+    let (width, height) = desktop.size;
+    let end = (width as i16 - 1, height as i16 - 1);
+    desktop.drag((30, 40), end);
+    desktop.keys(&[CONTROL, S]);
+    wait_until("the end of the capture", || desktop.is_free());
+    wait_until("the file", || program.saved().len() == 1);
+    let bytes = std::fs::read(&program.saved()[0]).unwrap();
+    let picture = files::decode(&bytes).unwrap();
+    check(&picture, (30, 40), (width - 1, height - 1));
+    println!("ok: Ctrl+S saves every pixel, up to the corner of the screen");
+}
+
+/// The command line, for desktops where boomrust cannot have a shortcut of its own.
+fn command_line(desktop: &Desktop, program: &Program) {
+    program.run(&["capture", "--copy"]);
+    if is_slow_to_look() {
+        sleep(Duration::from_millis(1500));
+    }
+    wait_until("the capture screen", || !desktop.is_free());
+    desktop.drag((200, 210), (250, 260));
+    wait_until("the end of the capture", || desktop.is_free());
+    wait_until("the new copy", || copied().size() == (51, 51));
+    check(&copied(), (200, 210), (250, 260));
+    println!("ok: a command captures and copies at once");
+}
+
+fn pin(desktop: &Desktop, program: &Program) {
+    start_capture(desktop, program);
+    desktop.drag((100, 100), (299, 249));
+    desktop.keys(&[CONTROL, P]);
+    wait_until("the pinned picture", || program.helper("--pin").is_some());
+    let shows = |x: u32, y: u32, wanted: (u32, u32)| {
+        let now = desktop.now();
+        now.color(x, y) == Some(color(wanted.0, wanted.1))
+    };
+    // It is where it was, with a thin edge.
+    wait_until("the edge of the pinned picture", || {
+        desktop.now().color(100, 180) == Some([128; 3])
+    });
+    assert!(shows(150, 180, (150, 180)));
+    desktop.keep("3-pinned");
+    if let Some(id) = program.helper("--pin") {
+        tell_memory("pinned picture", id);
+    }
+    // Often, because on Sway it stopped beside the mouse only now and then.
+    for turn in 0..15 {
+        let (from, to, now) = match turn % 2 {
+            0 => ((150, 200), (450, 300), (450, 280)),
+            _ => ((450, 300), (150, 200), (150, 180)),
+        };
+        desktop.drag(from, to);
+        desktop.move_to((60, 700));
+        wait_until("the moved picture", || shows(now.0, now.1, (150, 180)));
+        // Two quick clicks would open the editor.
+        sleep(Duration::from_millis(500));
+    }
+    assert!(shows(150, 180, (150, 180)), "the old place is free");
+    desktop.keep("4-moved");
+    println!("ok: a pinned picture stays, and moves with the mouse");
+    // Its button is in the top right corner.
+    desktop.click((400 + 199 - 20, 220));
+    wait_until("the pinned picture to go", || {
+        program.helper("--pin").is_none()
+    });
+    desktop.move_to((60, 700));
+    wait_until("the free screen", || desktop.is_free());
+    println!("ok: its button closes it");
+}
+
+/// Whether much of the screen has a single color, as boomrust's windows have and the made-up picture
+/// has not.
+fn has_window(desktop: &Desktop) -> bool {
+    let now = desktop.now();
+    let mut count = std::collections::HashMap::new();
+    let some = now.pixels.iter().step_by(97);
+    some.for_each(|pixel| *count.entry(pixel).or_insert(0) += 1);
+    count.values().max().unwrap_or(&0) * 97 * 5 > now.pixels.len()
+}
+
+/// Whether a color from the middle of the selection is somewhere else than on the made-up picture.
+fn shows_picture(desktop: &Desktop) -> bool {
+    let wanted = color(250, 200);
+    let now = desktop.now();
+    now.pixels.iter().zip(0..).any(|(pixel, n)| {
+        let [_, r, g, b] = pixel.to_be_bytes();
+        // The graphics card can round.
+        let is_near = wanted
+            .iter()
+            .zip([r, g, b])
+            .all(|(a, b)| a.abs_diff(b) <= 2);
+        is_near && [r, g, b] != color(n % desktop.size.0, n / desktop.size.0)
+    })
+}
+
+fn windows(desktop: &Desktop, program: &Program) {
+    start_capture(desktop, program);
+    desktop.drag((100, 100), (399, 299));
+    let start = Instant::now();
+    desktop.keys(&[CONTROL, E]);
+    wait_until("the editor with its picture", || {
+        has_window(desktop) && shows_picture(desktop)
+    });
+    let time = start.elapsed().as_millis();
+    if !is_slow_to_look() {
+        println!("time: editor after {time} ms, drawn without a graphics card");
+    }
+    // The first frame can take long, because the runners draw without a graphics card.
+    sleep(Duration::from_secs(6));
+    desktop.keep("5-editor");
+    let id = program.helper("--window editor").expect("the editor runs");
+    tell_memory("editor", id);
+    desktop.keys(&[CONTROL, C]);
+    wait_until("the copy from the editor", || copied().size() == (300, 200));
+    check(&copied(), (100, 100), (399, 299));
+    println!("ok: the editor opens and copies every pixel");
+    // With a new drawing, it asks. Its window is in the middle.
+    let (x, y) = (desktop.size.0 as i16 / 2, desktop.size.1 as i16 / 2);
+    desktop.drag((x - 60, y - 40), (x + 60, y + 40));
+    desktop.keys(&[CONTROL, W]);
+    sleep(Duration::from_secs(3));
+    desktop.keep("5-unsaved");
+    assert!(
+        program.helper("--window editor").is_some(),
+        "it asks before it closes"
+    );
+    desktop.keys(&[TAB]);
+    desktop.keys(&[TAB]);
+    desktop.keys(&[ENTER]);
+    wait_until("the editor to close", || {
+        program.helper("--window editor").is_none()
+    });
+
+    // Starting it again shows the settings of the one that runs.
+    program.run(&[]);
+    wait_until("the settings", || {
+        program.helper("--window settings").is_some()
+    });
+    wait_until("the window with them", || has_window(desktop));
+    sleep(Duration::from_secs(4));
+    desktop.keep("6-settings");
+    tell_memory("settings", program.helper("--window settings").unwrap());
+    desktop.keys(&[CONTROL, W]);
+    wait_until("the settings to close", || {
+        program.helper("--window settings").is_none()
+    });
+    println!("ok: a second start shows the settings of the first");
+}
+
+/// From the moment the last key goes down, or the command starts. Looks again and again without a
+/// pause, so the time is too long by one look at most.
+fn time_until_shown(desktop: &Desktop, program: &Program) -> Duration {
+    let is_pressed = has_shortcut();
+    if is_pressed {
+        desktop.use_hands(|hands| hands.key(CONTROL, true));
+        desktop.use_hands(|hands| hands.key(SHIFT, true));
+    }
+    let start = Instant::now();
+    if is_pressed {
+        desktop.hands.borrow_mut().key(X, true);
+    } else {
+        program.run(&["capture"]);
+    }
+    let mut looks: Vec<(Duration, Vec<u32>)> = Vec::new();
+    let mut changed = None;
+    while changed.is_none_or(|at| start.elapsed() < at + Duration::from_millis(300)) {
+        assert!(start.elapsed() < Duration::from_secs(30), "no capture");
+        let some = desktop.now().pixels.into_iter().step_by(97).collect();
+        let time = start.elapsed();
+        if looks.first().is_some_and(|(_, before)| *before != some) {
+            changed.get_or_insert(time);
+        }
+        looks.push((time, some));
+    }
+    // An empty window would be a change too. Only what stays counts.
+    let last = &looks.last().unwrap().1;
+    let is_whole = |(_, some): &(Duration, Vec<u32>)| {
+        some.iter().zip(last).filter(|(a, b)| a == b).count() * 100 > last.len() * 95
+    };
+    let first = looks.iter().position(is_whole).unwrap();
+    // Else this would only be the time of the first look.
+    assert!(first > 0, "it was there before the first look");
+    let time = looks[first].0;
+    let empty = looks[1..first].iter().filter(|look| look.1 != looks[0].1);
+    println!(
+        "time: whole after {} ms, {} looks at something else before",
+        time.as_millis(),
+        empty.count()
+    );
+    if is_pressed {
+        for key in [X, SHIFT, CONTROL] {
+            desktop.use_hands(|hands| hands.key(key, false));
+        }
+    }
+    time
+}
+
+/// What `docs/measurements.md` lists, apart from sizes.
+fn measure(desktop: &Desktop, program: &Program) {
+    const CAPTURES: usize = 15;
+    if is_slow_to_look() {
+        println!("not measured: this desktop cannot be watched while boomrust captures");
+        return;
+    }
+    let tray = program.child.id();
+    let mut times = Vec::new();
+    for _ in 0..CAPTURES {
+        times.push(time_until_shown(desktop, program).as_millis());
+        desktop.keys(&[ESCAPE]);
+        wait_until("the end of the capture", || desktop.is_free());
+        wait_until("the process of the capture screen to end", || {
+            program.helper("--select").is_none()
+        });
+        sleep(Duration::from_millis(200));
+    }
+    times.sort_unstable();
+    let (median, worst) = (times[CAPTURES / 2], times[CAPTURES - 1]);
+    println!("time: {CAPTURES} capture screens: median {median} ms, worst {worst} ms");
+    let looks = Instant::now();
+    desktop.is_free();
+    println!(
+        "time: looking takes up to {} ms of that",
+        looks.elapsed().as_millis()
+    );
+    tell_memory("tray after these captures", tray);
+    let used = || {
+        let text = std::fs::read_to_string(format!("/proc/{tray}/stat")).unwrap();
+        // The name can have spaces, and ends with a bracket.
+        let numbers = text.rsplit_once(')').unwrap().1.split_whitespace();
+        let ticks = numbers.skip(11).take(2);
+        ticks
+            .map(|ticks| ticks.parse::<u64>().unwrap())
+            .sum::<u64>()
+    };
+    let before = used();
+    sleep(Duration::from_secs(15));
+    println!(
+        "time: {} ms of processor time in 15 s of rest",
+        (used() - before) * 10
+    );
+}
+
+/// Stands in for the panel of a desktop, which shows icons and their menus.
+mod panel {
+    use super::*;
+    use std::collections::HashMap;
+    use zbus::{OwnedVariant, interface};
+
+    pub struct Watcher(pub mpsc::Sender<String>);
+
+    #[interface(name = "org.kde.StatusNotifierWatcher")]
+    impl Watcher {
+        fn register_status_notifier_item(&self, name: String) {
+            let _ = self.0.send(name);
+        }
+
+        #[zbus(property)]
+        fn is_status_notifier_host_registered(&self) -> bool {
+            true
+        }
+    }
+
+    pub const NAME: &str = "org.kde.StatusNotifierWatcher";
+
+    /// A line with its number, its look and the lines inside it.
+    pub type Layout = (i32, HashMap<String, OwnedVariant>, Vec<OwnedVariant>);
+}
+
+fn tray(program: &mut Program) {
+    use zbus::connection::Builder;
+    let (sender, names) = mpsc::channel();
+    let connection = zbus::block_on(async {
+        let builder = Builder::session()
+            .serve_at("/StatusNotifierWatcher", panel::Watcher(sender))
+            .name(panel::NAME);
+        builder.build().await
+    })
+    .unwrap();
+    let name = names.recv_timeout(Duration::from_secs(10)).unwrap();
+    let call = |method: &'static str, body: (i32, i32, Vec<String>)| {
+        let to = Some(name.as_str());
+        let on = Some("com.canonical.dbusmenu");
+        zbus::block_on(connection.call_method(to, "/MenuBar", on, method, &body)).unwrap()
+    };
+    let answer = call("GetLayout", (0, -1, Vec::new()));
+    let (_, (_, _, lines)): (u32, panel::Layout) = answer.body().deserialize().unwrap();
+    assert_eq!(lines.len(), 12);
+    println!("ok: a panel gets the icon and its menu");
+    // The last line is "Quit".
+    let body = (12, "clicked", zbus::Variant::from(0), 0u32);
+    let to = Some(name.as_str());
+    let on = Some("com.canonical.dbusmenu");
+    // It may be gone before it has answered.
+    let _ = zbus::block_on(connection.call_method(to, "/MenuBar", on, "Event", &body));
+    wait_until("the end of the program", || {
+        program.child.try_wait().unwrap().is_some()
+    });
+    assert!(program.child.wait().unwrap().success());
+    println!("ok: Quit in the menu ends it");
+}
+
+/// Whether the tray process grows over many captures, half of them copied.
+fn soak(desktop: &Desktop, program: &Program, captures: u32) {
+    for capture in 0..=captures {
+        if capture % 50 == 0 {
+            tell_memory(&format!("tray after {capture} more"), program.child.id());
+            let folder = |name| std::fs::read_dir(format!("/proc/{}/{name}", program.child.id()));
+            let count = |name| folder(name).unwrap().count();
+            println!("  {} files, {} threads", count("fd"), count("task"));
+        }
+        start_capture(desktop, program);
+        if capture % 2 == 0 {
+            desktop.drag((100, 120), (420, 330));
+            sleep(Duration::from_millis(100));
+            desktop.keys(&[ENTER]);
+        } else {
+            desktop.keys(&[ESCAPE]);
+        }
+        wait_until("the end of the capture", || desktop.is_free());
+        wait_until("the process of the capture screen to end", || {
+            program.helper("--select").is_none()
+        });
+    }
+}
+
+/// The next time, the shortcut works at once, and no desktop asks again.
+fn start_again(desktop: &Desktop, program: &mut Program) {
+    program.child = Program::spawn(program.folder.path());
+    sleep(Duration::from_secs(6));
+    assert!(desktop.is_free(), "nothing opens by itself");
+    start_capture(desktop, program);
+    desktop.keys(&[ESCAPE]);
+    wait_until("the end of the capture", || desktop.is_free());
+    println!("ok: after a new start, a capture works without a question");
+}
+
+/// Without a driver for Vulkan and OpenGL, a window says what is missing.
+fn without_drivers() {
+    let mut window = Command::new(program())
+        .args(["--window", "settings"])
+        .env("VK_DRIVER_FILES", "/none")
+        .env("VK_ICD_FILENAMES", "/none")
+        .env("__EGL_VENDOR_LIBRARY_FILENAMES", "/none")
+        .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/none")
+        .env("PATH", "/none")
+        .stdin(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    wait_until("the end of the window", || {
+        window.try_wait().unwrap().is_some()
+    });
+    let mut said = String::new();
+    let mut from = window.stderr.take().unwrap();
+    std::io::Read::read_to_string(&mut from, &mut said).unwrap();
+    assert!(said.contains("mesa-vulkan-drivers"), "it said: {said}");
+    println!("ok: without a graphics driver, it says what to install");
+}
+
+pub fn main() {
+    if std::env::var_os("DISPLAY").is_none() {
+        println!("skipped: there is no desktop");
+        return;
+    }
+    let desktop = Desktop::new();
+    sleep(Duration::from_secs(1));
+    // Sway 1.9 puts a full-screen window of X11 in the right place only when it draws again.
+    let (width, height) = desktop.size;
+    let all = geometry::Area::new(0, 0, width as i32, height as i32);
+    desktop.board.show(&desktop.x11, &[all]).unwrap();
+    // The pointer goes away only when it moves.
+    desktop.move_to((90, 700));
+    desktop.move_to((60, 700));
+    sleep(Duration::from_millis(200));
+    desktop.keep("0-start");
+    wait_until("the made-up picture", || desktop.is_free());
+    first_start(&desktop);
+    let mut program = Program::start();
+    capture_and_copy(&desktop, &program);
+    save(&desktop, &program);
+    command_line(&desktop, &program);
+    pin(&desktop, &program);
+    measure(&desktop, &program);
+    if let Some(captures) = std::env::var("BOOMRUST_SOAK")
+        .ok()
+        .and_then(|n| n.parse().ok())
+    {
+        soak(&desktop, &program, captures);
+    }
+    windows(&desktop, &program);
+    if std::env::var_os("BOOMRUST_RECORD").is_some() {
+        recording::test(&desktop, &mut program);
+    }
+    tray(&mut program);
+    start_again(&desktop, &mut program);
+    drop(program);
+    if !has_wayland() {
+        without_drivers();
+    }
+    let _ = desktop.x11.connection.destroy_window(desktop.board.window);
+    let _ = desktop.x11.finish();
+}

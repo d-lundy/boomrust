@@ -1,0 +1,28 @@
+//! Everything that needs no window and no system call, apart from files and
+//! `curl` for updates. Tested and fuzzed on its own.
+
+pub mod command;
+pub mod document;
+pub mod files;
+pub mod frame;
+pub mod geometry;
+pub mod last_areas;
+pub mod mark;
+pub mod message;
+pub mod parts;
+pub mod picture;
+pub mod recording;
+pub mod render;
+pub mod request;
+pub mod selection;
+pub mod settings;
+pub mod shortcut;
+pub mod style;
+pub mod text_edit;
+pub mod tiles;
+pub mod update;
+pub mod view;
+pub mod words;
+
+#[cfg(test)]
+mod tests;

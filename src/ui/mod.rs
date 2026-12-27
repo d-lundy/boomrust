@@ -1,0 +1,352 @@
+//! The windows, drawn with GPUI. Each runs in a process of its own.
+
+mod controls;
+mod editor;
+mod frame;
+pub(crate) mod icons;
+mod keys;
+mod motion;
+mod outside;
+mod page;
+mod permission_field;
+#[cfg(any(target_os = "linux", test))]
+mod question;
+mod scene;
+mod settings;
+mod shortcut_field;
+#[cfg(test)]
+mod stand_in;
+#[cfg(test)]
+mod tests;
+mod welcome;
+
+use std::{io::stdin, rc::Rc};
+
+use gpui::{
+    App, AsyncApp, Bounds, Context, PathPromptOptions, Pixels, QuitMode, Size, Task,
+    TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions, point, prelude::*, px,
+    size,
+};
+
+use self::{
+    editor::Editor,
+    outside::{Computer, Shared},
+    settings::SettingsWindow,
+    welcome::Welcome,
+};
+use crate::{
+    core::{
+        files,
+        message::{self, ToWindow},
+        picture::Picture,
+        request::Request,
+        words,
+    },
+    platform::{self, dialog},
+};
+
+/// Runs `boomrust --window <kind>` until its window closes.
+pub fn run(kind: &str) {
+    step("window: started");
+    let kind = kind.to_owned();
+    let app = gpui_platform::application();
+    // No Dock icon, like the menu bar process. On Windows this would mean no windows at all.
+    #[cfg(target_os = "macos")]
+    let app = app.with_windowing(gpui::WindowingRequest::Headless);
+    app.with_quit_mode(QuitMode::LastWindowClosed)
+        .run(move |cx| {
+            keys::bind(cx);
+            motion::follow_system(cx);
+            #[cfg(target_os = "linux")]
+            cx.set_prompt_builder(question::ask);
+            #[cfg(windows)]
+            platform::keyboard::watch(platform::main_thread());
+            // The user started boomrust, but the system found only this window. Pass it on. GPUI
+            // tells about this only while no window is open.
+            platform::delegate::when_opened_again(platform::main_thread(), || {
+                std::thread::spawn(|| platform::requests::send(&Request::Settings));
+            });
+            let outside: Shared = Rc::new(Computer);
+            match kind.as_str() {
+                "editor" => {
+                    // This process starts before the user has decided, so the picture may
+                    // never come.
+                    let picture = cx
+                        .background_executor()
+                        .spawn(async { message::read_picture(&mut stdin().lock()) });
+                    edit_when_ready(picture, outside, cx);
+                }
+                "clipboard" => {
+                    let picture = platform::clipboard::picture().map(Some);
+                    edit_when_ready(Task::ready(picture), outside, cx);
+                }
+                "open" => edit_when_ready(choose_file(cx), outside, cx),
+                "file" => {
+                    let picture = cx.background_executor().spawn(async { named_file() });
+                    edit_when_ready(picture, outside, cx);
+                }
+                "settings" => open_panel(
+                    "boomrust Settings",
+                    size(px(720.0), px(640.0)),
+                    cx,
+                    |window, cx| SettingsWindow::new(outside, window, cx),
+                    SettingsWindow::hear,
+                ),
+                "welcome" => open_panel(
+                    "Welcome to boomrust",
+                    size(px(520.0), px(welcome::height(&outside))),
+                    cx,
+                    |window, cx| Welcome::new(outside, window, cx),
+                    Welcome::hear,
+                ),
+                _ => cx.quit(),
+            }
+        });
+    #[cfg(windows)]
+    platform::graphics::forget();
+}
+
+/// Opens the editor once there is a picture, or quits if there will be none.
+fn edit_when_ready(picture: Task<Result<Option<Picture>, String>>, outside: Shared, cx: &mut App) {
+    cx.spawn(async move |cx| match picture.await {
+        Ok(Some(picture)) => {
+            step("window: has the picture");
+            cx.update(|cx| open_editor(picture, outside, cx));
+        }
+        Ok(None) => cx.update(|cx| cx.quit()),
+        Err(reason) => {
+            fail("The picture could not be opened", &reason, cx);
+        }
+    })
+    .detach();
+}
+
+/// Call this only where nothing of GPUI is borrowed, because the dialog runs its own loop.
+fn fail(title: &str, reason: &str, cx: &mut AsyncApp) {
+    dialog::error(platform::main_thread(), title, reason);
+    cx.update(|cx| cx.quit());
+}
+
+/// Opens the file that the menu bar process names.
+fn named_file() -> Result<Option<Picture>, String> {
+    let line = message::read_line(&mut stdin().lock());
+    match line.as_deref().and_then(ToWindow::from_line) {
+        Some(ToWindow::Open(path)) => files::open(&path).map(Some),
+        _ => Ok(None),
+    }
+}
+
+fn choose_file(cx: &mut App) -> Task<Result<Option<Picture>, String>> {
+    cx.activate(true);
+    let paths = cx.prompt_for_paths(PathPromptOptions {
+        files: true,
+        directories: false,
+        multiple: false,
+        prompt: Some("Open".into()),
+    });
+    cx.spawn(async move |cx| {
+        let paths = match paths.await {
+            Ok(Ok(paths)) => paths,
+            Ok(Err(_)) => return Err(format!("{} did not show the dialog.", words::SYSTEM)),
+            Err(_) => None,
+        };
+        let Some(path) = paths.and_then(|paths| paths.into_iter().next()) else {
+            return Ok(None);
+        };
+        cx.background_executor()
+            .spawn(async move { files::open(&path).map(Some) })
+            .await
+    })
+}
+
+/// Test windows press their own keys, and must not take the keyboard from the user.
+fn is_test_window() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("BOOMRUST_KEYS").is_some()
+}
+
+/// In the middle of the screen. A test window goes to the bottom edge, where other windows
+/// rarely cover all of it. macOS does not draw a window that is covered.
+fn place(size: Size<Pixels>, cx: &App) -> Bounds<Pixels> {
+    let mut bounds = Bounds::centered(None, size, cx);
+    if let Some(display) = cx.primary_display().filter(|_| is_test_window()) {
+        bounds.origin.y = display.bounds().bottom() - size.height;
+    }
+    if cfg!(target_os = "linux") {
+        frame::with_shadow(bounds)
+    } else {
+        bounds
+    }
+}
+
+/// How small a window can get. On Linux its shadow is a part of it.
+fn least(size: Size<Pixels>) -> Size<Pixels> {
+    if cfg!(target_os = "linux") {
+        size + gpui::size(px(2.0 * frame::SHADOW), px(2.0 * frame::SHADOW))
+    } else {
+        size
+    }
+}
+
+fn usual_options() -> WindowOptions {
+    #[cfg(target_os = "linux")]
+    return WindowOptions {
+        window_decorations: Some(gpui::WindowDecorations::Client),
+        app_id: Some(platform::APP_ID.into()),
+        ..Default::default()
+    };
+    #[cfg(not(target_os = "linux"))]
+    WindowOptions::default()
+}
+
+fn come_to_front(cx: &mut App) {
+    if !is_test_window() {
+        cx.activate(true);
+    }
+}
+
+/// Opens a small window that listens to the menu bar process.
+fn open_panel<V: Render>(
+    title: &'static str,
+    size: Size<Pixels>,
+    cx: &mut App,
+    build: impl FnOnce(&mut Window, &mut Context<V>) -> V + 'static,
+    hear: fn(&mut V, ToWindow, &mut Context<V>),
+) {
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(place(size, cx))),
+        window_min_size: Some(least(gpui::size(size.width, px(320.0)))),
+        titlebar: Some(TitlebarOptions {
+            title: Some(title.into()),
+            appears_transparent: true,
+            traffic_light_position: Some(point(px(19.0), px(19.0))),
+        }),
+        ..usual_options()
+    };
+    come_to_front(cx);
+    let opening = cx.open_window(options, move |window, cx| {
+        let view = cx.new(|cx| build(window, cx));
+        let listener = view.downgrade();
+        cx.spawn(async move |cx| {
+            loop {
+                let line = cx
+                    .background_executor()
+                    .spawn(async { message::read_line(&mut stdin().lock()) });
+                let Some(line) = line.await else {
+                    // Without the menu bar process this window can do nothing.
+                    cx.update(|cx| cx.quit());
+                    return;
+                };
+                if let Some(message) = ToWindow::from_line(&line) {
+                    let _ = listener.update(cx, |view, cx| hear(view, message, cx));
+                }
+            }
+        })
+        .detach();
+        view
+    });
+    finish_opening(opening, cx);
+}
+
+fn open_editor(picture: Picture, outside: Shared, cx: &mut App) {
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(editor_bounds(picture.size(), cx))),
+        window_min_size: Some(least(size(px(760.0), px(480.0)))),
+        titlebar: Some(TitlebarOptions {
+            title: Some("boomrust".into()),
+            // The editor draws the bar itself, around the three buttons of the window.
+            appears_transparent: true,
+            traffic_light_position: Some(point(px(19.0), px(19.0))),
+        }),
+        ..usual_options()
+    };
+    come_to_front(cx);
+    let opening = cx.open_window(options, move |window, cx| {
+        cx.new(|cx| Editor::new(picture, outside, window, cx))
+    });
+    finish_opening(opening, cx);
+}
+
+/// For `tools/measure.ps1`, which has no other way to see where an editor's time goes.
+fn step(name: &'static str) {
+    #[cfg(windows)]
+    platform::timing::mark(name);
+    #[cfg(not(windows))]
+    let _ = name;
+}
+
+fn finish_opening<V: 'static>(opening: Task<gpui::Result<WindowHandle<V>>>, cx: &mut App) {
+    // The window opens after this function, so it is not too late.
+    #[cfg(windows)]
+    let next = platform::first_frame::NextWindow::hide();
+    cx.spawn(async move |cx| match opening.await {
+        Ok(window) => {
+            step("window: window open");
+            #[cfg(windows)]
+            next.show();
+            step("window: drawn");
+            // GPUI does this with a made-up Alt key, which can open a menu in another program.
+            #[cfg(windows)]
+            if !is_test_window() {
+                dialog::bring_window_forward();
+            }
+            #[cfg(debug_assertions)]
+            press_keys(window.into(), cx).await;
+            #[cfg(not(debug_assertions))]
+            let _ = window;
+        }
+        Err(error) => {
+            // Written for programmers, so it goes to the terminal.
+            eprintln!("The window could not be opened: {error}");
+            let advice = if cfg!(target_os = "linux") {
+                "boomrust found no way to draw. It needs Vulkan or OpenGL ES. On Ubuntu and Debian, \
+                 the package mesa-vulkan-drivers brings that, also for computers without a graphics \
+                 card."
+                    .into()
+            } else {
+                format!(
+                    "Try again. If it keeps failing, restart the {}.",
+                    words::COMPUTER
+                )
+            };
+            fail("The window could not be opened", &advice, cx);
+        }
+    })
+    .detach();
+}
+
+/// Debug builds only: `BOOMRUST_KEYS="x enter cmd-c"` presses these keys in a new window, to
+/// look at a state without a hand on the keyboard.
+#[cfg(debug_assertions)]
+async fn press_keys(window: gpui::AnyWindowHandle, cx: &mut gpui::AsyncApp) {
+    let Ok(keys) = std::env::var("BOOMRUST_KEYS") else {
+        return;
+    };
+    for key in keys.leak().split(' ') {
+        cx.background_executor()
+            .timer(std::time::Duration::from_millis(30))
+            .await;
+        if let Ok(key) = gpui::Keystroke::parse(keys::native(key)) {
+            let _ = window.update(cx, |_, window, cx| {
+                window.dispatch_keystroke(key.clone().with_simulated_ime(), cx);
+                // Letting go is what presses a button.
+                let up = gpui::KeyUpEvent { keystroke: key };
+                window.dispatch_event(gpui::PlatformInput::KeyUp(up), cx);
+            });
+        }
+    }
+}
+
+/// Large enough for the picture at 100% and the controls, if the screen allows it.
+fn editor_bounds((width, height): (u32, u32), cx: &App) -> Bounds<gpui::Pixels> {
+    let screen = cx
+        .primary_display()
+        .map_or(size(px(1280.0), px(800.0)), |display| display.bounds().size);
+    let fit = |wanted: f32, least: f32, most: gpui::Pixels| {
+        px(wanted.max(least).min(f32::from(most) * 0.85).max(least))
+    };
+    let wanted = size(
+        fit(width as f32 + 64.0, 880.0, screen.width),
+        fit(height as f32 + 222.0, 640.0, screen.height),
+    );
+    place(wanted, cx)
+}

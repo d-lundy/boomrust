@@ -1,0 +1,42 @@
+mod app;
+#[doc(hidden)]
+pub mod capture;
+#[doc(hidden)]
+pub mod capture_screen;
+pub mod clipboard;
+pub mod delegate;
+pub mod dialog;
+pub mod install;
+pub mod keyboard;
+#[path = "../unix/link.rs"]
+mod link;
+#[path = "../unix/log.rs"]
+mod log;
+pub mod login;
+#[path = "../unix/memory.rs"]
+mod memory;
+mod notice;
+#[path = "../unix/own_files.rs"]
+mod own_files;
+pub mod permission;
+#[doc(hidden)]
+pub mod pin;
+mod push_button;
+mod recognize;
+#[doc(hidden)]
+pub mod recorder;
+#[doc(hidden)]
+pub mod recording_frame;
+#[path = "../unix/requests.rs"]
+pub mod requests;
+pub mod system;
+pub mod text;
+mod timing;
+mod tray;
+
+use app::on_main_thread;
+pub use app::{main_thread, run as run_tray};
+pub use recognize::recognize;
+
+#[global_allocator]
+static ALLOCATOR: memory::Allocator = memory::Allocator;

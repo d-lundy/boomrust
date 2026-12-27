@@ -1,0 +1,696 @@
+//! The settings window. Each change is saved at once.
+
+use std::path::PathBuf;
+
+use gpui::{
+    AnyElement, Context, Div, Entity, FontWeight, PathPromptOptions, Role, Window, div, prelude::*,
+    px,
+};
+
+use super::{
+    controls::{
+        BAR, Choice, Colors, Look, SMALL, alert, button, choices, dimmed, heading, main_button,
+        pressable, rows, setting, switch, title_bar, words,
+    },
+    icons,
+    outside::Shared,
+    page::Page,
+    permission_field::PermissionField,
+    scene::scene,
+    shortcut_field::ShortcutField,
+};
+use crate::core::{
+    files::Format,
+    message::{FromWindow, ToWindow},
+    settings::{Change, Settings, Switch},
+    shortcut::{Keeper, Purpose, Then},
+    update::{Stage, Wish},
+    words,
+};
+use crate::platform::{self, permission};
+
+pub const UPDATES: &str = "Check for updates";
+pub const UPDATES_NOTE: &str = "Once a day, on GitHub. Nothing about you or your pictures is sent.";
+
+/// The pages, in the order of the list on the side.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    Capture,
+    Shortcuts,
+    Saving,
+    Recording,
+    General,
+}
+
+const TABS: [(Tab, &str, &str); 5] = [
+    (Tab::Capture, "Capture", icons::CAPTURE),
+    (Tab::Shortcuts, "Shortcuts", icons::KEYBOARD),
+    (Tab::Saving, "Saving", icons::SAVE),
+    (Tab::Recording, "Recording", icons::RECORD),
+    (Tab::General, "General", icons::SLIDERS),
+];
+
+pub struct SettingsWindow {
+    tab: Tab,
+    outside: Shared,
+    settings: Settings,
+    starts_at_login: bool,
+    /// What is known about a newer version.
+    update: Stage,
+    problem: Option<String>,
+    pub(super) shortcut: Entity<ShortcutField>,
+    permission: Entity<PermissionField>,
+    pub(super) page: Page,
+}
+
+impl SettingsWindow {
+    pub fn new(outside: Shared, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let loaded = outside.settings_file().load();
+        let shortcut = cx.new(|cx| ShortcutField::new(outside.clone(), &Purpose::ALL, window, cx));
+        let permission = cx.new(|cx| PermissionField::new(outside.clone(), window, cx));
+        // The list on the side marks what needs help.
+        cx.observe(&shortcut, |_, _, cx| cx.notify()).detach();
+        cx.observe(&permission, |_, _, cx| cx.notify()).detach();
+        // Without its shortcut boomrust is of little use, so that comes first.
+        let tab = if shortcut.read(cx).needs_help() {
+            Tab::Shortcuts
+        } else {
+            Tab::Capture
+        };
+        Self {
+            tab,
+            settings: loaded.settings,
+            problem: loaded.problem,
+            starts_at_login: outside.starts_at_login(),
+            update: Stage::Quiet,
+            shortcut,
+            permission,
+            outside,
+            page: Page::new(window, cx),
+        }
+    }
+
+    pub fn hear(&mut self, message: ToWindow, cx: &mut Context<Self>) {
+        if message == ToWindow::SettingsChanged {
+            let loaded = self.outside.settings_file().load();
+            self.settings = loaded.settings;
+            self.problem = loaded.problem;
+            cx.notify();
+            return;
+        }
+        if let ToWindow::Update(stage) = message {
+            self.update = stage;
+            cx.notify();
+            return;
+        }
+        if matches!(message, ToWindow::ShortcutFailed(..)) {
+            self.open(Tab::Shortcuts, cx);
+        }
+        self.shortcut
+            .update(cx, |field, cx| field.hear(message, cx));
+    }
+
+    fn open(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        if self.tab != tab {
+            self.tab = tab;
+            self.page.to_top();
+        }
+        cx.notify();
+    }
+
+    /// The list of pages. The three buttons of the window are above it.
+    fn side(&self, colors: Colors, cx: &mut Context<Self>) -> Div {
+        let items = TABS.iter().map(|&(tab, name, shape)| {
+            let chosen = self.tab == tab;
+            let needs_help = match tab {
+                Tab::Shortcuts => self.shortcut.read(cx).needs_help(),
+                Tab::General => self.permission.read(cx).needs_help(),
+                _ => false,
+            };
+            let has_update = tab == Tab::General && matches!(self.update, Stage::Found(..));
+            let look = if chosen { Look::Chosen } else { Look::Bare };
+            let color = if chosen { colors.focus } else { colors.quiet };
+            pressable(name, name, look, colors)
+                .role(Role::Tab)
+                .aria_selected(chosen)
+                .when(has_update, |item| {
+                    item.aria_description("There is a newer version")
+                })
+                .when(needs_help, |item| item.aria_description("Needs your help"))
+                .px(px(6.0))
+                .gap(px(8.0))
+                .justify_start()
+                .on_click(cx.listener(move |this, _, _, cx| this.open(tab, cx)))
+                .child(icons::icon(shape, color))
+                .child(
+                    div()
+                        .flex_1()
+                        .when(chosen, |name| name.font_weight(FontWeight::SEMIBOLD))
+                        .child(name),
+                )
+                .when(needs_help || has_update, |item| {
+                    let color = if needs_help {
+                        colors.error
+                    } else {
+                        colors.focus
+                    };
+                    item.child(div().size(px(8.0)).mr(px(4.0)).rounded_full().bg(color))
+                })
+        });
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .w(px(188.0))
+            .border_r_1()
+            .border_color(colors.line)
+            .child(title_bar().h(px(BAR)))
+            .child(
+                div()
+                    .id("pages")
+                    .role(Role::TabList)
+                    .aria_label("Pages")
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .px(px(8.0))
+                    .children(items),
+            )
+    }
+
+    fn change(&mut self, change: &Change, cx: &mut Context<Self>) {
+        match self.outside.settings_file().save(change) {
+            Ok(()) => {
+                self.settings.apply(change);
+                // The menu shows switches too, and the Dock icon and the log start at once.
+                if matches!(change, Change::Switch(..)) {
+                    self.outside.send(FromWindow::SettingsChanged);
+                }
+                // A bad value in the file stays bad until the user changes that one.
+                self.problem = self.outside.settings_file().load().problem;
+            }
+            Err(reason) => {
+                self.problem = Some(format!("This setting could not be saved: {reason}"));
+            }
+        }
+        cx.notify();
+    }
+
+    fn choose_folder(&mut self, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("Choose".into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let chosen: Option<PathBuf> = match paths.await {
+                Ok(Ok(Some(paths))) => paths.into_iter().next(),
+                _ => None,
+            };
+            if let Some(folder) = chosen {
+                let _ = this.update(cx, |this, cx| {
+                    this.change(&Change::Folder(Some(folder)), cx);
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn set_login(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.problem = self
+            .outside
+            .set_start_at_login(on)
+            .err()
+            .map(|reason| format!("Starting at login could not be changed: {reason}"));
+        self.starts_at_login = self.outside.starts_at_login();
+        cx.notify();
+    }
+
+    fn step_quality(&mut self, by: i16, cx: &mut Context<Self>) {
+        let quality = (i16::from(self.settings.jpeg_quality) + by).clamp(10, 100);
+        self.change(&Change::JpegQuality(quality as u8), cx);
+    }
+
+    fn choose_command(&mut self, cx: &mut Context<Self>) {
+        let outside = self.outside.clone();
+        let now = self.settings.command.clone().unwrap_or_default();
+        // The dialog can run its own event loop, so nothing may be borrowed here.
+        cx.spawn(async move |this, cx| {
+            if let Some(command) = outside.ask_for_command(&now).await {
+                let command = (!command.trim().is_empty()).then_some(command);
+                let _ = this.update(cx, |this, cx| this.change(&Change::Command(command), cx));
+            }
+        })
+        .detach();
+    }
+
+    fn switch(
+        &self,
+        which: Switch,
+        label: &'static str,
+        note: Option<&'static str>,
+        colors: Colors,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let on = self.settings.is_on(which);
+        switch(label, label, note, on, colors)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.change(&Change::Switch(which, !on), cx);
+            }))
+            .into_any_element()
+    }
+
+    /// What a capture does before and after the selection.
+    fn capture(&self, colors: Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let thens = [
+            (Then::Choose, "Ask", "Show the buttons"),
+            (Then::Copy, "Copy", "Copy at once"),
+            (Then::Save, "Save", "Save at once"),
+            (Then::Both, "Both", "Copy and save at once"),
+        ]
+        .map(|(then, label, name)| {
+            Choice::new(
+                label,
+                name,
+                self.settings.then == then,
+                cx.listener(move |this, _, _, cx| this.change(&Change::Then(then), cx)),
+            )
+        });
+        let now = self.settings.delay;
+        let delay = |seconds: u32, label: String, name: String| {
+            Choice::new(
+                label,
+                name,
+                now == seconds,
+                cx.listener(move |this, _, _, cx| this.change(&Change::Delay(seconds), cx)),
+            )
+        };
+        let usual = [3, 5, 10];
+        let delays = std::iter::once(delay(0, "Off".into(), "No delay".into()))
+            .chain(usual.map(|n| delay(n, format!("{n} s"), format!("Wait {n} seconds"))))
+            // One from the settings file.
+            .chain(
+                (now != 0 && !usual.contains(&now))
+                    .then(|| delay(now, format!("{now} s"), format!("Wait {now} seconds"))),
+            )
+            .collect::<Vec<_>>();
+        vec![
+            setting(
+                "After selecting",
+                None,
+                choices("After selecting", thens.into(), colors),
+                colors,
+            )
+            .into_any_element(),
+            setting(
+                "Delay after the shortcut",
+                Some("Time to open a menu before the screen freezes"),
+                choices("Delay after the shortcut", delays, colors),
+                colors,
+            )
+            .into_any_element(),
+        ]
+    }
+
+    /// Which version this is, and what is known about a newer one.
+    fn version(&self, colors: Colors, cx: &mut Context<Self>) -> AnyElement {
+        let wish = |id, label: &'static str, wish| {
+            button(id, label, colors).on_click(
+                cx.listener(move |this, _, _, _| this.outside.send(FromWindow::Update(wish))),
+            )
+        };
+        let mut buttons = Vec::new();
+        let text = match &self.update {
+            Stage::Quiet => None,
+            Stage::Looking => Some("Looking for a newer version…".into()),
+            Stage::Newest => Some("This is the newest version.".into()),
+            Stage::Found(version, by_itself) => {
+                buttons.push(wish("update-news", "What's New", Wish::News));
+                buttons.push(
+                    main_button(
+                        "update",
+                        if *by_itself { "Update" } else { "Download…" },
+                        colors,
+                    )
+                    .on_click(cx.listener(|this, _, _, _| {
+                        this.outside.send(FromWindow::Update(Wish::Update));
+                    })),
+                );
+                Some(format!("boomrust {version} is available."))
+            }
+            Stage::Getting(version, percent) => {
+                buttons.push(wish("update-cancel", "Cancel", Wish::Cancel));
+                Some(format!("Getting boomrust {version}: {percent}%"))
+            }
+            Stage::Ready(version) => Some(format!(
+                "boomrust {version} is ready. It starts when nothing is open except Settings: no \
+                 editor, recording or pinned picture."
+            )),
+            Stage::Failed(reason) => Some(reason.clone()),
+        };
+        let can_look = matches!(self.update, Stage::Quiet | Stage::Newest | Stage::Failed(_));
+        if can_look && self.outside.has_updates() {
+            buttons.push(wish("update-look", "Check Now", Wish::Look));
+        }
+        let has_failed = matches!(self.update, Stage::Failed(_));
+        let version = concat!("Version ", env!("CARGO_PKG_VERSION"));
+        let buttons = div().flex().flex_none().gap(px(4.0)).children(buttons);
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(16.0))
+                    .child(words("version", version))
+                    .child(buttons),
+            )
+            .children(text.map(|text| {
+                let (role, color) = match has_failed {
+                    true => (Role::Alert, colors.error),
+                    false => (Role::Status, colors.quiet),
+                };
+                words("update-text", text).role(role).text_color(color)
+            }))
+            .into_any_element()
+    }
+
+    /// The settings file and the log.
+    fn about(&self, colors: Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let open = button("open-file", "Open", colors)
+            .aria_label("Open the settings file")
+            .on_click(cx.listener(|this, _, _, cx| {
+                if let Err(reason) = this.outside.open_settings_file() {
+                    this.problem = Some(format!("The settings file could not be opened: {reason}"));
+                }
+                cx.notify();
+            }));
+        let log = self.switch(
+            Switch::Log,
+            "Keep a log of times and sizes",
+            Some("To find out why something is slow. It holds nothing you captured."),
+            colors,
+            cx,
+        );
+        let path = self.settings.log.then(|| {
+            words("log-path", self.outside.log_file().display().to_string())
+                .text_color(colors.quiet)
+        });
+        vec![
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(8.0))
+                .child(log)
+                .children(path)
+                .into_any_element(),
+            setting("Settings file", None, open, colors).into_any_element(),
+        ]
+    }
+
+    fn saving(&self, colors: Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let folder = self.settings.folder.as_ref();
+        let places = vec![
+            Choice::new(
+                "Ask",
+                "Ask where to save",
+                folder.is_none(),
+                cx.listener(|this, _, _, cx| this.change(&Change::Folder(None), cx)),
+            ),
+            Choice::new(
+                "Folder…",
+                "Always use a folder…",
+                folder.is_some(),
+                cx.listener(|this, _, _, cx| this.choose_folder(cx)),
+            ),
+        ];
+        let place = choices("Where to save", places, colors);
+        let formats = Format::ALL.map(|format| {
+            Choice::new(
+                format.name(),
+                format.name(),
+                self.settings.format == format,
+                cx.listener(move |this, _, _, cx| this.change(&Change::Format(format), cx)),
+            )
+        });
+        let mut rows = vec![
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(8.0))
+                .child(setting("Where to save", None, place, colors))
+                .children(folder.map(|folder| {
+                    words("folder-path", folder.display().to_string()).text_color(colors.quiet)
+                }))
+                .into_any_element(),
+            setting(
+                "Format",
+                None,
+                choices("Format", formats.into(), colors),
+                colors,
+            )
+            .into_any_element(),
+        ];
+        if self.settings.format == Format::Jpeg {
+            let quality = self.settings.jpeg_quality;
+            let steps = div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(4.0))
+                .child(
+                    dimmed(button("lower", "−", colors), quality <= 10)
+                        .aria_label("Lower quality")
+                        .on_click(cx.listener(|this, _, _, cx| this.step_quality(-5, cx))),
+                )
+                .child(
+                    words("quality", quality.to_string())
+                        .aria_label(format!("JPEG quality {quality}"))
+                        .min_w(px(32.0))
+                        .text_center(),
+                )
+                .child(
+                    dimmed(button("higher", "+", colors), quality >= 100)
+                        .aria_label("Higher quality")
+                        .on_click(cx.listener(|this, _, _, cx| this.step_quality(5, cx))),
+                );
+            rows.push(setting("JPEG quality", None, steps, colors).into_any_element());
+        }
+        rows
+    }
+
+    fn command(&self, colors: Colors, cx: &mut Context<Self>) -> AnyElement {
+        let command = self.settings.command.as_ref();
+        let buttons = div()
+            .flex()
+            .flex_none()
+            .gap(px(4.0))
+            .children(command.map(|_| {
+                button("remove-command", "Remove", colors)
+                    .aria_label("Remove the command")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.change(&Change::Command(None), cx);
+                    }))
+            }))
+            .child(
+                button(
+                    "command",
+                    if command.is_some() {
+                        "Edit…"
+                    } else {
+                        "Set…"
+                    },
+                    colors,
+                )
+                .aria_label("Set a command")
+                .on_click(cx.listener(|this, _, _, cx| this.choose_command(cx))),
+            );
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .child(setting(
+                "Run a command",
+                Some(if cfg!(windows) {
+                    "After each copy or save, with the picture's path as %1"
+                } else {
+                    "After each copy or save, with the picture's path as $1"
+                }),
+                buttons,
+                colors,
+            ))
+            .children(command.map(|command| {
+                words("command-text", command.clone())
+                    .text_color(colors.quiet)
+                    .font_family(platform::text::fixed_width())
+                    .text_size(px(SMALL))
+            }))
+            .into_any_element()
+    }
+}
+
+impl Render for SettingsWindow {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = Colors::of(window);
+        let login = self.starts_at_login;
+        let mut sections = Vec::new();
+        sections.extend(self.problem.clone().map(|problem| alert(problem, colors)));
+        match self.tab {
+            Tab::Capture => {
+                let mut all = self.capture(colors, cx);
+                // On Wayland, no program knows where the others have their windows.
+                let sees_windows = self.shortcut.read(cx).keeper() == Keeper::Boomrust;
+                let mut shown = self.settings.clone();
+                shown.highlight_windows &= sees_windows;
+                sections.push(div().pb(px(16.0)).child(scene(&shown, colors)));
+                let mut row = |which, label, note| self.switch(which, label, note, colors, cx);
+                all.extend(sees_windows.then(|| {
+                    row(
+                        Switch::HighlightWindows,
+                        "Highlight windows",
+                        Some("W turns this on and off during a capture"),
+                    )
+                }));
+                all.extend([
+                    row(
+                        Switch::Magnifier,
+                        "Show the magnifier",
+                        Some("M turns this on and off during a capture"),
+                    ),
+                    row(Switch::Pointer, "Include the mouse pointer", None),
+                    row(Switch::IconButtons, "Show the buttons as icons", None),
+                ]);
+                sections.extend(rows(all, colors));
+                sections.extend((!sees_windows).then(|| {
+                    let click = "On Wayland, no app can see where other windows are. So a click \
+                                 captures the whole display.";
+                    let scales = "GNOME gives apps one picture of all displays. If they have \
+                                  different scales, captures of the coarser one are a little soft.";
+                    let is_soft = self.outside.has_one_picture() && cx.displays().len() > 1;
+                    let text = match is_soft {
+                        true => format!("{click} {scales}"),
+                        false => click.into(),
+                    };
+                    div()
+                        .pt(px(12.0))
+                        .child(words("wayland-note", text).text_color(colors.quiet))
+                }));
+            }
+            Tab::Shortcuts => sections.push(div().child(self.shortcut.clone())),
+            Tab::Saving => {
+                sections.extend(rows(self.saving(colors, cx), colors));
+                sections.push(
+                    div()
+                        .pt(px(24.0))
+                        .pb(px(8.0))
+                        .child(heading("After a copy or save")),
+                );
+                let all = vec![
+                    self.switch(
+                        Switch::Confirmations,
+                        "Say when it is done",
+                        None,
+                        colors,
+                        cx,
+                    ),
+                    self.switch(Switch::Sounds, "Play a sound", None, colors, cx),
+                    self.command(colors, cx),
+                ];
+                sections.extend(rows(all, colors));
+            }
+            Tab::Recording => {
+                let stop = if self.outside.has_tray() {
+                    words::TRAY_MENU
+                } else {
+                    "command \"boomrust\" (also a click on it among your programs)"
+                };
+                let all = vec![
+                    self.switch(
+                        Switch::RecordSound,
+                        "Record the computer's sound",
+                        None,
+                        colors,
+                        cx,
+                    ),
+                    self.switch(
+                        Switch::RecordMicrophone,
+                        "Record the microphone",
+                        cfg!(target_os = "macos")
+                            .then_some("macOS asks for permission the first time"),
+                        colors,
+                        cx,
+                    ),
+                ];
+                sections.extend(rows(all, colors));
+                sections.push(
+                    div().pt(px(12.0)).child(
+                        words(
+                            "recording-help",
+                            format!(
+                                "To record, select an area and press {}R. The capture shortcut \
+                                 or the {} stops it.",
+                                words::COMMAND,
+                                stop
+                            ),
+                        )
+                        .text_color(colors.quiet),
+                    ),
+                );
+                if self.outside.asks_for_display() {
+                    sections.push(
+                        div().pt(px(12.0)).child(
+                            words(
+                                "recording-display",
+                                "The first time, your desktop asks which display boomrust may \
+                                 record. Choose the one with your selection. boomrust cuts the \
+                                 selection out."
+                                    .to_string(),
+                            )
+                            .text_color(colors.quiet),
+                        ),
+                    );
+                }
+            }
+            Tab::General => {
+                let mut all = vec![
+                    switch("login", "Start at login", None, login, colors)
+                        .on_click(cx.listener(move |this, _, _, cx| this.set_login(!login, cx)))
+                        .into_any_element(),
+                ];
+                if cfg!(target_os = "macos") {
+                    all.push(self.switch(Switch::DockIcon, "Show in the Dock", None, colors, cx));
+                }
+                if self.outside.has_updates() {
+                    all.push(self.switch(Switch::Updates, UPDATES, Some(UPDATES_NOTE), colors, cx));
+                }
+                all.push(self.version(colors, cx));
+                all.extend(self.about(colors, cx));
+                if permission::is_needed() {
+                    sections.push(
+                        div()
+                            .pb(px(24.0))
+                            .flex()
+                            .flex_col()
+                            .gap(px(8.0))
+                            .child(heading(if cfg!(target_os = "linux") {
+                                "Permission to take screenshots"
+                            } else {
+                                "Screen Recording permission"
+                            }))
+                            .child(self.permission.clone()),
+                    );
+                }
+                sections.extend(rows(all, colors));
+            }
+        }
+        let title = TABS.iter().find(|(tab, ..)| *tab == self.tab);
+        let title = title.map_or("", |(_, name, _)| name);
+        let side = self.side(colors, cx);
+        self.page
+            .show(title, colors, Some(side), sections, window, cx)
+    }
+}

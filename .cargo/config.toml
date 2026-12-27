@@ -1,0 +1,3 @@
+# The Windows program brings its own copy of the C library, so nothing has to be installed first.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

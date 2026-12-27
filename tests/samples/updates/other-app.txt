@@ -1,0 +1,11 @@
+untrusted comment: only for tests
+RUT13uN3IMCrmXEH+4Mv5Mzzz5SVWYmQBzWlSNF5eHbtGh6QH4KjtqkOvyIiJEIW6/J1MYy4LiFVhk3p1XxdwsXP+VQjUAacnAY=
+trusted comment: only for tests
+KBu+Ge7ymEWP3B0BwvVo6XKoZp+0vVRoKVZmZRFSfzvqPgOctwfabMSnByXeYL4JM4/1b5ijs4+OnD4yw7cTAA==
+
+app=boomzip
+version=9.9.9
+later=something
+file=boomrust-9.9.9-macos-arm64.dmg 15 5fd889a64e4f57d7f73fc225266be1d76e4d895bad289c0c1c6735031326a246
+file=boomrust-9.9.9-windows-x64-setup.exe 15 5fd889a64e4f57d7f73fc225266be1d76e4d895bad289c0c1c6735031326a246
+file=boomrust-9.9.9-windows-arm64-setup.exe 15 5fd889a64e4f57d7f73fc225266be1d76e4d895bad289c0c1c6735031326a246

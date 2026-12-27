@@ -1,0 +1,11 @@
+untrusted comment: only for tests
+RUT13uN3IMCrmXBeLYMTXnNY2GclRKBEIJvNzzqpIDwQjR+jT6HfnlnKs6OsIGoEYP4erGCRsK3B3Z5If9aXtTMrM/UmIbvPBwg=
+trusted comment: only for tests
+mYhr5F9wmUXl8pPTSLW9QwIra049ENXLNhy+4uS+SALCz4nq3FARhFIqi/LnjbgfS8MvyEDwOnMBeOaml9HcBQ==
+
+app=boomrust
+version=9.9
+later=something
+file=boomrust-9.9-macos-arm64.dmg 15 5fd889a64e4f57d7f73fc225266be1d76e4d895bad289c0c1c6735031326a246
+file=boomrust-9.9-windows-x64-setup.exe 15 5fd889a64e4f57d7f73fc225266be1d76e4d895bad289c0c1c6735031326a246
+file=boomrust-9.9-windows-arm64-setup.exe 15 5fd889a64e4f57d7f73fc225266be1d76e4d895bad289c0c1c6735031326a246

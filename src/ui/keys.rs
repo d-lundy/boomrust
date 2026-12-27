@@ -1,0 +1,370 @@
+//! Every command and its keys, in one list. The key bindings and the panel that shows them
+//! both come from here.
+
+use gpui::{Action, App, KeyBinding, SharedString, actions};
+
+use super::editor::Tool;
+use crate::core::{document::Order, geometry::Turn, text_edit::Move, words};
+
+actions!(
+    boomrust,
+    [
+        CloseWindow,
+        NextControl,
+        PreviousControl,
+        Undo,
+        Redo,
+        CopyPicture,
+        CopyText,
+        PasteImage,
+        AddImage,
+        PickColor,
+        PinPicture,
+        ResetPicture,
+        Save,
+        SaveAs,
+        Delete,
+        Duplicate,
+        NextItem,
+        PreviousItem,
+        ZoomIn,
+        ZoomOut,
+        Fit,
+        ActualSize,
+        Larger,
+        Smaller,
+        ShowKeys,
+        Cancel,
+        Confirm,
+        Backspace,
+        DeleteForward,
+        NewLine,
+        SelectAll,
+        CopyLetters,
+        CutLetters,
+        PasteLetters,
+    ]
+);
+
+#[derive(Clone, Copy, Debug, PartialEq, Action)]
+#[action(namespace = boomrust, no_json)]
+pub struct Pick(pub Tool);
+
+#[derive(Clone, Copy, Debug, PartialEq, Action)]
+#[action(namespace = boomrust, no_json)]
+pub struct TurnPicture(pub Turn);
+
+#[derive(Clone, Copy, Debug, PartialEq, Action)]
+#[action(namespace = boomrust, no_json)]
+pub struct Reorder(pub Order);
+
+/// Moves the selected item or the crop area, or its bottom right corner.
+#[derive(Clone, Copy, Debug, PartialEq, Action)]
+#[action(namespace = boomrust, no_json)]
+pub struct Nudge {
+    pub x: i8,
+    pub y: i8,
+    pub resize: bool,
+}
+
+/// Moves the text cursor.
+#[derive(Clone, Copy, Debug, PartialEq, Action)]
+#[action(namespace = boomrust, no_json)]
+pub struct Go(pub Move, pub bool);
+
+/// Where keys work: in every window, in the editor, on its picture, and while typing text.
+const ANYWHERE: Option<&str> = None;
+const EDITOR: Option<&str> = Some("Editor");
+const IDLE: Option<&str> = Some("Idle");
+const CANVAS: Option<&str> = Some("Canvas && Resting");
+const TYPING: Option<&str> = Some("Typing");
+/// These also work while the panel with all keys is open.
+const EDITOR_OR_KEYS: Option<&str> = Some("Editor || Keys");
+const IDLE_OR_KEYS: Option<&str> = Some("Idle || Keys");
+
+pub struct Command {
+    pub name: &'static str,
+    /// As on macOS. `native` says what they are here. The first one is shown.
+    pub keys: &'static [&'static str],
+    pub bind: fn(&'static str) -> KeyBinding,
+}
+
+macro_rules! command {
+    ($name:literal, $keys:expr, $action:expr, $place:expr) => {
+        Command {
+            name: $name,
+            keys: &$keys,
+            bind: |key| KeyBinding::new(key, $action, $place),
+        }
+    };
+}
+
+/// Shown in the panel, in sections.
+pub const COMMANDS: &[(&str, &[Command])] = &[
+    (
+        "Tools",
+        &[
+            command!("Select and move", ["v"], Pick(Tool::Select), IDLE),
+            command!("Pen", ["p"], Pick(Tool::PEN), IDLE),
+            command!("Highlighter", ["h"], Pick(Tool::HIGHLIGHTER), IDLE),
+            command!("Arrow", ["a"], Pick(Tool::ARROW), IDLE),
+            command!("Line", ["l"], Pick(Tool::LINE), IDLE),
+            command!("Rectangle", ["r"], Pick(Tool::RECTANGLE), IDLE),
+            command!("Ellipse", ["e"], Pick(Tool::ELLIPSE), IDLE),
+            command!("Text", ["t"], Pick(Tool::TEXT), IDLE),
+            command!("Number", ["n"], Pick(Tool::MARKER), IDLE),
+            command!("Spotlight", ["s"], Pick(Tool::SPOTLIGHT), IDLE),
+            command!("Hide", ["x"], Pick(Tool::HIDE), IDLE),
+            command!("Crop and rotate", ["c"], Pick(Tool::Crop), IDLE),
+            command!("Frame", ["f"], Pick(Tool::Frame), IDLE),
+            command!("Take a color from the picture", ["i"], PickColor, IDLE),
+            command!("Larger size", ["]"], Larger, IDLE),
+            command!("Smaller size", ["["], Smaller, IDLE),
+            command!("Add in the middle, or crop", ["enter"], Confirm, CANVAS),
+            command!("Stop or deselect", ["escape"], Cancel, EDITOR_OR_KEYS),
+        ],
+    ),
+    (
+        "Selected item",
+        &[
+            command!("Next item", ["."], NextItem, IDLE),
+            command!("Previous item", [","], PreviousItem, IDLE),
+            command!("Duplicate", ["cmd-d"], Duplicate, EDITOR),
+            command!("Bring forward", ["cmd-]"], Reorder(Order::Forward), EDITOR),
+            command!("Send backward", ["cmd-["], Reorder(Order::Backward), EDITOR),
+            command!("Delete", ["backspace", "delete"], Delete, IDLE),
+        ],
+    ),
+    (
+        "Picture",
+        &[
+            command!("Copy picture", ["cmd-c"], CopyPicture, EDITOR),
+            command!(
+                "Copy text in the picture",
+                ["cmd-shift-c"],
+                CopyText,
+                EDITOR
+            ),
+            command!("Pin on top", ["cmd-p"], PinPicture, EDITOR),
+            command!("Save", ["cmd-s"], Save, EDITOR),
+            command!("Save as", ["cmd-shift-s"], SaveAs, EDITOR),
+            command!("Add an image", ["cmd-o"], AddImage, EDITOR),
+            command!("Paste an image", ["cmd-v"], PasteImage, EDITOR),
+            command!("Undo", ["cmd-z"], Undo, EDITOR),
+            command!("Redo", ["cmd-shift-z"], Redo, EDITOR),
+            command!("Rotate right", ["cmd-r"], TurnPicture(Turn::Right), EDITOR),
+            command!("Rotate left", ["cmd-l"], TurnPicture(Turn::Left), EDITOR),
+            command!(
+                "Flip left to right",
+                ["cmd-shift-h"],
+                TurnPicture(Turn::FlipHorizontal),
+                EDITOR
+            ),
+            command!(
+                "Flip top to bottom",
+                ["cmd-shift-v"],
+                TurnPicture(Turn::FlipVertical),
+                EDITOR
+            ),
+            command!(
+                "Reset crop, rotation and flip",
+                ["cmd-alt-r"],
+                ResetPicture,
+                EDITOR
+            ),
+        ],
+    ),
+    (
+        "Window",
+        &[
+            command!("Zoom in", ["cmd-=", "cmd-+", "cmd-shift-="], ZoomIn, EDITOR),
+            command!("Zoom out", ["cmd--"], ZoomOut, EDITOR),
+            command!("Actual size", ["cmd-0"], ActualSize, EDITOR),
+            command!("Fit to window", ["cmd-9"], Fit, EDITOR),
+            command!("Show all keys", ["?", "shift-/"], ShowKeys, IDLE_OR_KEYS),
+            command!("Next control", ["tab"], NextControl, ANYWHERE),
+            command!("Previous control", ["shift-tab"], PreviousControl, ANYWHERE),
+            command!("Close", ["cmd-w", "cmd-q"], CloseWindow, ANYWHERE),
+        ],
+    ),
+];
+
+/// Keys that follow a pattern. The panel describes them in words. `pattern` fills in the names.
+pub const PATTERNS: [(&str, &str); 6] = [
+    ("Copy a color instead of using it", "{option} click"),
+    ("Draw straight or square", "Hold {shift}"),
+    ("Move the selected item", "Arrows, {shift} for 10"),
+    (
+        "Resize the selected item",
+        "{option} Arrows, {shift} for 10",
+    ),
+    ("Add space around the picture", "Crop past its edge"),
+    ("Pan", "Scroll, or Space + drag"),
+];
+
+/// The key that does this here: `Ctrl` stands in for `Command` on Windows and Linux.
+pub fn native(key: &'static str) -> &'static str {
+    if !cfg!(target_os = "macos") && key.contains("cmd-") {
+        // GPUI wants keys that stay for good. They are few, and asked for once.
+        key.replace("cmd-", "ctrl-").leak()
+    } else {
+        key
+    }
+}
+
+pub fn pattern(keys: &str) -> SharedString {
+    let keys = keys.replace("{option}", words::OPTION);
+    keys.replace("{shift}", words::SHIFT).into()
+}
+
+pub fn bind(cx: &mut App) {
+    let mut bindings: Vec<KeyBinding> = COMMANDS
+        .iter()
+        .flat_map(|(_, commands)| *commands)
+        .flat_map(|command| command.keys.iter().map(|key| (command.bind)(native(key))))
+        .collect();
+
+    macro_rules! nudges {
+        ($($key:literal $x:literal $y:literal $resize:literal)*) => {
+            $(bindings.push(KeyBinding::new($key, Nudge { x: $x, y: $y, resize: $resize }, CANVAS));)*
+        };
+    }
+    nudges! {
+        "left" -1 0 false "right" 1 0 false "up" 0 -1 false "down" 0 1 false
+        "shift-left" -10 0 false "shift-right" 10 0 false "shift-up" 0 -10 false "shift-down" 0 10 false
+        "alt-left" -1 0 true "alt-right" 1 0 true "alt-up" 0 -1 true "alt-down" 0 1 true
+        "alt-shift-left" -10 0 true "alt-shift-right" 10 0 true
+        "alt-shift-up" 0 -10 true "alt-shift-down" 0 10 true
+    }
+
+    macro_rules! typing {
+        ($($key:literal => $action:expr,)*) => {
+            $(bindings.push(KeyBinding::new(native($key), $action, TYPING));)*
+        };
+    }
+    // Later bindings win, so these take ⌘C and ⌘A from the picture while the user types.
+    typing! {
+        "backspace" => Backspace,
+        "shift-backspace" => Backspace,
+        "delete" => DeleteForward,
+        "enter" => NewLine,
+        "shift-enter" => NewLine,
+        "cmd-enter" => Cancel,
+        "cmd-a" => SelectAll,
+        "cmd-c" => CopyLetters,
+        "cmd-x" => CutLetters,
+        "cmd-v" => PasteLetters,
+        "left" => Go(Move::Left, false),
+        "right" => Go(Move::Right, false),
+        "up" => Go(Move::Up, false),
+        "down" => Go(Move::Down, false),
+        "shift-left" => Go(Move::Left, true),
+        "shift-right" => Go(Move::Right, true),
+        "shift-up" => Go(Move::Up, true),
+        "shift-down" => Go(Move::Down, true),
+        "home" => Go(Move::LineStart, false),
+        "end" => Go(Move::LineEnd, false),
+        "cmd-left" => Go(Move::LineStart, false),
+        "cmd-right" => Go(Move::LineEnd, false),
+        "cmd-up" => Go(Move::Start, false),
+        "cmd-down" => Go(Move::End, false),
+        "cmd-shift-left" => Go(Move::LineStart, true),
+        "cmd-shift-right" => Go(Move::LineEnd, true),
+        "cmd-shift-up" => Go(Move::Start, true),
+        "cmd-shift-down" => Go(Move::End, true),
+    }
+    if !cfg!(target_os = "macos") {
+        // What people expect there on top of that.
+        bindings.push(KeyBinding::new("ctrl-y", Redo, EDITOR));
+        typing! {
+            "ctrl-left" => Go(Move::WordLeft, false),
+            "ctrl-right" => Go(Move::WordRight, false),
+            "ctrl-shift-left" => Go(Move::WordLeft, true),
+            "ctrl-shift-right" => Go(Move::WordRight, true),
+            "ctrl-home" => Go(Move::Start, false),
+            "ctrl-end" => Go(Move::End, false),
+            "ctrl-shift-home" => Go(Move::Start, true),
+            "ctrl-shift-end" => Go(Move::End, true),
+            "shift-home" => Go(Move::LineStart, true),
+            "shift-end" => Go(Move::LineEnd, true),
+        }
+    }
+    cx.bind_keys(bindings);
+}
+
+/// How the system writes a key, such as `⇧⌘C` or `Ctrl+Shift+C` for `cmd-shift-c`.
+pub fn symbols(key: &str) -> SharedString {
+    // A minus sign at the end is the key itself.
+    let (held, letter) = match key.strip_suffix("--") {
+        Some(held) => (held, "-"),
+        None => key.rsplit_once('-').unwrap_or(("", key)),
+    };
+    let last = match letter {
+        "enter" if !cfg!(target_os = "macos") => "Enter".into(),
+        "enter" => "Return".into(),
+        "escape" => "Esc".into(),
+        "tab" => "Tab".into(),
+        "backspace" if !cfg!(target_os = "macos") => "Backspace".into(),
+        "backspace" => "⌫".into(),
+        letter => letter.to_uppercase(),
+    };
+    let is_held = |name| held.split('-').any(|part| part == name);
+    let command = is_held("cmd");
+    let (control, command) = if cfg!(target_os = "macos") {
+        (is_held("ctrl"), command)
+    } else {
+        (command || is_held("ctrl"), false)
+    };
+    words::keys(control, is_held("alt"), is_held("shift"), command, &last).into()
+}
+
+/// A command's name with its key, for a tooltip.
+pub fn hint(name: &'static str) -> SharedString {
+    let command = COMMANDS
+        .iter()
+        .flat_map(|(_, commands)| *commands)
+        .find(|command| command.name == name);
+    match command {
+        Some(command) => format!("{name}  {}", symbols(command.keys[0])).into(),
+        None => name.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_are_written_the_way_the_system_does() {
+        let on = |macos, others| {
+            if cfg!(target_os = "macos") {
+                macos
+            } else {
+                others
+            }
+        };
+        for (key, shown) in [
+            ("cmd-shift-c", on("⇧⌘C", "Ctrl+Shift+C")),
+            ("cmd--", on("⌘-", "Ctrl+-")),
+            ("cmd-=", on("⌘=", "Ctrl+=")),
+            ("v", "V"),
+            ("?", "?"),
+            ("escape", "Esc"),
+        ] {
+            assert_eq!(symbols(key), shown);
+        }
+    }
+
+    #[test]
+    fn no_key_is_used_twice() {
+        let mut keys: Vec<_> = COMMANDS
+            .iter()
+            .flat_map(|(_, commands)| *commands)
+            .flat_map(|command| command.keys)
+            .collect();
+        let count = keys.len();
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), count);
+    }
+}

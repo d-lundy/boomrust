@@ -1,0 +1,562 @@
+//! The icon in the panel and its menu.
+//!
+//! The desktop draws both. boomrust only describes them on D-Bus, with the two interfaces that KDE,
+//! Ubuntu, and most panels know. Plain GNOME has no place for such icons.
+
+use std::{
+    borrow::Cow,
+    collections::HashMap,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+};
+
+use zbus::{MatchRule, ObjectPath, OwnedVariant, Variant, fdo, interface, message::Type};
+
+use super::{
+    bus::{self, APP_ID},
+    events::on_main_thread,
+};
+use crate::core::{
+    mark,
+    recording::time_text,
+    settings::{Settings, Switch},
+    update::Stage,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    /// Also stops a recording.
+    Capture,
+    CaptureIn(u32),
+    OpenImage,
+    EditClipboard,
+    ShowLastSaved,
+    /// Takes all pinned pictures away.
+    ClosePins,
+    Settings,
+    /// Gets the newer version that was found.
+    Update,
+    Quit,
+    /// Turns this off if it is on, and the other way around.
+    Switch(Switch),
+}
+
+/// What people change often enough to have it here too.
+const SWITCHES: [(Switch, &str); 5] = [
+    (Switch::HighlightWindows, "Highlight Windows"),
+    (Switch::Magnifier, "Show Magnifier"),
+    (Switch::Pointer, "Include Mouse Pointer"),
+    (Switch::Confirmations, "Confirm Copies and Saves"),
+    (Switch::Sounds, "Play Sound"),
+];
+
+const ITEM_PATH: &str = "/StatusNotifierItem";
+const MENU_PATH: &str = "/MenuBar";
+/// The widest text next to the icon.
+const LABEL_GUIDE: &str = "0:00:00";
+const WATCHER: &str = "org.kde.StatusNotifierWatcher";
+
+#[derive(Clone, Default)]
+struct State {
+    has_last_saved: bool,
+    has_pins: bool,
+    switches: [bool; 5],
+    /// The line about a newer version, and whether it can be chosen.
+    update: Option<(String, bool)>,
+    /// For how many seconds a recording has been running.
+    recorded: Option<u64>,
+    /// Counts the changes, so that the panel knows whether its copy is old.
+    revision: u32,
+}
+
+type Shared = Arc<Mutex<State>>;
+
+fn read(state: &Shared) -> MutexGuard<'_, State> {
+    state.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// One line of the menu.
+struct Entry {
+    title: Cow<'static, str>,
+    /// `None` for a line between others and for a menu inside the menu.
+    command: Option<Command>,
+    is_usable: bool,
+    is_checked: Option<bool>,
+    inside: Vec<Self>,
+}
+
+impl Entry {
+    fn new(title: impl Into<Cow<'static, str>>, command: Command) -> Self {
+        Self {
+            title: title.into(),
+            command: Some(command),
+            is_usable: true,
+            is_checked: None,
+            inside: Vec::new(),
+        }
+    }
+
+    fn menu(title: &'static str, inside: Vec<Self>) -> Self {
+        Self {
+            command: None,
+            inside,
+            ..Self::new(title, Command::Quit)
+        }
+    }
+
+    fn usable(self, is_usable: bool) -> Self {
+        Self { is_usable, ..self }
+    }
+
+    fn look(&self) -> HashMap<String, OwnedVariant> {
+        let mut look: HashMap<String, Variant> = HashMap::new();
+        if self.title.is_empty() {
+            look.insert("type".into(), "separator".into());
+        } else {
+            // One underscore marks the letter to press, two are a real one.
+            look.insert("label".into(), self.title.to_string().into());
+            look.insert("enabled".into(), self.is_usable.into());
+        }
+        if let Some(is_checked) = self.is_checked {
+            look.insert("toggle-type".into(), "checkmark".into());
+            look.insert("toggle-state".into(), i32::from(is_checked).into());
+        }
+        if !self.inside.is_empty() {
+            look.insert("children-display".into(), "submenu".into());
+        }
+        let look = look.into_iter();
+        look.filter_map(|(name, value)| Some((name, value.try_into().ok()?)))
+            .collect()
+    }
+}
+
+fn entries(state: &State) -> Vec<Entry> {
+    let line = || Entry::menu("", Vec::new());
+    let later = [(3, "_3 Seconds"), (5, "_5 Seconds"), (10, "_10 Seconds")];
+    let later = later.map(|(seconds, title)| Entry::new(title, Command::CaptureIn(seconds)));
+    let options = SWITCHES.into_iter().zip(state.switches);
+    let options = options.map(|((switch, title), is_on)| Entry {
+        is_checked: Some(is_on),
+        ..Entry::new(title, Command::Switch(switch))
+    });
+    let capture = match state.recorded {
+        Some(_) => "Stop _Recording",
+        None => "_Capture",
+    };
+    let mut all = vec![
+        Entry::new(capture, Command::Capture),
+        Entry::menu("Capture _After", later.into()),
+        line(),
+        Entry::new("_Open Image…", Command::OpenImage),
+        Entry::new("_Edit Clipboard Image", Command::EditClipboard),
+        Entry::new("Show _Last Saved File", Command::ShowLastSaved).usable(state.has_last_saved),
+        Entry::new("Close _Pinned Pictures", Command::ClosePins).usable(state.has_pins),
+        line(),
+        Entry::menu("Op_tions", options.collect()),
+        Entry::new("_Settings…", Command::Settings),
+    ];
+    // After the others, so that a click on an old copy of the menu does nothing wrong.
+    let update = state.update.iter();
+    all.extend(
+        update
+            .map(|(text, is_usable)| Entry::new(text.clone(), Command::Update).usable(*is_usable)),
+    );
+    all.extend([line(), Entry::new("_Quit boomrust", Command::Quit)]);
+    all
+}
+
+/// All entries with their numbers. The menu itself is number 0, and an entry inside another one
+/// has a hundred times that number in front.
+fn find(entries: Vec<Entry>, number: i32) -> Option<Entry> {
+    let (outer, inner) = if number >= 100 {
+        (number / 100, Some(number % 100))
+    } else {
+        (number, None)
+    };
+    let at = usize::try_from(outer).ok()?.checked_sub(1)?;
+    let entry = entries.into_iter().nth(at)?;
+    match inner {
+        Some(inner) => entry
+            .inside
+            .into_iter()
+            .nth(usize::try_from(inner).ok()?.checked_sub(1)?),
+        None => Some(entry),
+    }
+}
+
+/// A line with its number, its look and the lines inside it.
+type Layout = (i32, HashMap<String, OwnedVariant>, Vec<OwnedVariant>);
+
+fn layout(number: i32, entry: &Entry, depth: i32) -> Layout {
+    let mut inside = Vec::new();
+    if depth != 0 {
+        for (at, entry) in (1..).zip(&entry.inside) {
+            let line = layout(number * 100 + at, entry, depth - 1);
+            inside.extend(OwnedVariant::try_from(Variant::from(line)));
+        }
+    }
+    (number, entry.look(), inside)
+}
+
+struct Item {
+    state: Shared,
+}
+
+impl Item {
+    fn recorded(&self) -> Option<u64> {
+        read(&self.state).recorded
+    }
+}
+
+#[interface(name = "org.kde.StatusNotifierItem")]
+impl Item {
+    // There is no `Activate`, because then some panels wait for a second click before they open
+    // the menu.
+
+    #[zbus(property)]
+    fn category(&self) -> &str {
+        "ApplicationStatus"
+    }
+
+    #[zbus(property)]
+    fn id(&self) -> &str {
+        APP_ID
+    }
+
+    #[zbus(property)]
+    fn title(&self) -> String {
+        match self.recorded() {
+            Some(seconds) => format!("boomrust is recording, {}", time_text(seconds)),
+            None => "boomrust".into(),
+        }
+    }
+
+    /// Ubuntu shows this next to the icon.
+    #[zbus(property, name = "XAyatanaLabel")]
+    fn label(&self) -> String {
+        self.recorded().map_or_else(String::new, time_text)
+    }
+
+    #[zbus(property, name = "XAyatanaLabelGuide")]
+    fn label_guide(&self) -> &str {
+        LABEL_GUIDE
+    }
+
+    #[zbus(property)]
+    fn status(&self) -> &str {
+        "Active"
+    }
+
+    /// Panels give this one the right color. It is there once boomrust is installed.
+    #[zbus(property)]
+    fn icon_name(&self) -> String {
+        match self.recorded() {
+            Some(_) => String::new(),
+            None => format!("{APP_ID}-symbolic"),
+        }
+    }
+
+    /// For when it is not installed. During a recording, it is red.
+    #[zbus(property)]
+    fn icon_pixmap(&self) -> Vec<(i32, i32, Vec<u8>)> {
+        let [red, green, blue] = match self.recorded() {
+            Some(_) => [232, 60, 60],
+            None => [255; 3],
+        };
+        let sizes = [22u32, 32, 48].into_iter();
+        let pictures = sizes.map(|side| {
+            let opacity = mark::draw(side).into_iter();
+            let argb = opacity.flat_map(|opacity| [opacity, red, green, blue]);
+            (side as i32, side as i32, argb.collect())
+        });
+        pictures.collect()
+    }
+
+    #[zbus(property)]
+    fn item_is_menu(&self) -> bool {
+        true
+    }
+
+    #[zbus(property)]
+    fn menu(&self) -> ObjectPath<'static> {
+        ObjectPath::from_static_str_unchecked(MENU_PATH)
+    }
+}
+
+struct Menu {
+    state: Shared,
+    run: fn(Command),
+}
+
+#[interface(name = "com.canonical.dbusmenu")]
+impl Menu {
+    fn get_layout(
+        &self,
+        parent: i32,
+        depth: i32,
+        _names: Vec<String>,
+    ) -> fdo::Result<(u32, Layout)> {
+        let state = read(&self.state).clone();
+        let lines = entries(&state);
+        let entry = if parent == 0 {
+            Some(Entry::menu("boomrust", lines))
+        } else {
+            find(lines, parent)
+        };
+        let entry = entry.ok_or_else(|| fdo::Error::InvalidArgs("unknown entry".into()))?;
+        Ok((state.revision, layout(parent, &entry, depth)))
+    }
+
+    fn get_group_properties(
+        &self,
+        numbers: Vec<i32>,
+        _names: Vec<String>,
+    ) -> Vec<(i32, HashMap<String, OwnedVariant>)> {
+        let state = read(&self.state).clone();
+        let known = numbers.into_iter();
+        known
+            .filter_map(|number| Some((number, find(entries(&state), number)?.look())))
+            .collect()
+    }
+
+    fn get_property(&self, number: i32, name: &str) -> fdo::Result<OwnedVariant> {
+        let entry = find(entries(&read(&self.state)), number);
+        let value = entry.and_then(|entry| entry.look().remove(name));
+        value.ok_or_else(|| fdo::Error::InvalidArgs("unknown entry".into()))
+    }
+
+    fn event(&self, number: i32, kind: &str, _data: OwnedVariant, _time: u32) {
+        if kind != "clicked" {
+            return;
+        }
+        let entry = find(entries(&read(&self.state)), number);
+        if let Some(command) = entry.and_then(|entry| entry.command) {
+            let run = self.run;
+            on_main_thread(move || run(command));
+        }
+    }
+
+    fn event_group(&self, events: Vec<(i32, String, OwnedVariant, u32)>) -> Vec<i32> {
+        for (number, kind, data, time) in events {
+            self.event(number, &kind, data, time);
+        }
+        Vec::new()
+    }
+
+    /// The panel's copy is never old, because every change is announced.
+    fn about_to_show(&self, _number: i32) -> bool {
+        false
+    }
+
+    fn about_to_show_group(&self, _numbers: Vec<i32>) -> (Vec<i32>, Vec<i32>) {
+        Default::default()
+    }
+
+    #[zbus(property)]
+    fn version(&self) -> u32 {
+        3
+    }
+
+    #[zbus(property)]
+    fn text_direction(&self) -> &str {
+        "ltr"
+    }
+
+    #[zbus(property)]
+    fn status(&self) -> &str {
+        "normal"
+    }
+
+    #[zbus(property)]
+    fn icon_theme_path(&self) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+pub struct Tray {
+    state: Shared,
+}
+
+fn register() -> zbus::Result<()> {
+    let connection = bus::session()?;
+    let name = connection.unique_name().map(|name| name.to_string());
+    let name = name.unwrap_or_default();
+    let method = "RegisterStatusNotifierItem";
+    bus::call(WATCHER, "/StatusNotifierWatcher", WATCHER, method, &name)?;
+    Ok(())
+}
+
+impl Tray {
+    /// `run` is called on the main thread. Without a panel for icons this works too, and the icon
+    /// appears as soon as there is one.
+    pub fn new(run: fn(Command)) -> Self {
+        let state = Shared::default();
+        let tray = Self {
+            state: state.clone(),
+        };
+        // Desktops start their panels at the same time as boomrust, so nothing may wait for them.
+        std::thread::spawn(move || {
+            if let Err(error) = offer(state, run) {
+                eprintln!("The panel gets no icon: {error}");
+            }
+        });
+        tray
+    }
+
+    fn change(&self, change: impl FnOnce(&mut State)) {
+        let mut state = read(&self.state);
+        change(&mut state);
+        state.revision += 1;
+        let revision = state.revision;
+        drop(state);
+        std::thread::spawn(move || {
+            emit(
+                MENU_PATH,
+                "com.canonical.dbusmenu",
+                "LayoutUpdated",
+                &(revision, 0),
+            );
+        });
+    }
+
+    /// Shows how long a recording has been running, or that there is none.
+    pub fn show_recording(&self, seconds: Option<u64>) {
+        let before = read(&self.state).recorded;
+        if before.is_some() == seconds.is_some() {
+            read(&self.state).recorded = seconds;
+        } else {
+            self.change(|state| state.recorded = seconds);
+        }
+        std::thread::spawn(move || {
+            const ITEM: &str = "org.kde.StatusNotifierItem";
+            if before.is_some() != seconds.is_some() {
+                emit(ITEM_PATH, ITEM, "NewIcon", &());
+            }
+            emit(ITEM_PATH, ITEM, "NewTitle", &());
+            let label = seconds.map_or_else(String::new, time_text);
+            emit(ITEM_PATH, ITEM, "XAyatanaNewLabel", &(label, LABEL_GUIDE));
+        });
+    }
+
+    /// Checks what is on.
+    pub fn show_switches(&self, settings: &Settings) {
+        let switches = SWITCHES.map(|(switch, _)| settings.is_on(switch));
+        if read(&self.state).switches != switches {
+            self.change(|state| state.switches = switches);
+        }
+    }
+
+    /// Tells about a newer version.
+    pub fn show_update(&self, stage: &Stage) {
+        let update = stage.menu_line();
+        if read(&self.state).update != update {
+            self.change(|state| state.update = update);
+        }
+    }
+
+    pub fn enable_close_pins(&self, on: bool) {
+        if read(&self.state).has_pins != on {
+            self.change(|state| state.has_pins = on);
+        }
+    }
+
+    pub fn enable_last_saved(&self) {
+        if !read(&self.state).has_last_saved {
+            self.change(|state| state.has_last_saved = true);
+        }
+    }
+}
+
+/// Tells every panel that something has changed.
+fn emit(
+    path: &str,
+    interface: &str,
+    name: &str,
+    body: &(impl serde::Serialize + zbus::DynamicType),
+) {
+    if let Ok(connection) = bus::session() {
+        let sent = connection.emit_signal(None::<&str>, path, interface, name, body);
+        let _ = zbus::block_on(sent);
+    }
+}
+
+fn offer(state: Shared, run: fn(Command)) -> zbus::Result<()> {
+    let connection = bus::session()?;
+    let server = connection.object_server();
+    zbus::block_on(async {
+        let item = Item {
+            state: state.clone(),
+        };
+        server.at(ITEM_PATH, item).await?;
+        server.at(MENU_PATH, Menu { state, run }).await
+    })?;
+    let rule = MatchRule::builder()
+        .msg_type(Type::Signal)
+        .sender("org.freedesktop.DBus")
+        .interface("org.freedesktop.DBus")
+        .member("NameOwnerChanged")
+        .arg(0, WATCHER)
+        .build()?;
+    // The panel can start later, or start again.
+    bus::listen(rule, |message| {
+        let owner = message.body().deserialize::<(String, String, String)>();
+        if owner.is_ok_and(|(_, _, new)| !new.is_empty()) {
+            let _ = register();
+        }
+    })?;
+    // It is no problem if there is none yet.
+    let _ = register();
+    Ok(())
+}
+
+/// Whether there is a panel that shows such icons.
+pub fn has_panel() -> bool {
+    let answer = bus::call(
+        WATCHER,
+        "/StatusNotifierWatcher",
+        "org.freedesktop.DBus.Properties",
+        "Get",
+        &(WATCHER, "IsStatusNotifierHostRegistered"),
+    );
+    let has_one = answer.and_then(|answer| answer.body().deserialize::<OwnedVariant>());
+    has_one.is_ok_and(|has_one| bool::try_from(has_one).unwrap_or(false))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_line_is_found_by_its_number() {
+        let state = State {
+            has_pins: true,
+            ..State::default()
+        };
+        let title = |number| find(entries(&state), number).map(|entry| entry.title.into_owned());
+        assert_eq!(title(1), Some("_Capture".into()));
+        assert_eq!(title(203), Some("_10 Seconds".into()));
+        assert_eq!(title(905), Some("Play Sound".into()));
+        for wrong in [0, -1, 13, 101, 200, 204, i32::MIN, i32::MAX] {
+            assert_eq!(title(wrong), None, "{wrong}");
+        }
+        let recording = State {
+            recorded: Some(3),
+            ..state.clone()
+        };
+        assert_eq!(entries(&recording)[0].title, "Stop _Recording");
+        let all = Entry::menu("boomrust", entries(&state));
+        let (_, _, lines) = layout(0, &all, -1);
+        assert_eq!(lines.len(), 12);
+        let (_, _, lines) = layout(0, &all, 0);
+        assert!(lines.is_empty());
+        let update = State {
+            update: Some(("Download…".into(), true)),
+            ..state.clone()
+        };
+        let commands = entries(&update).into_iter().map(|entry| entry.command);
+        let commands: Vec<_> = commands.collect();
+        assert_eq!(commands[10], Some(Command::Update));
+        assert_eq!(commands[12], Some(Command::Quit));
+        let look = find(entries(&state), 6).unwrap().look();
+        assert_eq!(look.get("enabled"), Some(&OwnedVariant::from(false)));
+    }
+}

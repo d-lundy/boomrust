@@ -1,0 +1,1337 @@
+//! The taskbar process: it ties the icon, the shortcut and the capture screen together,
+//! and starts the windows.
+
+use std::{
+    cell::RefCell,
+    path::{Path, PathBuf},
+    process::Command as Process,
+    time::Instant,
+};
+
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, RegisterHotKey,
+    UnregisterHotKey,
+};
+
+use super::{
+    MainThread,
+    capture::{self, Display, Shot},
+    capture_screen::{CaptureScreen, Options, Outcome},
+    clipboard, dialog,
+    events::{self, main_thread},
+    keyboard,
+    link::{self, WindowLink},
+    log,
+    notice::Notice,
+    pin::{self, Pin, Wish},
+    recorder::{News, Recorder},
+    recording_frame::RecordingFrame,
+    requests, system, timing,
+    tray::{Command, Tray},
+};
+use crate::core::{
+    command,
+    files::{self, Target},
+    last_areas::LastAreas,
+    message::{FromWindow, ToWindow},
+    picture::Picture,
+    recording::Recording,
+    request::Request,
+    selection::{PixelRect, PointRect},
+    settings::{Change, Settings, Switch, color_text},
+    shortcut::{Purpose, Shortcut, Then},
+    update,
+};
+use crate::platform::updates;
+
+enum Capture {
+    Idle,
+    /// Seconds left, and which countdown this is, so that a cancelled one does nothing.
+    CountingDown(u32, Then),
+    Selecting(CaptureScreen),
+}
+
+/// A recording that has not ended yet.
+struct Running {
+    number: u32,
+    what: Recording,
+    recorder: Recorder,
+    /// Around the area, while pictures arrive.
+    frame: Option<RecordingFrame>,
+    /// When the first frame was recorded.
+    since: Option<Instant>,
+    is_stopped: bool,
+    /// The user quit boomrust, which has to wait until the video is saved.
+    then_quit: bool,
+    /// Why it ended early.
+    problem: Option<String>,
+}
+
+struct App {
+    tray: Tray,
+    capture: Capture,
+    shortcuts: Shortcuts,
+    windows: Vec<(WindowLink, &'static str)>,
+    /// An editor that has started but has no picture yet. Starting takes longer than the
+    /// user needs to click Edit, so it begins as soon as something is selected.
+    next_editor: Option<WindowLink>,
+    recording: Option<Running>,
+    /// Counts recordings, so that late news about an old one is ignored.
+    recordings: u32,
+    notice: Option<Notice>,
+    pins: Vec<Pin>,
+    /// Counts notices, countdowns and captures, so that an old timer does not end a new one.
+    timer: u32,
+    last_saved: Option<PathBuf>,
+    /// The problem with the settings file that the user already knows about.
+    known_problem: Option<String>,
+    /// What the running capture is for.
+    then: Then,
+    last_areas: LastAreas,
+    /// Messages, as title and text, that wait until no capture is in the way.
+    waiting: Vec<(String, String)>,
+}
+
+thread_local! {
+    static APP: RefCell<Option<App>> = const { RefCell::new(None) };
+}
+
+/// Runs `f` with the app's state. Must not be nested, and `f` must not run a dialog,
+/// because events keep arriving while a dialog is open.
+fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
+    APP.with_borrow_mut(|app| app.as_mut().map(f))
+}
+
+/// `request` is what the user started boomrust for, if anything.
+pub fn run(after_restart: bool, request: Option<Request>) {
+    let mt = main_thread();
+    let failed = |reason: &str| dialog::error(mt, "boomrust could not start", reason);
+    let _only_copy = match system::become_only_copy(after_restart) {
+        Ok(Some(lock)) => lock,
+        Ok(None) => {
+            // The running copy shows its settings, as when it is started again.
+            let _ = requests::pass_on(&request.unwrap_or(Request::Settings));
+            return;
+        }
+        Err(reason) => return failed(&reason),
+    };
+
+    let file = system::settings_file();
+    let first_run = !file.exists();
+    let loaded = file.load();
+    let answers = events::Answers {
+        shortcut: shortcut_pressed,
+        icon: icon_message,
+        icon_lost: || {
+            with_app(|app| app.tray.show());
+        },
+        changed: || {
+            with_app(|app| app.tray.update());
+            move_recording_frame();
+        },
+        ending,
+        closing: || run_soon(quit),
+    };
+    if let Err(reason) = events::start(mt, answers) {
+        return failed(&reason);
+    }
+    let tray = match Tray::new(run_command) {
+        Ok(tray) => tray,
+        Err(reason) => return failed(&reason),
+    };
+    let last_saved = system::read_path(&system::last_saved_file());
+    if last_saved.is_some() {
+        tray.enable_last_saved();
+    }
+    APP.set(Some(App {
+        tray,
+        capture: Capture::Idle,
+        shortcuts: Shortcuts::default(),
+        windows: Vec::new(),
+        next_editor: None,
+        recording: None,
+        recordings: 0,
+        notice: None,
+        pins: Vec::new(),
+        timer: 0,
+        last_saved,
+        known_problem: None,
+        then: Then::Choose,
+        last_areas: std::fs::read_to_string(system::last_areas_file())
+            .map(|text| LastAreas::parse(&text))
+            .unwrap_or_default(),
+        waiting: Vec::new(),
+    }));
+
+    use_switches(&loaded.settings);
+
+    let bench = timing::bench_runs() > 0;
+    // Dialogs need the event loop, so they wait for it to start.
+    run_soon(move || {
+        let refused = use_shortcuts(&loaded.settings);
+        report_problem(loaded.problem);
+        // The command line is a convenience, so boomrust works without it too.
+        if let Err(reason) = requests::listen(|request| run_soon(move || answer(request))) {
+            eprintln!("The command line will not reach boomrust: {reason}");
+        }
+        if !bench {
+            if first_run {
+                open_window("welcome");
+            } else if !refused.is_empty() {
+                open_window("settings");
+            }
+            // The window shows the reason next to the shortcut, where the user can change it.
+            with_app(|app| {
+                if let Some((window, _)) = app.windows.last() {
+                    for (purpose, reason) in refused {
+                        window.send(&ToWindow::ShortcutFailed(purpose, reason));
+                    }
+                }
+            });
+            if let Some(request) = request {
+                answer(request);
+            }
+            updates::start(UPDATES);
+        }
+        // The recorder may still be finishing it, if boomrust was ended a moment ago.
+        after(3000, || {
+            // From the first recording on, the file belongs to that.
+            if with_app(|app| app.recordings) == Some(0) {
+                save_leftover_recording();
+            }
+        });
+    });
+    if bench {
+        after(timing::bench_times().0, || {
+            bench_capture(timing::bench_runs())
+        });
+    }
+    events::run(mt);
+    // Windows keeps the icon until the mouse comes near it.
+    APP.take();
+}
+
+/// Does what the settings say, wherever they were changed.
+fn use_switches(settings: &Settings) {
+    log::turn(settings.log);
+    with_app(|app| app.tray.show_switches(settings));
+    updates::look_if_due();
+}
+
+/// Changes a setting from the menu or while capturing.
+fn set_switch(switch: Switch, on: bool) {
+    if let Err(reason) = system::settings_file().save(&Change::Switch(switch, on)) {
+        say("The setting could not be saved", reason);
+    }
+    use_switches(&settings());
+    with_app(|app| {
+        for (window, _) in app.windows.iter().filter(|(_, kind)| *kind == "settings") {
+            window.send(&ToWindow::SettingsChanged);
+        }
+    });
+}
+
+/// Does what the command line asks.
+fn answer(request: Request) {
+    match request {
+        // Without options it is like the main shortcut.
+        Request::Capture(Then::Choose) => start_capture(),
+        Request::Capture(then) => start_capture_for(then),
+        Request::Edit(path) => {
+            if let Some(window) = open_window("file") {
+                window.send(&ToWindow::Open(path));
+            }
+        }
+        Request::Open => run_command_now(Command::OpenImage),
+        Request::Settings => run_command_now(Command::Settings),
+    }
+}
+
+/// Waits for a recording, so that no video is lost.
+fn quit() {
+    if !stop_recording(true) {
+        events::quit();
+    }
+}
+
+/// The user logs out, or the computer turns off. Nothing may ask any more.
+fn ending() {
+    with_app(|app| {
+        if let Some(running) = &app.recording {
+            running.recorder.stop_now();
+        }
+    });
+}
+
+/// Something happened with the icon.
+fn icon_message(message: u32, at: (i32, i32)) {
+    // A menu lets messages through, so this must not hold on to the app's state.
+    let menu = with_app(|app| app.tray.answer(message, at)).flatten();
+    if let Some(menu) = menu.filter(|_| !dialog::is_open()) {
+        menu.open();
+    }
+}
+
+fn after(milliseconds: u32, work: impl FnOnce() + 'static) {
+    events::after(milliseconds, || {
+        work();
+        show_waiting();
+    });
+}
+
+fn run_soon(work: impl FnOnce() + Send + 'static) {
+    events::run_soon(|| {
+        work();
+        show_waiting();
+    });
+}
+
+/// Shows a message, but not in the middle of a capture or on top of another dialog.
+fn say(title: impl Into<String>, text: impl Into<String>) {
+    let message = (title.into(), text.into());
+    with_app(|app| app.waiting.push(message));
+    show_waiting();
+}
+
+fn show_waiting() {
+    while !dialog::is_open()
+        && let Some(Some((title, text))) = with_app(|app| {
+            let is_free = matches!(app.capture, Capture::Idle) && !app.waiting.is_empty();
+            is_free.then(|| app.waiting.remove(0))
+        })
+    {
+        dialog::error(main_thread(), &title, &text);
+    }
+    updates::go_on();
+}
+
+fn run_command(command: Command) {
+    run_soon(move || run_command_now(command));
+}
+
+fn run_command_now(command: Command) {
+    // The menu fades out and would end up in the picture.
+    const MENU_FADE: u32 = 200;
+    match command {
+        Command::Capture => after(MENU_FADE, start_capture),
+        Command::CaptureIn(seconds) => count_down(seconds, settings().then),
+        Command::OpenImage => {
+            open_window("open");
+        }
+        Command::EditClipboard => {
+            open_window("clipboard");
+        }
+        Command::ShowLastSaved => {
+            if let Some(path) = with_app(|app| app.last_saved.clone()).flatten() {
+                if path.exists() {
+                    system::show_in_explorer(&path);
+                } else {
+                    dialog::error(
+                        main_thread(),
+                        "The file is gone",
+                        "The last saved file was moved or deleted.",
+                    );
+                }
+            }
+        }
+        Command::Settings => {
+            open_window("settings");
+        }
+        Command::ClosePins => {
+            let pins = with_app(|app| {
+                app.tray.enable_close_pins(false);
+                std::mem::take(&mut app.pins)
+            });
+            // Closing windows can send events, which need the app's state.
+            drop(pins);
+        }
+        Command::Switch(switch) => set_switch(switch, !settings().is_on(switch)),
+        Command::Update => updates::answer(update::Wish::Update),
+        Command::Quit => quit(),
+    }
+}
+
+// Settings
+
+/// The settings as they are now. Reading them takes far less than a millisecond, so hand
+/// edits count from the next capture on.
+fn settings() -> Settings {
+    let loaded = system::settings_file().load();
+    if loaded.problem.is_some() {
+        let problem = loaded.problem;
+        run_soon(move || report_problem(problem));
+    }
+    loaded.settings
+}
+
+fn report_problem(problem: Option<String>) {
+    let Some(problem) = problem else {
+        return;
+    };
+    let is_new = with_app(|app| {
+        let is_new = app.known_problem.as_ref() != Some(&problem);
+        app.known_problem = Some(problem.clone());
+        is_new
+    });
+    if is_new == Some(true) {
+        say("Some settings can't be used", problem);
+    }
+}
+
+// The global shortcut
+
+/// The number Windows calls back with, the held keys and the key.
+#[derive(Clone, Copy, Debug)]
+struct HotKey {
+    id: i32,
+    held: HOT_KEY_MODIFIERS,
+    code: u16,
+}
+
+impl PartialEq for HotKey {
+    fn eq(&self, other: &Self) -> bool {
+        (self.held, self.code) == (other.held, other.code)
+    }
+}
+
+#[derive(Default)]
+struct Shortcuts {
+    /// One for each `Purpose`.
+    active: [Option<HotKey>; 3],
+    /// A new shortcut that waits for the user to press it once, and the window that asked.
+    trying: Option<(HotKey, Purpose, WindowLink)>,
+    /// The window in which the user is choosing new keys. The shortcut is off until then.
+    paused_by: Option<u32>,
+    last_id: i32,
+}
+
+impl Shortcuts {
+    fn register(&mut self, shortcut: Shortcut) -> Result<HotKey, String> {
+        let mut held = MOD_NOREPEAT;
+        for (on, modifier) in [
+            (shortcut.command, MOD_WIN),
+            (shortcut.control, MOD_CONTROL),
+            (shortcut.option, MOD_ALT),
+            (shortcut.shift, MOD_SHIFT),
+        ] {
+            if on {
+                held |= modifier;
+            }
+        }
+        let code = keyboard::code(shortcut).ok_or("This key can't be used in a shortcut.")?;
+        // Windows allows numbers up to this.
+        self.last_id = self.last_id % 0xbfff + 1;
+        let key = HotKey {
+            id: self.last_id,
+            held,
+            code,
+        };
+        self.turn_on(key)?;
+        Ok(key)
+    }
+
+    fn turn_on(&self, key: HotKey) -> Result<(), String> {
+        use windows::{Win32::Foundation::ERROR_HOTKEY_ALREADY_REGISTERED, core::HRESULT};
+        // SAFETY: the window belongs to this thread.
+        unsafe { RegisterHotKey(Some(events::window()), key.id, key.held, key.code.into()) }
+            .map_err(|error| {
+                if error.code() == HRESULT::from(ERROR_HOTKEY_ALREADY_REGISTERED) {
+                    "Another app already uses it.".into()
+                } else {
+                    "Windows did not accept this shortcut.".into()
+                }
+            })
+    }
+
+    fn unregister(&self, key: HotKey) {
+        // SAFETY: as above.
+        let _ = unsafe { UnregisterHotKey(Some(events::window()), key.id) };
+    }
+
+    fn pause(&mut self, window: u32) {
+        if self.paused_by.is_none() {
+            for active in self.active.into_iter().flatten() {
+                self.unregister(active);
+            }
+        }
+        self.paused_by = Some(window);
+    }
+
+    /// Goes back to the shortcut from before, unless another window has taken over.
+    fn resume(&mut self, window: u32) {
+        if self.paused_by != Some(window) {
+            return;
+        }
+        if let Some((key, ..)) = self.trying.take() {
+            self.unregister(key);
+        }
+        self.go_on();
+    }
+
+    fn go_on(&mut self) {
+        for active in self.active.into_iter().flatten() {
+            let _ = self.turn_on(active);
+        }
+        self.paused_by = None;
+    }
+
+    fn try_out(&mut self, purpose: Purpose, shortcut: Shortcut, window: WindowLink) {
+        if let Some((key, ..)) = self.trying.take() {
+            self.unregister(key);
+        }
+        self.pause(window.id);
+        let key = self.register(shortcut).and_then(|key| {
+            let other = Purpose::ALL
+                .into_iter()
+                .find(|other| *other != purpose && self.active[*other as usize] == Some(key));
+            if other.is_some() {
+                self.unregister(key);
+                return Err("boomrust already uses it for something else.".into());
+            }
+            Ok(key)
+        });
+        match key {
+            Ok(key) => {
+                window.send(&ToWindow::ShortcutReady);
+                self.trying = Some((key, purpose, window));
+            }
+            Err(reason) => {
+                window.send(&ToWindow::ShortcutRefused(reason));
+                self.resume(window.id);
+            }
+        }
+    }
+
+    fn keep(&mut self) {
+        if let Some((key, purpose, _)) = self.trying.take() {
+            // It is registered already, and all others are not.
+            self.active[purpose as usize] = None;
+            self.go_on();
+            self.active[purpose as usize] = Some(key);
+        }
+    }
+
+    fn drop(&mut self, purpose: Purpose) {
+        if let Some(key) = self.active[purpose as usize].take()
+            && self.paused_by.is_none()
+        {
+            self.unregister(key);
+        }
+    }
+}
+
+/// Returns the shortcuts that do not work, with the reason.
+fn use_shortcuts(settings: &Settings) -> Vec<(Purpose, String)> {
+    with_app(|app| {
+        let mut refused = Vec::new();
+        for purpose in Purpose::ALL {
+            let Some(shortcut) = settings.shortcut_for(purpose) else {
+                continue;
+            };
+            match app.shortcuts.register(shortcut) {
+                Ok(key) => app.shortcuts.active[purpose as usize] = Some(key),
+                Err(reason) => refused.push((purpose, reason)),
+            }
+        }
+        refused
+    })
+    .unwrap_or_default()
+}
+
+fn shortcut_pressed(id: i32) {
+    let purpose = with_app(|app| {
+        if let Some((key, _, window)) = &app.shortcuts.trying
+            && key.id == id
+        {
+            window.send(&ToWindow::ShortcutArrived);
+            return None;
+        }
+        let active = app.shortcuts.active;
+        let has_key = |purpose: &Purpose| active[*purpose as usize].is_some_and(|key| key.id == id);
+        Purpose::ALL.into_iter().find(has_key)
+    });
+    if let Some(Some(purpose)) = purpose {
+        run_soon(move || {
+            let settings = settings();
+            let then = match purpose {
+                Purpose::Choose => settings.then,
+                Purpose::Copy => Then::Copy,
+                Purpose::Save => Then::Save,
+            };
+            let is_idle =
+                with_app(|app| matches!(app.capture, Capture::Idle) && app.recording.is_none());
+            // The shortcut also stops a recording or a countdown, and that at once.
+            if settings.delay > 0 && is_idle == Some(true) {
+                count_down(settings.delay, then);
+            } else {
+                start_capture_for(then);
+            }
+        });
+    }
+}
+
+// Windows
+
+const HANDLER: link::Handler = link::Handler {
+    message: |id, message| run_soon(move || window_message(id, message)),
+    pin: |picture| {
+        run_soon(move || {
+            let frame = pin::in_middle(capture::under_pointer().free, picture.size());
+            pin_picture(picture, frame);
+        });
+    },
+    closed: |id, well| run_soon(move || window_closed(id, well)),
+};
+
+fn open_window(kind: &'static str) -> Option<WindowLink> {
+    // One settings window is enough.
+    let only_one = matches!(kind, "settings" | "welcome");
+    if only_one && with_app(|app| app.windows.iter().any(|(_, open)| *open == kind)) == Some(true) {
+        return None;
+    }
+    match link::open(kind, HANDLER) {
+        Ok(window) => {
+            with_app(|app| app.windows.push((window.clone(), kind)));
+            if kind == "settings" {
+                window.send(&ToWindow::Update(updates::stage()));
+            }
+            Some(window)
+        }
+        Err(reason) => {
+            dialog::error(main_thread(), "The window could not be opened", &reason);
+            None
+        }
+    }
+}
+
+fn prepare_editor() {
+    let is_needed =
+        with_app(|app| matches!(app.capture, Capture::Selecting(_)) && app.next_editor.is_none());
+    if is_needed == Some(true) {
+        // A failure shows up when the editor is really wanted.
+        if let Ok(window) = link::open("editor", HANDLER) {
+            with_app(|app| app.next_editor = Some(window));
+        }
+    }
+}
+
+fn open_editor(ready: Option<WindowLink>, picture: Picture) {
+    timing::mark("editor requested");
+    match ready.map_or_else(|| link::open("editor", HANDLER), Ok) {
+        Ok(window) => {
+            window.send_picture(picture);
+            with_app(|app| app.windows.push((window, "editor")));
+        }
+        Err(reason) => dialog::error(main_thread(), "The editor could not be opened", &reason),
+    }
+}
+
+// Pinned pictures
+
+fn pin_picture(picture: Picture, frame: PointRect) {
+    let number = with_app(|app| {
+        app.timer += 1;
+        app.timer
+    })
+    .unwrap_or_default();
+    log::size("pinned", picture.size());
+    let done = |number, wish| run_soon(move || pin_wish(number, wish));
+    match Pin::new(main_thread(), number, picture, frame, done) {
+        Ok(pin) => {
+            with_app(|app| {
+                app.pins.push(pin);
+                app.tray.enable_close_pins(true);
+            });
+        }
+        Err(reason) => say("The picture could not be pinned", reason),
+    }
+}
+
+fn pin_wish(number: u32, wish: Wish) {
+    if wish == Wish::Close {
+        let pin = with_app(|app| {
+            let at = app.pins.iter().position(|pin| pin.number == number)?;
+            let pin = app.pins.remove(at);
+            app.tray.enable_close_pins(!app.pins.is_empty());
+            Some(pin)
+        });
+        drop(pin);
+        return;
+    }
+    let found = with_app(|app| {
+        let pin = app.pins.iter().find(|pin| pin.number == number)?;
+        Some((pin.picture(), pin.frame()))
+    });
+    let Some(Some((picture, frame))) = found else {
+        return;
+    };
+    let screen = capture::display_with(frame);
+    let done = picture.and_then(|picture| match wish {
+        Wish::Edit => {
+            open_editor(None, picture);
+            Ok(None)
+        }
+        Wish::Save => {
+            // Another dialog is in the way.
+            if dialog::is_open() {
+                return Ok(None);
+            }
+            save(main_thread(), &picture).map(|path| path.map(|path| ("Saved", Some(path))))
+        }
+        _ => clipboard::copy_picture(&picture).map(|()| Some(("Copied", None))),
+    });
+    match done {
+        Ok(Some((text, path))) => {
+            if let Some(path) = &path {
+                with_app(|app| app.saved(path.clone()));
+            }
+            tell(screen, text);
+            picture_is_out(path);
+        }
+        Ok(None) => {}
+        Err(reason) => say("That did not work", reason),
+    }
+}
+
+fn window_message(id: u32, message: FromWindow) {
+    match message {
+        FromWindow::Restart => return restart(),
+        FromWindow::SettingsChanged => return use_switches(&settings()),
+        FromWindow::Saved(ref path) => picture_is_out(Some(path.clone())),
+        FromWindow::Copied => return picture_is_out(None),
+        FromWindow::Update(wish) => return updates::answer(wish),
+        _ => {}
+    }
+    with_app(|app| match message {
+        FromWindow::Saved(path) => app.saved(path),
+        FromWindow::PauseShortcut => app.shortcuts.pause(id),
+        FromWindow::TryShortcut(purpose, shortcut) => {
+            if let Some((window, _)) = app.windows.iter().find(|(window, _)| window.id == id) {
+                app.shortcuts.try_out(purpose, shortcut, window.clone());
+            }
+        }
+        FromWindow::KeepShortcut => app.shortcuts.keep(),
+        FromWindow::ResumeShortcut => app.shortcuts.resume(id),
+        FromWindow::DropShortcut(purpose) => app.shortcuts.drop(purpose),
+        FromWindow::Restart
+        | FromWindow::SettingsChanged
+        | FromWindow::Copied
+        | FromWindow::Update(_)
+        | FromWindow::Pin => {}
+    });
+}
+
+fn window_closed(id: u32, well: bool) {
+    let was_open = with_app(|app| {
+        if app.next_editor.as_ref().is_some_and(|next| next.id == id) {
+            app.next_editor = None;
+        }
+        let Some(at) = app.windows.iter().position(|(window, _)| window.id == id) else {
+            return false;
+        };
+        app.windows.remove(at);
+        // It may have closed while waiting for a key.
+        app.shortcuts.resume(id);
+        true
+    });
+    // tools/measure.ps1 ends its windows itself.
+    if !well && was_open == Some(true) && timing::bench_runs() == 0 {
+        say(
+            "A boomrust window stopped unexpectedly",
+            "Changes in that window that were not saved are lost.",
+        );
+    }
+}
+
+/// Starts a new copy, which waits until this one has quit.
+fn restart() {
+    let started = std::env::current_exe()
+        .and_then(|program| Process::new(program).arg("--after-restart").spawn());
+    match started {
+        Ok(_) => quit(),
+        Err(error) => dialog::error(
+            main_thread(),
+            "boomrust could not restart",
+            &format!("Quit it and open it again.\n\n{}", files::reason(&error)),
+        ),
+    }
+}
+
+// Updates
+
+const UPDATES: updates::Host = updates::Host {
+    run_soon: |work| run_soon(work),
+    after: |milliseconds, work| after(milliseconds, work),
+    is_allowed: || settings().updates,
+    is_busy: || {
+        let is_busy = with_app(|app| {
+            !matches!(app.capture, Capture::Idle)
+                || app.recording.is_some()
+                || app.next_editor.is_some()
+                || !app.pins.is_empty()
+                || !app.waiting.is_empty()
+                // These two hold nothing of the user's, and close with the icon.
+                || app.windows.iter().any(|(_, kind)| !matches!(*kind, "settings" | "welcome"))
+        });
+        is_busy != Some(false) || dialog::is_open()
+    },
+    show: |stage| {
+        with_app(|app| {
+            app.tray.show_update(stage);
+            for (window, _) in app.windows.iter().filter(|(_, kind)| *kind == "settings") {
+                window.send(&ToWindow::Update(stage.clone()));
+            }
+        });
+    },
+    failed: |reason| {
+        // The settings window shows it itself.
+        let is_shown = with_app(|app| app.windows.iter().any(|(_, kind)| *kind == "settings"));
+        if is_shown != Some(true) {
+            say("boomrust could not be updated", reason);
+        }
+    },
+    updated: |version| {
+        let text = format!("boomrust is now version {version}");
+        after(1000, move || {
+            tell(capture::under_pointer(), &text);
+        });
+    },
+    restart,
+};
+
+// Capturing
+
+fn count_down(seconds: u32, then: Then) {
+    let timer = with_app(|app| {
+        if !matches!(app.capture, Capture::Idle) || dialog::is_open() {
+            return None;
+        }
+        app.timer += 1;
+        app.capture = Capture::CountingDown(seconds, then);
+        Some(app.timer)
+    });
+    if let Some(Some(timer)) = timer {
+        tick(timer);
+    }
+}
+
+fn tick(timer: u32) {
+    let mt = main_thread();
+    let finished = with_app(|app| {
+        let Capture::CountingDown(left, then) = app.capture else {
+            return None;
+        };
+        if app.timer != timer {
+            return None;
+        }
+        app.notice = None;
+        if left == 0 {
+            app.capture = Capture::Idle;
+            return Some(then);
+        }
+        app.notice = Notice::show(mt, capture::under_pointer(), &left.to_string(), 56.0);
+        app.capture = Capture::CountingDown(left - 1, then);
+        after(1000, move || tick(timer));
+        None
+    });
+    if let Some(Some(then)) = finished {
+        // Give the last number time to leave the screen.
+        after(50, move || start_capture_for(then));
+    }
+}
+
+fn start_capture() {
+    start_capture_for(settings().then);
+}
+
+fn start_capture_for(then: Then) {
+    timing::mark("trigger");
+    if stop_recording(false) {
+        return;
+    }
+    // A dialog would be in the picture, and under the capture screen.
+    if dialog::is_open() {
+        return;
+    }
+    let mt = main_thread();
+    let is_free = with_app(|app| match app.capture {
+        Capture::Idle => true,
+        Capture::CountingDown(..) => {
+            // The shortcut ends a countdown.
+            app.capture = Capture::Idle;
+            app.notice = None;
+            false
+        }
+        Capture::Selecting(_) => false,
+    });
+    if is_free != Some(true) {
+        return;
+    }
+    with_app(|app| {
+        app.notice = None;
+        app.then = then;
+    });
+    show_capture(mt);
+}
+
+fn show_capture(mt: MainThread) {
+    let settings = settings();
+    match capture::take(settings.pointer) {
+        Ok(shot) => {
+            // They may have been changed by hand.
+            use_switches(&settings);
+            log::size("captured", shot.pixels());
+            let name = shot.display_name();
+            let (then, last) =
+                with_app(|app| (app.then, app.last_areas.get(&name))).unwrap_or_default();
+            let options = Options {
+                highlight_windows: settings.highlight_windows,
+                magnifier: settings.magnifier,
+                icon_buttons: settings.icon_buttons,
+                then,
+                // The display may have another size now.
+                last: last.filter(|area| area.is_inside(shot.pixels())),
+            };
+            let screen = match CaptureScreen::open(mt, shot, options, finish) {
+                Ok(screen) => screen,
+                Err(reason) => return say("The screen could not be captured", reason),
+            };
+            timing::mark("window sent");
+            with_app(|app| app.capture = Capture::Selecting(screen));
+            if timing::bench_runs() > 0 {
+                if matches!(timing::bench_outcome(), Outcome::Edit(_)) {
+                    finish(mt, Outcome::Selected);
+                }
+                after(timing::bench_times().2, || {
+                    finish(main_thread(), timing::bench_outcome());
+                });
+            }
+        }
+        Err(reason) => say("The screen could not be captured", reason),
+    }
+}
+
+/// Called from inside the capture screen's own event handlers, so the work starts once
+/// those have returned.
+fn finish(_: MainThread, outcome: Outcome) {
+    run_soon(move || match outcome {
+        Outcome::Selected => prepare_editor(),
+        Outcome::Switched(switch, on) => set_switch(switch, on),
+        outcome => finish_now(outcome),
+    });
+}
+
+fn finish_now(outcome: Outcome) {
+    let mt = main_thread();
+    let screen = with_app(
+        |app| match std::mem::replace(&mut app.capture, Capture::Idle) {
+            Capture::Selecting(screen) => Some(screen),
+            other => {
+                app.capture = other;
+                None
+            }
+        },
+    );
+    let Some(Some(screen)) = screen else {
+        return;
+    };
+    screen.hide();
+    timing::mark("closed");
+    // If it is not needed, dropping it closes its pipe, and that ends it.
+    let next_editor = with_app(|app| app.next_editor.take()).flatten();
+    let area = match outcome {
+        Outcome::Cancel | Outcome::Selected | Outcome::Switched(..) => return,
+        Outcome::Color(color) => {
+            let name = color_text(color).to_uppercase();
+            let frame = screen.shot().display;
+            drop((screen, next_editor));
+            return match clipboard::copy_text(&name) {
+                Ok(()) => tell(frame, &format!("Copied {name}")),
+                Err(reason) => dialog::error(mt, "The color could not be copied", &reason),
+            };
+        }
+        Outcome::Record(area) => {
+            // Windows numbers displays with 32 bits, also where a pointer is longer.
+            let display = screen.shot().display.monitor.0 as usize as u32;
+            remember_area(screen.shot(), area);
+            drop((screen, next_editor));
+            return start_recording(display, area);
+        }
+        Outcome::Copy(area)
+        | Outcome::Save(area)
+        | Outcome::CopyAndSave(area)
+        | Outcome::Pin(area)
+        | Outcome::Edit(area) => area,
+    };
+    remember_area(screen.shot(), area);
+    log::size("selected", (area.width, area.height));
+    let frame = screen.shot().display;
+    let picture = match screen.shot().part(area) {
+        Ok(picture) => picture,
+        Err(reason) => return dialog::error(mt, "The picture could not be read", &reason),
+    };
+    let result = match outcome {
+        Outcome::Edit(_) => {
+            drop(screen);
+            return open_editor(next_editor, picture);
+        }
+        Outcome::Pin(_) => {
+            // It stays where it was on the screen.
+            let place = screen.shot().place_of(area);
+            drop((screen, next_editor));
+            return pin_picture(picture, place);
+        }
+        Outcome::Copy(_) => clipboard::copy_picture(&picture)
+            .map(|()| Some(("Copied", None)))
+            .map_err(|reason| ("The picture could not be copied", reason)),
+        Outcome::Save(_) => save(mt, &picture)
+            .map(|path| path.map(|path| ("Saved", Some(path))))
+            .map_err(|reason| ("The picture could not be saved", reason)),
+        // A cancelled dialog does not take the copy back.
+        _ => match clipboard::copy_picture(&picture) {
+            Ok(()) => save(mt, &picture)
+                .map(|path| match path {
+                    Some(path) => Some(("Copied and saved", Some(path))),
+                    None => Some(("Copied", None)),
+                })
+                .map_err(|reason| ("The picture is copied, but could not be saved", reason)),
+            Err(reason) => Err(("The picture could not be copied", reason)),
+        },
+    };
+    match result {
+        Ok(Some((done, path))) => {
+            drop(screen);
+            timing::mark("done");
+            if let Some(path) = &path {
+                with_app(|app| app.saved(path.clone()));
+            }
+            tell(frame, done);
+            return picture_is_out(path);
+        }
+        // The user changed their mind.
+        Ok(None) => {}
+        Err((title, reason)) => dialog::error(mt, title, &reason),
+    }
+    // This moment can't be captured again, so go back to the selection.
+    screen.show_again();
+    with_app(|app| app.capture = Capture::Selecting(screen));
+    prepare_editor();
+}
+
+fn remember_area(shot: &Shot, area: PixelRect) {
+    let name = shot.display_name();
+    let text = with_app(|app| {
+        let is_new = app.last_areas.get(&name) != Some(area);
+        app.last_areas.set(&name, area);
+        is_new.then(|| app.last_areas.to_text())
+    });
+    if let Some(Some(text)) = text {
+        // The disk can be slow, and forgetting an area is no reason for a message.
+        std::thread::spawn(move || files::replace(&system::last_areas_file(), text.as_bytes()));
+    }
+}
+
+/// Plays the sound and runs the user's command, if there are any. Without a path, the picture
+/// was copied.
+fn picture_is_out(path: Option<PathBuf>) {
+    let settings = settings();
+    if settings.sounds {
+        system::play_sound();
+    }
+    let Some(command) = settings.command else {
+        return;
+    };
+    let copied = path.is_none().then(clipboard::png).flatten();
+    let name = format!("{}.png", files::name_for(system::local_time()));
+    std::thread::spawn(move || {
+        let run = || {
+            let copy = match copied {
+                Some(png) => Some(system::TemporaryFile::new(&name, &png)?),
+                None => None,
+            };
+            let path = path.or_else(|| copy.as_ref().map(|copy| copy.path.clone()));
+            let path = path.ok_or("The copied picture is gone.")?;
+            system::run_user_command(&command, &path)
+        };
+        let result = run();
+        run_soon(move || command_ended(result));
+    });
+}
+
+fn command_ended(result: Result<String, String>) {
+    match result {
+        Ok(output) => {
+            if let Some(link) = command::link(&output) {
+                match clipboard::copy_text(link) {
+                    Ok(()) => tell(capture::under_pointer(), "Link copied"),
+                    Err(reason) => say("The link could not be copied", reason),
+                }
+            }
+        }
+        Err(reason) => say("Your command did not work", reason),
+    }
+}
+
+/// Saves to the chosen folder, or asks. `None` means that the user cancelled.
+fn save(mt: MainThread, picture: &Picture) -> Result<Option<PathBuf>, String> {
+    let settings = settings();
+    let time = system::local_time();
+    let target = match &settings.folder {
+        Some(folder) => Target::Folder(folder.clone(), time),
+        None => {
+            let name = files::name_for(time);
+            let folder = settings.last_folder.as_deref();
+            let Some(path) = dialog::save_path(mt, &name, settings.format, folder) else {
+                return Ok(None);
+            };
+            system::settings_file().remember_choice(&path, &settings);
+            Target::File(path)
+        }
+    };
+    files::save(picture, &target, settings.format, settings.jpeg_quality).map(Some)
+}
+
+// Recording
+
+fn start_recording(display: u32, area: PixelRect) {
+    let path = system::recording_file();
+    save_leftover_recording();
+    let settings = settings();
+    let what = Recording {
+        sound: settings.record_sound,
+        microphone: settings.record_microphone,
+        ..Recording::new(display, area, 1.0)
+    };
+    let started = with_app(|app| {
+        app.recordings += 1;
+        let number = app.recordings;
+        app.recording = Some(Running {
+            number,
+            recorder: Recorder::start(number, &what, &path, |number, news| {
+                recording_news(number, news);
+                show_waiting();
+            })?,
+            what,
+            frame: None,
+            since: None,
+            is_stopped: false,
+            then_quit: false,
+            problem: None,
+        });
+        app.tray.show_recording(Some(0));
+        Ok::<_, String>(())
+    });
+    if let Some(Err(reason)) = started {
+        dialog::error(main_thread(), "The recording could not start", &reason);
+    }
+}
+
+fn recording_news(number: u32, news: News) {
+    match news {
+        News::Started => {
+            with_app(|app| {
+                if let Some(running) = &mut app.recording
+                    && running.number == number
+                {
+                    // Not if it was stopped in the meantime.
+                    if !running.is_stopped {
+                        running.frame = RecordingFrame::show(main_thread(), &running.what);
+                    }
+                    running.since = Some(Instant::now());
+                }
+            });
+            show_recorded_time(number);
+        }
+        News::Ended(None) => recording_ended(number),
+        News::Ended(problem) => {
+            with_app(|app| {
+                if let Some(running) = &mut app.recording
+                    && running.number == number
+                {
+                    running.frame = None;
+                    running.problem = running.problem.take().or(problem);
+                }
+            });
+            // The recorder has ended, so nothing changes the file any more.
+            recording_ended(number);
+        }
+    }
+}
+
+/// The displays may have another size or place now, or be gone.
+fn move_recording_frame() {
+    with_app(|app| {
+        if let Some(running) = &mut app.recording
+            && running.frame.take().is_some()
+        {
+            running.frame = RecordingFrame::show(main_thread(), &running.what);
+        }
+    });
+}
+
+/// Returns false if there is no recording.
+fn stop_recording(then_quit: bool) -> bool {
+    with_app(|app| {
+        let Some(running) = &mut app.recording else {
+            return false;
+        };
+        running.then_quit |= then_quit;
+        running.is_stopped = true;
+        running.frame = None;
+        running.recorder.stop();
+        let number = running.number;
+        // In case Windows never finishes the file.
+        after(20_000, move || recording_ended(number));
+        true
+    }) == Some(true)
+}
+
+/// Runs once a second, only while a recording runs.
+fn show_recorded_time(number: u32) {
+    with_app(|app| {
+        if let Some(running) = &app.recording
+            && running.number == number
+            && let Some(since) = running.since
+        {
+            app.tray.show_recording(Some(since.elapsed().as_secs()));
+            after(1000, move || show_recorded_time(number));
+        }
+    });
+}
+
+fn recording_ended(number: u32) {
+    let ended = with_app(|app| {
+        let ended = app.recording.take_if(|running| running.number == number);
+        if ended.is_some() {
+            app.tray.show_recording(None);
+        }
+        ended
+    });
+    let Some(Some(running)) = ended else {
+        return;
+    };
+    let mt = main_thread();
+    let path = system::recording_file();
+    if is_complete(&path) {
+        if let Some(reason) = running.problem {
+            let text = format!("What was recorded until then is fine.\n\n{reason}");
+            dialog::error(mt, "The recording stopped early", &text);
+        }
+        save_recording(&path);
+    } else {
+        let reason = running
+            .problem
+            .unwrap_or_else(|| "Windows gave no reason.".into());
+        let is_empty = std::fs::metadata(&path).map_or(true, |file| file.len() == 0);
+        if is_empty {
+            dialog::error(mt, "Nothing was recorded", &reason);
+        } else {
+            let text =
+                format!("boomrust looks for the finished video again when it starts.\n\n{reason}");
+            dialog::error(mt, "Windows has not finished the video", &text);
+        }
+    }
+    if running.then_quit {
+        quit();
+    }
+}
+
+fn is_complete(path: &Path) -> bool {
+    std::fs::File::open(path).is_ok_and(|mut file| files::is_complete_video(&mut file))
+}
+
+/// boomrust may have been ended before the user could save a recording. An unfinished video
+/// can't be played, so it is deleted.
+fn save_leftover_recording() {
+    let path = system::recording_file();
+    if is_complete(&path) {
+        save_recording(&path);
+    } else {
+        let _ = std::fs::remove_file(&path);
+    }
+}
+
+/// Moves a recording to the chosen folder, or asks. It is deleted only if the user says so.
+fn save_recording(path: &Path) {
+    let mt = main_thread();
+    let name = files::name_for(system::local_time());
+    let mut saved = settings()
+        .folder
+        .map(|folder| files::move_new(path, &folder, &name));
+    loop {
+        match saved {
+            Some(Ok(new)) => {
+                tell(capture::under_pointer(), "Saved");
+                if settings().sounds {
+                    system::play_sound();
+                }
+                with_app(|app| app.saved(new));
+                return;
+            }
+            Some(Err(reason)) => {
+                dialog::error(mt, "The recording could not be saved there", &reason);
+            }
+            None => {}
+        }
+        let settings = settings();
+        let folder = settings.last_folder.as_deref();
+        saved = match dialog::save_video_path(mt, &name, folder) {
+            Some(new) => {
+                system::settings_file().remember_choice(&new, &settings);
+                Some(files::move_to(path, &new).map(|()| new))
+            }
+            None => {
+                let keep = dialog::choose(
+                    mt,
+                    "Delete this recording?",
+                    "It is not saved yet.",
+                    "Save…",
+                    "Delete",
+                );
+                if !keep {
+                    let _ = std::fs::remove_file(path);
+                    return;
+                }
+                None
+            }
+        };
+    }
+}
+
+/// Shows for a moment that something is done, unless the user turned that off.
+fn tell(screen: Display, text: &str) {
+    if !settings().confirmations {
+        return;
+    }
+    let mt = main_thread();
+    let timer = with_app(|app| {
+        app.timer += 1;
+        app.notice = Notice::show(mt, screen, text, 20.0);
+        app.timer
+    });
+    after(1200, move || {
+        with_app(|app| {
+            if Some(app.timer) == timer {
+                app.notice = None;
+            }
+        });
+    });
+}
+
+impl App {
+    fn saved(&mut self, path: PathBuf) {
+        // Without this file, only the next start does not know the path.
+        let _ = system::write_path(&system::last_saved_file(), &path);
+        self.last_saved = Some(path);
+        self.tray.enable_last_saved();
+    }
+}
+
+fn bench_capture(runs_left: u32) {
+    if runs_left > 1 {
+        after(timing::bench_times().1, move || {
+            bench_capture(runs_left - 1)
+        });
+    }
+    start_capture();
+}

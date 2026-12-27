@@ -1,0 +1,493 @@
+//! Shows the global shortcuts and lets the user change them by pressing new keys.
+//!
+//! The menu bar process owns the shortcut. After a change it reports when the new keys
+//! arrive, because another app may catch them without the system saying so.
+
+use gpui::{
+    Context, Div, FontWeight, KeystrokeEvent, Role, Subscription, Window, div, prelude::*, px,
+};
+
+use super::{
+    controls::{
+        self, CONTROL, Caps, Colors, INNER_CORNER, button, callout, keycaps, main_button, words,
+    },
+    outside::Shared,
+};
+use crate::{
+    core::{
+        message::{FromWindow, ToWindow},
+        settings::Change,
+        shortcut::{Keeper, Purpose, Shortcut},
+        words,
+    },
+    platform,
+};
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Step {
+    Resting,
+    /// Waiting for new keys.
+    Listening,
+    /// The menu bar is asking the system for these keys.
+    Asking(Shortcut),
+    /// The user should press them once.
+    Trying(Shortcut),
+    Works,
+}
+
+pub struct ShortcutField {
+    outside: Shared,
+    /// The ones to show here.
+    purposes: &'static [Purpose],
+    shortcuts: [Option<Shortcut>; 3],
+    /// The one that the step is about.
+    changing: Purpose,
+    step: Step,
+    error: Option<String>,
+    /// Shown keys that the system keeps for itself.
+    taken: Option<Shortcut>,
+    keeper: Keeper,
+    /// What the desktop calls the keys, once it has said so.
+    kept: Option<[Option<String>; 3]>,
+    /// Sees keys before any command does.
+    listener: Option<Subscription>,
+}
+
+impl ShortcutField {
+    pub fn new(
+        outside: Shared,
+        purposes: &'static [Purpose],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        // The user comes back to this window after changing the system's settings.
+        cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() {
+                this.check(cx);
+            }
+        })
+        .detach();
+        let settings = outside.settings_file().load().settings;
+        let mut this = Self {
+            taken: None,
+            keeper: outside.keeper(),
+            kept: None,
+            purposes,
+            shortcuts: Purpose::ALL.map(|purpose| settings.shortcut_for(purpose)),
+            changing: Purpose::Choose,
+            outside,
+            step: Step::Resting,
+            error: None,
+            listener: None,
+        };
+        this.check(cx);
+        this
+    }
+
+    /// The keys the user sees.
+    fn shown(&self, purpose: Purpose) -> Option<Shortcut> {
+        match self.step {
+            Step::Asking(shortcut) | Step::Trying(shortcut) if purpose == self.changing => {
+                Some(shortcut)
+            }
+            _ => self.shortcuts[purpose as usize],
+        }
+    }
+
+    fn check(&mut self, cx: &mut Context<Self>) {
+        if self.keeper != Keeper::Boomrust {
+            return cx.notify();
+        }
+        self.taken = self
+            .purposes
+            .iter()
+            .filter_map(|purpose| self.shown(*purpose))
+            .find(|shortcut| self.outside.is_used_by_system(*shortcut));
+        cx.notify();
+    }
+
+    /// Turns off one that is not needed.
+    fn remove(&mut self, purpose: Purpose, cx: &mut Context<Self>) {
+        if self.is_active() {
+            self.stop(cx);
+        }
+        self.step = Step::Resting;
+        self.error = None;
+        match self
+            .outside
+            .settings_file()
+            .save(&Change::Shortcut(purpose, None))
+        {
+            Ok(()) => {
+                self.shortcuts[purpose as usize] = None;
+                self.outside.send(FromWindow::DropShortcut(purpose));
+            }
+            Err(reason) => self.error = Some(format!("This could not be saved: {reason}")),
+        }
+        self.check(cx);
+    }
+
+    /// The main shortcut for a picture of it, if boomrust is sure of it.
+    pub fn keys(&self) -> Option<String> {
+        let keys = || self.shown(Purpose::Choose).unwrap_or_default().symbols();
+        (self.keeper == Keeper::Boomrust).then(keys)
+    }
+
+    pub fn keeper(&self) -> Keeper {
+        self.keeper
+    }
+
+    /// Whether the main shortcut can't work until the user does something.
+    pub fn needs_help(&self) -> bool {
+        self.taken.is_some() || self.error.is_some()
+    }
+
+    fn is_active(&self) -> bool {
+        !matches!(self.step, Step::Resting | Step::Works)
+    }
+
+    #[cfg(test)]
+    pub fn step(&self) -> &Step {
+        &self.step
+    }
+
+    #[cfg(test)]
+    pub fn error(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+
+    fn listen(&mut self, purpose: Purpose, cx: &mut Context<Self>) {
+        if self.is_active() {
+            self.stop(cx);
+        }
+        self.error = None;
+        self.changing = purpose;
+        self.outside.send(FromWindow::PauseShortcut);
+        self.step = Step::Listening;
+        let this = cx.weak_entity();
+        self.listener = Some(cx.intercept_keystrokes(move |event, _, cx| {
+            cx.stop_propagation();
+            let _ = this.update(cx, |field, cx| field.pressed(event, cx));
+        }));
+        cx.notify();
+    }
+
+    fn pressed(&mut self, event: &KeystrokeEvent, cx: &mut Context<Self>) {
+        if self.step != Step::Listening {
+            return;
+        }
+        let held = event.keystroke.modifiers;
+        if event.keystroke.key == "escape" && !held.modified() {
+            return self.stop(cx);
+        }
+        let key = self.outside.pressed_key().unwrap_or(&event.keystroke.key);
+        match Shortcut::new(held.platform, held.control, held.alt, held.shift, key) {
+            Ok(shortcut) => self.ask(self.changing, shortcut, cx),
+            Err(reason) => {
+                self.error = Some(reason);
+                cx.notify();
+            }
+        }
+    }
+
+    fn ask(&mut self, purpose: Purpose, shortcut: Shortcut, cx: &mut Context<Self>) {
+        self.listener = None;
+        self.error = None;
+        self.changing = purpose;
+        self.step = Step::Asking(shortcut);
+        self.outside
+            .send(FromWindow::TryShortcut(purpose, shortcut));
+        self.check(cx);
+    }
+
+    /// Goes back to the shortcut from before.
+    fn stop(&mut self, cx: &mut Context<Self>) {
+        self.listener = None;
+        self.error = None;
+        self.step = Step::Resting;
+        self.outside.send(FromWindow::ResumeShortcut);
+        self.check(cx);
+    }
+
+    /// News from the menu bar.
+    pub fn hear(&mut self, message: ToWindow, cx: &mut Context<Self>) {
+        match (message, &self.step) {
+            (ToWindow::ShortcutIs(purpose, keys), _) => {
+                self.kept.get_or_insert_default()[purpose as usize] = keys;
+            }
+            (ToWindow::ShortcutReady, Step::Asking(shortcut)) => {
+                self.step = Step::Trying(*shortcut);
+            }
+            (ToWindow::ShortcutRefused(reason), Step::Asking(shortcut)) => {
+                let old = self.shortcuts[self.changing as usize].map(Shortcut::symbols);
+                let old = old.map_or("nothing changed".into(), |old| format!("{old} still works"));
+                self.error = Some(format!(
+                    "{} can't be used, so {old}. {reason}",
+                    shortcut.symbols()
+                ));
+                self.step = Step::Resting;
+            }
+            // boomrust has just started and could not use it.
+            (ToWindow::ShortcutFailed(purpose, reason), Step::Resting) => {
+                let shortcut = self.shortcuts[purpose as usize].unwrap_or_default();
+                let other = if self.outside.has_tray() {
+                    format!("capture from the {} icon", words::TRAY)
+                } else {
+                    format!("use the command {}", self.outside.capture_command())
+                };
+                self.error = Some(format!(
+                    "{} does not work now. {reason} Choose other keys, or {other}.",
+                    shortcut.symbols()
+                ));
+            }
+            (ToWindow::ShortcutArrived, Step::Trying(shortcut)) => {
+                let shortcut = *shortcut;
+                self.outside.send(FromWindow::KeepShortcut);
+                self.step = Step::Works;
+                self.shortcuts[self.changing as usize] = Some(shortcut);
+                let change = Change::Shortcut(self.changing, Some(shortcut));
+                if let Err(reason) = self.outside.settings_file().save(&change) {
+                    self.error = Some(format!(
+                        "The shortcut works now, but could not be saved: {reason}"
+                    ));
+                }
+            }
+            _ => {}
+        }
+        self.check(cx);
+    }
+}
+
+const SYSTEM_KEYS_HELP: &str = if cfg!(windows) {
+    "Until you turn that off, boomrust may not get it. For the Print Screen key alone, turn off \
+     “Use the Print screen key to open screen capture” in Keyboard Settings. Windows keeps its \
+     other shortcuts, so choose other keys here."
+} else {
+    "Until you turn that off, boomrust can't use it. In Keyboard Settings, click Keyboard \
+     Shortcuts, then Screenshots, and turn it off. Or choose other keys here."
+};
+
+/// What a shortcut does, and what to call it in a button's name.
+fn describe(purpose: Purpose) -> (&'static str, &'static str) {
+    match purpose {
+        Purpose::Choose => ("Capture", "the shortcut"),
+        Purpose::Copy => ("Capture and copy", "the copy shortcut"),
+        Purpose::Save => ("Capture and save", "the save shortcut"),
+    }
+}
+
+impl ShortcutField {
+    fn row(&self, purpose: Purpose, colors: Colors, cx: &mut Context<Self>) -> Div {
+        let (label, name) = describe(purpose);
+        let is_active = self.is_active() && self.changing == purpose;
+        let is_listening = is_active && self.step == Step::Listening;
+        let shown = self.shown(purpose);
+        let keys = match shown.filter(|_| !is_listening) {
+            Some(shortcut) => keycaps(label, shortcut.symbols(), Caps::Small, colors),
+            None if is_listening => words(label, "Press new keys")
+                .h(px(24.0))
+                .px(px(8.0))
+                .flex()
+                .items_center()
+                .rounded(px(INNER_CORNER))
+                .border_1()
+                .border_color(colors.focus),
+            None => words(label, "None").text_color(colors.quiet),
+        };
+        let keys = keys.aria_description(label);
+        let button = |id: &'static str, text: &'static str, verb: &str| {
+            button((id, purpose as usize), text, colors).aria_label(format!("{verb} {name}"))
+        };
+        let mut buttons = Vec::new();
+        if is_active {
+            buttons.push(
+                button("stop", "Cancel", "Do not change")
+                    .on_click(cx.listener(|this, _, _, cx| this.stop(cx))),
+            );
+        } else {
+            match shown {
+                Some(shortcut) if purpose == Purpose::Choose => buttons.push(
+                    button("test", "Test", "Test").on_click(cx.listener(move |this, _, _, cx| {
+                        this.ask(purpose, shortcut, cx);
+                    })),
+                ),
+                Some(_) => buttons.push(
+                    button("remove", "Remove", "Remove")
+                        .on_click(cx.listener(move |this, _, _, cx| this.remove(purpose, cx))),
+                ),
+                None => {}
+            }
+        }
+        if !is_listening {
+            let text = if shown.is_some() { "Change" } else { "Set" };
+            buttons.push(
+                button("change", text, "Change")
+                    .on_click(cx.listener(move |this, _, _, cx| this.listen(purpose, cx))),
+            );
+        }
+        div()
+            .flex()
+            .items_center()
+            .min_h(px(CONTROL))
+            .child(div().flex_1().child(label))
+            .child(keys)
+            .child(div().flex().ml(px(12.0)).gap(px(8.0)).children(buttons))
+    }
+}
+
+/// Where boomrust can't set the shortcuts itself.
+impl ShortcutField {
+    fn of_desktop(&self, colors: Colors) -> Div {
+        let row = |purpose: &Purpose| {
+            let (label, _) = describe(*purpose);
+            let keys = self
+                .kept
+                .as_ref()
+                .map(|kept| kept[*purpose as usize].clone());
+            let text = match keys {
+                None => "Asking the desktop…".into(),
+                Some(None) => "None".into(),
+                Some(Some(keys)) => keys,
+            };
+            div()
+                .flex()
+                .items_center()
+                .min_h(px(CONTROL))
+                .child(div().flex_1().child(label))
+                .child(words(label, text).text_color(colors.quiet))
+                .into_any_element()
+        };
+        let rows: Vec<_> = self.purposes.iter().map(row).collect();
+        let has_none = |kept: &[Option<String>; 3]| kept.iter().all(Option::is_none);
+        let advice = match &self.kept {
+            None => "Your desktop asks whether boomrust may have this shortcut. Allow it.",
+            Some(kept) if has_none(kept) => {
+                "Your desktop has no keys for boomrust. It asks again when boomrust starts the next \
+                 time."
+            }
+            Some(_) => {
+                "Your desktop keeps these shortcuts. Change them in its settings, where it lists \
+                 boomrust."
+            }
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .child(div().children(controls::rows(rows, colors)))
+            .child(words("shortcut-advice", advice).text_color(colors.quiet))
+    }
+
+    fn of_user(&self, colors: Colors, cx: &mut Context<Self>) -> Div {
+        let (steps, command) = self.outside.shortcut_steps();
+        let copy = command.clone();
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(12.0))
+            .child(words("shortcut-steps", steps))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.0))
+                    .child(
+                        words("capture-command", command)
+                            .min_w_0()
+                            .font_family(platform::text::fixed_width()),
+                    )
+                    .child(
+                        button("copy-command", "Copy", colors)
+                            .aria_label("Copy the command")
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.error = this.outside.copy_text(&copy).err();
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .child(
+                words(
+                    "shortcut-advice",
+                    format!(
+                        "On other desktops, boomrust uses {}. Add --copy or --save to the command \
+                         to copy or save at once.",
+                        Shortcut::default().symbols()
+                    ),
+                )
+                .text_color(colors.quiet),
+            )
+            .children(self.error.clone().map(|error| {
+                words("shortcut-error", error)
+                    .role(Role::Alert)
+                    .text_color(colors.error)
+            }))
+    }
+}
+
+impl Render for ShortcutField {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = Colors::of(window);
+        match self.keeper {
+            Keeper::Boomrust => {}
+            Keeper::Desktop => return self.of_desktop(colors),
+            Keeper::User => return self.of_user(colors, cx),
+        }
+        let advice = match &self.step {
+            Step::Resting => None,
+            Step::Listening => Some(if cfg!(target_os = "macos") {
+                "Hold ⌘, ⌃ or ⌥ and press a key. Esc changes nothing.".into()
+            } else {
+                "Hold Ctrl or Alt and press a key. Esc changes nothing.".into()
+            }),
+            Step::Asking(_) => Some(format!("Asking {}…", words::SYSTEM)),
+            Step::Trying(shortcut) => Some(format!(
+                "Now press {} once, to check that it arrives. If nothing happens, another app \
+                 catches it, so choose other keys.",
+                shortcut.symbols()
+            )),
+            Step::Works => self.shortcuts[self.changing as usize]
+                .map(|shortcut| format!("{} works.", shortcut.symbols())),
+        };
+        let taken = self.taken.filter(|_| self.step != Step::Listening);
+        let is_taken = taken.is_some();
+        let taken =
+            taken.map(|shortcut| format!("{} uses {} itself", words::SYSTEM, shortcut.symbols()));
+        let rows: Vec<_> = self
+            .purposes
+            .iter()
+            .map(|purpose| self.row(*purpose, colors, cx).into_any_element())
+            .collect();
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .child(div().children(controls::rows(rows, colors)))
+            .children(taken.map(|taken| {
+                callout(colors)
+                    .child(
+                        words("shortcut-taken", taken)
+                            .role(Role::Status)
+                            .font_weight(FontWeight::SEMIBOLD),
+                    )
+                    .child(words("shortcut-steps", SYSTEM_KEYS_HELP))
+                    .child(
+                        main_button("open-keyboard", "Open Keyboard Settings", colors)
+                            .mt(px(4.0))
+                            .on_click(
+                                cx.listener(|this, _, _, _| this.outside.open_keyboard_settings()),
+                            ),
+                    )
+            }))
+            .children(advice.filter(|_| !is_taken).map(|advice: String| {
+                words("shortcut-advice", advice)
+                    .role(Role::Status)
+                    .text_color(colors.quiet)
+            }))
+            .children(self.error.clone().map(|error| {
+                words("shortcut-error", error)
+                    .role(Role::Alert)
+                    .text_color(colors.error)
+            }))
+    }
+}

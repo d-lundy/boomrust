@@ -1,0 +1,253 @@
+//! What the windows need from the rest of the computer. Tests use a stand-in, so they never
+//! touch the clipboard, the disk or the real settings.
+
+#[cfg(not(target_os = "linux"))]
+use std::future::ready;
+use std::{
+    io::{Write, stdout},
+    path::{Path, PathBuf},
+    pin::Pin,
+    rc::Rc,
+};
+
+use crate::{
+    core::{
+        files::{self, Format, LocalTime},
+        message::{self, FromWindow},
+        picture::Picture,
+        settings::SettingsFile,
+        shortcut::{Keeper, Shortcut},
+    },
+    platform::{self, permission::Permission},
+};
+
+pub type Shared = Rc<dyn Outside>;
+
+/// What the user says to a question, later or already now.
+pub type Answer<T> = Pin<Box<dyn Future<Output = Option<T>>>>;
+
+pub trait Outside {
+    fn settings_file(&self) -> SettingsFile;
+    /// Tells the menu bar process something.
+    fn send(&self, message: FromWindow);
+    fn copy_picture(&self, picture: &Picture) -> Result<(), String>;
+    /// Keeps the picture on top of all windows, even after this one is closed.
+    fn pin(&self, picture: &Picture) -> Result<(), String>;
+    fn paste_picture(&self) -> Result<Picture, String>;
+    fn copy_text(&self, text: &str) -> Result<(), String>;
+    /// The function that reads text in a picture. It runs in the background.
+    fn recognize(&self) -> fn(&Picture) -> Result<String, String>;
+    /// Asks the user where to save. The path always has a known extension.
+    fn ask_where_to_save(
+        &self,
+        name: &str,
+        format: Format,
+        folder: Option<&Path>,
+    ) -> Answer<PathBuf>;
+    /// Asks for a shell command. `None` means that the user cancelled.
+    fn ask_for_command(&self, now: &str) -> Answer<String>;
+    fn local_time(&self) -> LocalTime;
+    /// The key of the event that is being handled, by its place on the keyboard.
+    fn pressed_key(&self) -> Option<&'static str>;
+    /// Whether the system keeps this shortcut for itself.
+    fn is_used_by_system(&self, shortcut: Shortcut) -> bool;
+    fn open_keyboard_settings(&self);
+    /// Who decides which keys capture.
+    fn keeper(&self) -> Keeper;
+    /// What a shortcut of the desktop has to run, if the user has to make it.
+    fn capture_command(&self) -> String;
+    /// Where the user adds a shortcut in this desktop, and what has to go there.
+    fn shortcut_steps(&self) -> (&'static str, String);
+    /// Whether the desktop only gives one picture of all displays.
+    fn has_one_picture(&self) -> bool;
+    /// Whether the desktop asks which display a recording may show.
+    fn asks_for_display(&self) -> bool;
+    /// Whether the desktop has a place for the icon.
+    fn has_tray(&self) -> bool;
+    fn log_file(&self) -> PathBuf;
+    /// Opens the settings file in the user's text editor.
+    fn open_settings_file(&self) -> Result<(), String>;
+    /// The function that checks the permission. It can take a moment, so it runs in the
+    /// background.
+    fn permission(&self) -> fn() -> Permission;
+    fn request_permission(&self);
+    /// Whether this boomrust can look for a newer version.
+    fn has_updates(&self) -> bool;
+    fn starts_at_login(&self) -> bool;
+    fn set_start_at_login(&self, on: bool) -> Result<(), String>;
+}
+
+pub struct Computer;
+
+impl Outside for Computer {
+    fn settings_file(&self) -> SettingsFile {
+        platform::system::settings_file()
+    }
+
+    fn send(&self, message: FromWindow) {
+        // If the menu bar process is gone, there is nobody left to tell.
+        let mut out = stdout().lock();
+        let _ = writeln!(out, "{}", message.to_line()).and_then(|()| out.flush());
+    }
+
+    fn pin(&self, picture: &Picture) -> Result<(), String> {
+        // The menu bar process shows it, because this one ends with its window.
+        let mut out = stdout().lock();
+        writeln!(out, "{}", FromWindow::Pin.to_line())
+            .and_then(|()| message::write_picture(&mut out, picture))
+            .map_err(|error| files::reason(&error))
+    }
+
+    fn copy_picture(&self, picture: &Picture) -> Result<(), String> {
+        platform::clipboard::copy_picture(picture)
+    }
+
+    fn paste_picture(&self) -> Result<Picture, String> {
+        platform::clipboard::picture()
+    }
+
+    fn copy_text(&self, text: &str) -> Result<(), String> {
+        platform::clipboard::copy_text(text)
+    }
+
+    fn recognize(&self) -> fn(&Picture) -> Result<String, String> {
+        platform::recognize
+    }
+
+    fn ask_where_to_save(
+        &self,
+        name: &str,
+        format: Format,
+        folder: Option<&Path>,
+    ) -> Answer<PathBuf> {
+        #[cfg(target_os = "linux")]
+        return Box::pin(platform::dialog::save_path_later(name, format, folder));
+        #[cfg(not(target_os = "linux"))]
+        Box::pin(ready(platform::dialog::save_path(
+            platform::main_thread(),
+            name,
+            format,
+            folder,
+        )))
+    }
+
+    fn ask_for_command(&self, now: &str) -> Answer<String> {
+        const TITLE: &str = "Run a command after each copy or save";
+        const TEXT: &str = "\"$1\" is the path of the picture. If the command prints a link, boomrust copies it. \
+             After a copy, the file is temporary and is deleted when the command ends.\n\n\
+             For example: cp \"$1\" ~/Desktop";
+        #[cfg(target_os = "linux")]
+        return Box::pin(platform::dialog::ask_text(TITLE, TEXT, now));
+        #[cfg(not(target_os = "linux"))]
+        Box::pin(ready(platform::dialog::ask_text(
+            platform::main_thread(),
+            TITLE,
+            TEXT,
+            now,
+        )))
+    }
+
+    fn local_time(&self) -> LocalTime {
+        platform::system::local_time()
+    }
+
+    fn pressed_key(&self) -> Option<&'static str> {
+        platform::keyboard::pressed_key(platform::main_thread())
+    }
+
+    fn is_used_by_system(&self, shortcut: Shortcut) -> bool {
+        platform::keyboard::is_used_by_system(shortcut)
+    }
+
+    fn open_keyboard_settings(&self) {
+        platform::keyboard::open_settings();
+    }
+
+    #[cfg(target_os = "linux")]
+    fn keeper(&self) -> Keeper {
+        platform::desktop_keys::keeper()
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn keeper(&self) -> Keeper {
+        Keeper::Boomrust
+    }
+
+    #[cfg(target_os = "linux")]
+    fn capture_command(&self) -> String {
+        platform::system::capture_command()
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn capture_command(&self) -> String {
+        "boomrust capture".into()
+    }
+
+    #[cfg(target_os = "linux")]
+    fn shortcut_steps(&self) -> (&'static str, String) {
+        platform::system::shortcut_steps()
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn shortcut_steps(&self) -> (&'static str, String) {
+        ("", self.capture_command())
+    }
+
+    #[cfg(target_os = "linux")]
+    fn has_one_picture(&self) -> bool {
+        platform::system::has_wayland() && platform::system::desktop_is("GNOME")
+    }
+
+    #[cfg(target_os = "linux")]
+    fn asks_for_display(&self) -> bool {
+        platform::system::has_wayland()
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn asks_for_display(&self) -> bool {
+        false
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn has_one_picture(&self) -> bool {
+        false
+    }
+
+    #[cfg(target_os = "linux")]
+    fn has_tray(&self) -> bool {
+        platform::has_panel()
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn has_tray(&self) -> bool {
+        true
+    }
+
+    fn log_file(&self) -> PathBuf {
+        platform::system::log_file()
+    }
+
+    fn open_settings_file(&self) -> Result<(), String> {
+        platform::system::open_text(self.settings_file().path())
+    }
+
+    fn permission(&self) -> fn() -> Permission {
+        platform::permission::check
+    }
+
+    fn request_permission(&self) {
+        platform::permission::request();
+    }
+
+    fn has_updates(&self) -> bool {
+        platform::updates_exist()
+    }
+
+    fn starts_at_login(&self) -> bool {
+        platform::login::is_on()
+    }
+
+    fn set_start_at_login(&self, on: bool) -> Result<(), String> {
+        platform::login::set(on)
+    }
+}

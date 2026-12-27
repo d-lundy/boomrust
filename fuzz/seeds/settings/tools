@@ -1,0 +1,10 @@
+shortcut = "ctrl+shift+x"
+folder = "/tmp"
+format = "jpeg"
+jpeg_quality = 80
+# keep me
+highlight_windows = true
+last_tool = "hide"
+[tools.pen]
+color = "#ff0000"
+size = 4

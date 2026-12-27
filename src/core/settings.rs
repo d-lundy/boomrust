@@ -1,0 +1,945 @@
+//! The settings file: TOML that the user may also edit by hand.
+//!
+//! Saving changes one value and leaves comments, order and unknown entries alone.
+
+use std::{
+    fs::{self, File, OpenOptions},
+    io::{self, Read},
+    path::{Path, PathBuf},
+};
+
+use toml_edit::{DocumentMut, Item, Table, value};
+
+use super::{
+    document::{Color, Font},
+    files::{self, Format},
+    shortcut::{Purpose, Shortcut, Then},
+    style::{Dash, HIGHLIGHT, Heads, MOST_CORNERS, OPACITIES, Part, Style},
+};
+
+const MAX_BYTES: u64 = 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Tool {
+    Pen,
+    Highlighter,
+    Arrow,
+    Rectangle,
+    Text,
+    Hide,
+    Ellipse,
+    Marker,
+    Spotlight,
+    Line,
+}
+
+impl Tool {
+    pub const ALL: [Self; 10] = [
+        Self::Pen,
+        Self::Highlighter,
+        Self::Arrow,
+        Self::Rectangle,
+        Self::Text,
+        Self::Hide,
+        Self::Ellipse,
+        Self::Marker,
+        Self::Spotlight,
+        Self::Line,
+    ];
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::Pen => "pen",
+            Self::Highlighter => "highlighter",
+            Self::Arrow => "arrow",
+            Self::Rectangle => "rectangle",
+            Self::Text => "text",
+            Self::Hide => "hide",
+            Self::Ellipse => "ellipse",
+            Self::Marker => "marker",
+            Self::Spotlight => "spotlight",
+            Self::Line => "line",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ToolStyle {
+    pub color: Color,
+    pub size: f32,
+    pub style: Style,
+}
+
+const LONGEST_FONT: usize = 200;
+pub const SIZES: std::ops::RangeInclusive<f32> = 1.0..=400.0;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Settings {
+    pub shortcut: Shortcut,
+    /// Shortcuts that copy or save at once.
+    pub copy_shortcut: Option<Shortcut>,
+    pub save_shortcut: Option<Shortcut>,
+    /// What the main shortcut does with a selection.
+    pub then: Then,
+    /// Seconds to wait after a shortcut.
+    pub delay: u32,
+    pub highlight_windows: bool,
+    pub magnifier: bool,
+    /// Whether pictures show the mouse pointer.
+    pub pointer: bool,
+    /// Whether the capture screen's buttons are icons.
+    pub icon_buttons: bool,
+    /// Whether to say "Copied" and "Saved".
+    pub confirmations: bool,
+    pub sounds: bool,
+    pub dock_icon: bool,
+    /// Whether to write times and sizes to a file, to look for problems.
+    pub log: bool,
+    /// Whether to look for a newer version once a day. The only thing that uses the network.
+    pub updates: bool,
+    /// Whether recordings have the computer's sound, and the microphone.
+    pub record_sound: bool,
+    pub record_microphone: bool,
+    /// The user's own shell command, which runs after each copy or save.
+    pub command: Option<String>,
+    /// Where to save. `None` asks every time.
+    pub folder: Option<PathBuf>,
+    /// Where the last file went that boomrust asked about.
+    pub last_folder: Option<PathBuf>,
+    pub format: Format,
+    pub jpeg_quality: u8,
+    /// The tool that the editor starts with.
+    pub last_tool: Tool,
+    /// For the text tool.
+    pub font: Font,
+    tools: [ToolStyle; 10],
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        let style = |color, size| ToolStyle {
+            color,
+            size,
+            style: Style::default(),
+        };
+        const RED: Color = [255, 59, 48];
+        Self {
+            shortcut: Shortcut::default(),
+            copy_shortcut: None,
+            save_shortcut: None,
+            then: Then::Choose,
+            delay: 0,
+            highlight_windows: true,
+            magnifier: true,
+            pointer: false,
+            icon_buttons: false,
+            confirmations: true,
+            sounds: false,
+            dock_icon: false,
+            log: false,
+            updates: false,
+            record_sound: false,
+            record_microphone: false,
+            command: None,
+            folder: None,
+            last_folder: None,
+            format: Format::Png,
+            jpeg_quality: 90,
+            last_tool: Tool::Arrow,
+            font: Font::default(),
+            tools: [
+                style(RED, 4.0),
+                ToolStyle {
+                    style: Style {
+                        opacity: HIGHLIGHT,
+                        ..Style::default()
+                    },
+                    ..style([255, 204, 0], 24.0)
+                },
+                style(RED, 4.0),
+                style(RED, 4.0),
+                style(RED, 24.0),
+                style([0, 0, 0], 8.0),
+                style(RED, 4.0),
+                style(RED, 36.0),
+                style(RED, 4.0),
+                ToolStyle {
+                    style: Style {
+                        heads: Heads::None,
+                        ..Style::default()
+                    },
+                    ..style(RED, 4.0)
+                },
+            ],
+        }
+    }
+}
+
+/// One change to save.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Change {
+    /// `None` turns a shortcut off. The first one is always on.
+    Shortcut(Purpose, Option<Shortcut>),
+    Then(Then),
+    Delay(u32),
+    Switch(Switch, bool),
+    Command(Option<String>),
+    Folder(Option<PathBuf>),
+    LastFolder(PathBuf),
+    Format(Format),
+    JpegQuality(u8),
+    Color(Tool, Color),
+    Size(Tool, f32),
+    Style(Tool, Part),
+    LastTool(Tool),
+    Font(Font),
+}
+
+/// Everything that is on or off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Switch {
+    HighlightWindows,
+    Magnifier,
+    Pointer,
+    IconButtons,
+    Confirmations,
+    Sounds,
+    DockIcon,
+    Log,
+    Updates,
+    RecordSound,
+    RecordMicrophone,
+}
+
+impl Switch {
+    pub const ALL: [Self; 11] = [
+        Self::HighlightWindows,
+        Self::Magnifier,
+        Self::Pointer,
+        Self::IconButtons,
+        Self::Confirmations,
+        Self::Sounds,
+        Self::DockIcon,
+        Self::Log,
+        Self::Updates,
+        Self::RecordSound,
+        Self::RecordMicrophone,
+    ];
+
+    /// Table and key in the file.
+    fn place(self) -> (&'static str, &'static str) {
+        match self {
+            Self::HighlightWindows => ("", "highlight_windows"),
+            Self::Magnifier => ("", "magnifier"),
+            Self::Pointer => ("", "pointer"),
+            Self::IconButtons => ("", "icon_buttons"),
+            Self::Confirmations => ("", "confirmations"),
+            Self::Sounds => ("", "sounds"),
+            Self::DockIcon => ("", "dock_icon"),
+            Self::Log => ("", "log"),
+            Self::Updates => ("", "updates"),
+            Self::RecordSound => ("record", "sound"),
+            Self::RecordMicrophone => ("record", "microphone"),
+        }
+    }
+}
+
+/// In seconds.
+pub const LONGEST_DELAY: u32 = 60;
+
+const SHORTCUT_KEYS: [&str; 3] = ["shortcut", "copy_shortcut", "save_shortcut"];
+
+impl Settings {
+    pub fn is_on(&self, switch: Switch) -> bool {
+        match switch {
+            Switch::HighlightWindows => self.highlight_windows,
+            Switch::Magnifier => self.magnifier,
+            Switch::Pointer => self.pointer,
+            Switch::IconButtons => self.icon_buttons,
+            Switch::Confirmations => self.confirmations,
+            Switch::Sounds => self.sounds,
+            Switch::DockIcon => self.dock_icon,
+            Switch::Log => self.log,
+            Switch::Updates => self.updates,
+            Switch::RecordSound => self.record_sound,
+            Switch::RecordMicrophone => self.record_microphone,
+        }
+    }
+
+    fn switch(&mut self, switch: Switch) -> &mut bool {
+        match switch {
+            Switch::HighlightWindows => &mut self.highlight_windows,
+            Switch::Magnifier => &mut self.magnifier,
+            Switch::Pointer => &mut self.pointer,
+            Switch::IconButtons => &mut self.icon_buttons,
+            Switch::Confirmations => &mut self.confirmations,
+            Switch::Sounds => &mut self.sounds,
+            Switch::DockIcon => &mut self.dock_icon,
+            Switch::Log => &mut self.log,
+            Switch::Updates => &mut self.updates,
+            Switch::RecordSound => &mut self.record_sound,
+            Switch::RecordMicrophone => &mut self.record_microphone,
+        }
+    }
+
+    pub fn shortcut_for(&self, purpose: Purpose) -> Option<Shortcut> {
+        match purpose {
+            Purpose::Choose => Some(self.shortcut),
+            Purpose::Copy => self.copy_shortcut,
+            Purpose::Save => self.save_shortcut,
+        }
+    }
+
+    pub fn tool(&self, tool: Tool) -> ToolStyle {
+        self.tools[tool as usize]
+    }
+
+    pub fn apply(&mut self, change: &Change) {
+        match change {
+            Change::Shortcut(Purpose::Choose, shortcut) => {
+                self.shortcut = shortcut.unwrap_or(self.shortcut);
+            }
+            Change::Shortcut(Purpose::Copy, shortcut) => self.copy_shortcut = *shortcut,
+            Change::Shortcut(Purpose::Save, shortcut) => self.save_shortcut = *shortcut,
+            Change::Then(then) => self.then = *then,
+            Change::Delay(seconds) => self.delay = *seconds,
+            Change::Switch(switch, on) => *self.switch(*switch) = *on,
+            Change::Command(command) => self.command = command.clone(),
+            Change::Folder(folder) => self.folder = folder.clone(),
+            Change::LastFolder(folder) => self.last_folder = Some(folder.clone()),
+            Change::Format(format) => self.format = *format,
+            Change::JpegQuality(quality) => self.jpeg_quality = *quality,
+            Change::Color(tool, color) => self.tools[*tool as usize].color = *color,
+            Change::LastTool(tool) => self.last_tool = *tool,
+            Change::Font(font) => self.font = font.clone(),
+            Change::Size(tool, size) => self.tools[*tool as usize].size = *size,
+            Change::Style(tool, part) => self.tools[*tool as usize].style.set(*part),
+        }
+    }
+
+    /// Reads settings. A bad value keeps its default and is named in the second part.
+    /// An error means the file is not valid TOML.
+    pub fn parse(text: &str) -> Result<(Self, Vec<String>), String> {
+        let document: DocumentMut = text
+            .parse()
+            .map_err(|error: toml_edit::TomlError| error.to_string())?;
+        let mut settings = Self::default();
+        let mut reader = Reader {
+            root: document.as_table(),
+            bad: Vec::new(),
+        };
+        reader.read(
+            "shortcut",
+            "",
+            |item| item.as_str()?.parse().ok(),
+            &mut settings.shortcut,
+        );
+        for (key, into) in [
+            (SHORTCUT_KEYS[1], &mut settings.copy_shortcut),
+            (SHORTCUT_KEYS[2], &mut settings.save_shortcut),
+        ] {
+            let get = |item: &Item| match item.as_str()? {
+                "" => Some(None),
+                shortcut => shortcut.parse().ok().map(Some),
+            };
+            reader.read(key, "", get, into);
+        }
+        reader.read(
+            "after_selecting",
+            "",
+            |item| Then::from_key(item.as_str()?),
+            &mut settings.then,
+        );
+        reader.read(
+            "delay",
+            "",
+            |item| {
+                let seconds = u32::try_from(item.as_integer()?).ok()?;
+                (seconds <= LONGEST_DELAY).then_some(seconds)
+            },
+            &mut settings.delay,
+        );
+        for switch in Switch::ALL {
+            let (table, key) = switch.place();
+            reader.read(key, table, Item::as_bool, settings.switch(switch));
+        }
+        reader.read(
+            "command",
+            "",
+            |item| {
+                let command = item.as_str()?;
+                Some((!command.trim().is_empty()).then(|| command.into()))
+            },
+            &mut settings.command,
+        );
+        reader.read(
+            "folder",
+            "save",
+            |item| match item.as_str()? {
+                "" => Some(None),
+                folder => Path::new(folder).is_absolute().then(|| Some(folder.into())),
+            },
+            &mut settings.folder,
+        );
+        reader.read(
+            "last_folder",
+            "save",
+            |item| match item.as_str()? {
+                "" => Some(None),
+                folder => Path::new(folder).is_absolute().then(|| Some(folder.into())),
+            },
+            &mut settings.last_folder,
+        );
+        reader.read(
+            "format",
+            "save",
+            |item| Format::from_extension(item.as_str()?),
+            &mut settings.format,
+        );
+        reader.read(
+            "jpeg_quality",
+            "save",
+            |item| {
+                u8::try_from(item.as_integer()?)
+                    .ok()
+                    .filter(|quality| (1..=100).contains(quality))
+            },
+            &mut settings.jpeg_quality,
+        );
+        reader.read(
+            "last_tool",
+            "",
+            |item| {
+                let name = item.as_str()?;
+                Tool::ALL.into_iter().find(|tool| tool.key() == name)
+            },
+            &mut settings.last_tool,
+        );
+        let text = format!("tools.{}", Tool::Text.key());
+        reader.read(
+            "font",
+            &text,
+            |item| {
+                let name = item.as_str().filter(|name| name.len() <= LONGEST_FONT)?;
+                Some((!name.is_empty()).then(|| name.into()))
+            },
+            &mut settings.font.family,
+        );
+        for (key, into) in [
+            ("bold", &mut settings.font.is_bold),
+            ("italic", &mut settings.font.is_italic),
+        ] {
+            reader.read(key, &text, Item::as_bool, into);
+        }
+        for tool in Tool::ALL {
+            let style = &mut settings.tools[tool as usize];
+            let table = format!("tools.{}", tool.key());
+            reader.read(
+                "color",
+                &table,
+                |item| color(item.as_str()?),
+                &mut style.color,
+            );
+            reader.read(
+                "size",
+                &table,
+                |item| {
+                    let size = item
+                        .as_float()
+                        .or_else(|| item.as_integer().map(|size| size as f64))?;
+                    Some(size as f32).filter(|size| SIZES.contains(size))
+                },
+                &mut style.size,
+            );
+            let looks = &mut style.style;
+            reader.read(
+                "opacity",
+                &table,
+                |item| {
+                    let opacity = u8::try_from(item.as_integer()?).ok()?;
+                    Some(opacity).filter(|opacity| OPACITIES.contains(opacity))
+                },
+                &mut looks.opacity,
+            );
+            reader.read(
+                "line",
+                &table,
+                |item| {
+                    let name = item.as_str()?;
+                    Dash::ALL.into_iter().find(|dash| dash.key() == name)
+                },
+                &mut looks.dash,
+            );
+            reader.read("filled", &table, Item::as_bool, &mut looks.is_filled);
+            reader.read("open_tip", &table, Item::as_bool, &mut looks.is_open);
+            reader.read(
+                "corners",
+                &table,
+                |item| {
+                    let corners = u16::try_from(item.as_integer()?).ok()?;
+                    Some(corners).filter(|corners| *corners <= MOST_CORNERS)
+                },
+                &mut looks.corners,
+            );
+            let mut has_both = looks.heads == Heads::Both;
+            reader.read("both_ends", &table, Item::as_bool, &mut has_both);
+            looks.set(Part::Both(has_both));
+        }
+        Ok((settings, reader.bad))
+    }
+}
+
+struct Reader<'a> {
+    root: &'a Table,
+    bad: Vec<String>,
+}
+
+impl Reader<'_> {
+    /// Reads `key` from a table such as `tools.pen`, or from the top if `table` is empty.
+    fn read<T>(&mut self, key: &str, table: &str, get: impl Fn(&Item) -> Option<T>, into: &mut T) {
+        let mut at = Some(self.root as &dyn toml_edit::TableLike);
+        for part in table.split('.').filter(|part| !part.is_empty()) {
+            at = at
+                .and_then(|table| table.get(part))
+                .and_then(Item::as_table_like);
+        }
+        let Some(item) = at.and_then(|table| table.get(key)) else {
+            return;
+        };
+        match get(item) {
+            Some(value) => *into = value,
+            None if table.is_empty() => self.bad.push(key.into()),
+            None => self.bad.push(format!("{table}.{key}")),
+        }
+    }
+}
+
+pub fn color(text: &str) -> Option<Color> {
+    let digits = text.strip_prefix('#')?;
+    if digits.len() != 6 || !digits.bytes().all(|digit| digit.is_ascii_hexdigit()) {
+        return None;
+    }
+    let channel = |at: usize| u8::from_str_radix(&digits[at..at + 2], 16).ok();
+    Some([channel(0)?, channel(2)?, channel(4)?])
+}
+
+pub fn color_text([r, g, b]: Color) -> String {
+    format!("#{r:02x}{g:02x}{b:02x}")
+}
+
+/// Changes one value in the text of a settings file.
+pub fn edit(text: &str, change: &Change) -> Result<String, String> {
+    let mut document: DocumentMut = text
+        .parse()
+        .map_err(|error: toml_edit::TomlError| error.to_string())?;
+    let root = document.as_table_mut();
+    match change {
+        Change::Shortcut(Purpose::Choose, None) => return Err("One shortcut has to stay.".into()),
+        Change::Shortcut(purpose, shortcut) => {
+            let shortcut = shortcut.map(|shortcut| shortcut.to_string());
+            let key = SHORTCUT_KEYS[*purpose as usize];
+            set(root, &[], key, value(shortcut.unwrap_or_default()))
+        }
+        Change::Then(then) => set(root, &[], "after_selecting", value(then.key())),
+        Change::Delay(seconds) => set(root, &[], "delay", value(i64::from(*seconds))),
+        Change::Switch(switch, on) => {
+            let (table, key) = switch.place();
+            let tables = [table];
+            let tables = if table.is_empty() { &[][..] } else { &tables };
+            set(root, tables, key, value(*on))
+        }
+        Change::Command(command) => set(
+            root,
+            &[],
+            "command",
+            value(command.clone().unwrap_or_default()),
+        ),
+        Change::LastFolder(folder) => {
+            let folder = folder
+                .to_str()
+                .ok_or("This folder's name can't be saved.")?;
+            set(root, &["save"], "last_folder", value(folder))
+        }
+        Change::Folder(folder) => {
+            let folder = folder
+                .as_deref()
+                .map(|folder| folder.to_str().ok_or("This folder's name can't be saved."));
+            let folder = folder.transpose()?.unwrap_or_default();
+            set(root, &["save"], "folder", value(folder))
+        }
+        Change::Format(format) => set(root, &["save"], "format", value(format.extension())),
+        Change::JpegQuality(quality) => {
+            set(root, &["save"], "jpeg_quality", value(i64::from(*quality)))
+        }
+        Change::LastTool(tool) => set(root, &[], "last_tool", value(tool.key())),
+        Change::Font(font) => {
+            let table = ["tools", Tool::Text.key()];
+            set(
+                root,
+                &table,
+                "font",
+                value(font.family.as_deref().unwrap_or_default()),
+            )?;
+            set(root, &table, "bold", value(font.is_bold))?;
+            set(root, &table, "italic", value(font.is_italic))
+        }
+        Change::Color(tool, color) => {
+            let table = ["tools", tool.key()];
+            set(root, &table, "color", value(color_text(*color)))
+        }
+        Change::Style(tool, part) => {
+            let table = ["tools", tool.key()];
+            let (key, new) = match part {
+                Part::Opacity(opacity) => ("opacity", value(i64::from(*opacity))),
+                Part::Dash(dash) => ("line", value(dash.key())),
+                Part::Filled(on) => ("filled", value(*on)),
+                Part::Corners(corners) => ("corners", value(i64::from(*corners))),
+                Part::Both(on) => ("both_ends", value(*on)),
+                Part::Open(on) => ("open_tip", value(*on)),
+            };
+            set(root, &table, key, new)
+        }
+        Change::Size(tool, size) => {
+            let table = ["tools", tool.key()];
+            set(root, &table, "size", value(f64::from(*size)))
+        }
+    }?;
+    Ok(document.to_string())
+}
+
+fn set(root: &mut Table, tables: &[&str], key: &str, mut new: Item) -> Result<(), String> {
+    let mut table: &mut dyn toml_edit::TableLike = root;
+    for name in tables {
+        let next = table.entry(name).or_insert_with(|| {
+            let mut table = Table::new();
+            table.set_implicit(true);
+            Item::Table(table)
+        });
+        // The user wrote something else under this name. Do not throw it away.
+        table = next
+            .as_table_like_mut()
+            .ok_or_else(|| format!("“{name}” in the settings file is not a table."))?;
+    }
+    // Keep a comment that follows the old value.
+    if let (Some(old), Some(new)) = (table.get(key).and_then(Item::as_value), new.as_value_mut()) {
+        *new.decor_mut() = old.decor().clone();
+    }
+    if let Some(old) = table.get_mut(key) {
+        *old = new;
+    } else {
+        table.insert(key, new);
+    }
+    Ok(())
+}
+
+/// The settings file on disk.
+#[derive(Clone, Debug)]
+pub struct SettingsFile {
+    path: PathBuf,
+}
+
+/// What came out of the file, and what the user should know about it.
+#[derive(Debug, Default)]
+pub struct Loaded {
+    pub settings: Settings,
+    pub problem: Option<String>,
+}
+
+impl SettingsFile {
+    /// Remembers what the user picked in the save dialog, for the next time. It is only a
+    /// convenience, so a failure is not worth a message.
+    pub fn remember_choice(&self, path: &Path, settings: &Settings) {
+        let folder = path.parent().map(Path::to_owned);
+        if let Some(folder) = folder.filter(|folder| settings.last_folder.as_ref() != Some(folder))
+        {
+            let _ = self.save(&Change::LastFolder(folder));
+        }
+        // With a folder of its own, the format belongs to that.
+        if settings.folder.is_none()
+            && let Some(format) = Format::of_path(path)
+            && format != settings.format
+        {
+            let _ = self.save(&Change::Format(format));
+        }
+    }
+
+    pub fn new(path: PathBuf) -> Self {
+        Self { path }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn exists(&self) -> bool {
+        self.path.exists()
+    }
+
+    fn read(&self) -> Result<String, String> {
+        let mut text = String::new();
+        match File::open(&self.path) {
+            Ok(file) => file
+                .take(MAX_BYTES + 1)
+                .read_to_string(&mut text)
+                .map_err(|error| files::reason(&error))?,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(text),
+            Err(error) => return Err(files::reason(&error)),
+        };
+        if text.len() as u64 > MAX_BYTES {
+            return Err("The file is too large.".into());
+        }
+        Ok(text)
+    }
+
+    pub fn load(&self) -> Loaded {
+        match self.read().and_then(|text| Settings::parse(&text)) {
+            Ok((settings, bad)) => Loaded {
+                settings,
+                problem: (!bad.is_empty()).then(|| {
+                    format!(
+                        "These settings have a value boomrust can't use, so it uses the default: {}.",
+                        bad.join(", ")
+                    )
+                }),
+            },
+            Err(reason) => Loaded {
+                settings: Settings::default(),
+                problem: Some(format!(
+                    "The settings file can't be read, so boomrust uses the defaults and leaves the file as it is.\n\n{reason}"
+                )),
+            },
+        }
+    }
+
+    /// Creates the file if there is none. It stays empty, so that a value in it is always one
+    /// the user chose, and new defaults reach everyone else.
+    pub fn create(&self) -> Result<(), String> {
+        self.rewrite(|old| Ok(old.into()))
+    }
+
+    /// Saves one change. A file that is not valid TOML is never written to.
+    pub fn save(&self, change: &Change) -> Result<(), String> {
+        self.rewrite(|old| edit(old, change))
+    }
+
+    fn rewrite(&self, edit: impl FnOnce(&str) -> Result<String, String>) -> Result<(), String> {
+        let folder = self.path.parent().ok_or("The settings have no folder.")?;
+        fs::create_dir_all(folder).map_err(|error| files::reason(&error))?;
+        // Several windows can be open, each in its own process.
+        let lock = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(folder.join("settings.lock"))
+            .map_err(|error| files::reason(&error))?;
+        lock.lock().map_err(|error| files::reason(&error))?;
+        let old = self.read()?;
+        let new = edit(&old)?;
+        if new != old || !self.exists() {
+            // Follow a link, so that the link itself survives.
+            let path = fs::canonicalize(&self.path).unwrap_or_else(|_| self.path.clone());
+            files::replace(&path, new.as_bytes())?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    fn parts() -> impl Strategy<Value = Part> {
+        prop_oneof![
+            OPACITIES.prop_map(Part::Opacity),
+            prop::sample::select(Dash::ALL.to_vec()).prop_map(Part::Dash),
+            any::<bool>().prop_map(Part::Filled),
+            (0..=MOST_CORNERS).prop_map(Part::Corners),
+            any::<bool>().prop_map(Part::Both),
+            any::<bool>().prop_map(Part::Open),
+        ]
+    }
+
+    /// A path that this system takes as a full one.
+    fn full(path: String) -> PathBuf {
+        if cfg!(windows) {
+            format!("C:{path}").into()
+        } else {
+            path.into()
+        }
+    }
+
+    fn changes() -> impl Strategy<Value = Change> {
+        prop_oneof![
+            Just(Change::Shortcut(
+                Purpose::Choose,
+                "ctrl+alt+f5".parse().ok()
+            )),
+            (1usize..3, any::<bool>()).prop_map(|(purpose, on)| {
+                let shortcut = on.then(|| "cmd+shift+c".parse().unwrap());
+                Change::Shortcut(Purpose::ALL[purpose], shortcut)
+            }),
+            prop::sample::select(Then::ALL.to_vec()).prop_map(Change::Then),
+            (0..=LONGEST_DELAY).prop_map(Change::Delay),
+            "/[a-z ]{0,9}".prop_map(|folder| Change::LastFolder(full(folder))),
+            (prop::sample::select(Switch::ALL.to_vec()), any::<bool>())
+                .prop_map(|(switch, on)| Change::Switch(switch, on)),
+            prop::option::of("[a-z][a-z \"$'\\\\#\n]{0,20}").prop_map(Change::Command),
+            prop::option::of("/[a-zA-Z0-9 \"'\\\\#=é]{1,20}")
+                .prop_map(|folder| Change::Folder(folder.map(full))),
+            prop::sample::select(Format::ALL.to_vec()).prop_map(Change::Format),
+            (1u8..=100).prop_map(Change::JpegQuality),
+            prop::sample::select(Tool::ALL.to_vec()).prop_map(Change::LastTool),
+            ("[ -~é日]{0,12}", any::<bool>(), any::<bool>()).prop_map(
+                |(family, is_bold, is_italic)| Change::Font(Font {
+                    family: (!family.is_empty()).then(|| family.into()),
+                    is_bold,
+                    is_italic,
+                })
+            ),
+            (prop::sample::select(Tool::ALL.to_vec()), any::<Color>())
+                .prop_map(|(tool, color)| Change::Color(tool, color)),
+            (prop::sample::select(Tool::ALL.to_vec()), 1u16..400)
+                .prop_map(|(tool, size)| Change::Size(tool, f32::from(size))),
+            (prop::sample::select(Tool::ALL.to_vec()), parts())
+                .prop_map(|(tool, part)| Change::Style(tool, part)),
+        ]
+    }
+
+    proptest! {
+        #[test]
+        fn saved_changes_come_back(changes in prop::collection::vec(changes(), 0..12)) {
+            let mut text = String::new();
+            let mut expected = Settings::default();
+            for change in &changes {
+                text = edit(&text, change).unwrap();
+                expected.apply(change);
+            }
+            let (settings, bad) = Settings::parse(&text).unwrap();
+            prop_assert_eq!(settings, expected);
+            prop_assert!(bad.is_empty());
+        }
+
+        #[test]
+        fn any_text_gives_settings_or_an_error(text in ".{0,200}", change in changes()) {
+            let _ = Settings::parse(&text);
+            if let Ok(new) = edit(&text, &change) {
+                prop_assert!(Settings::parse(&new).is_ok());
+            }
+        }
+    }
+
+    #[test]
+    fn hand_edits_comments_and_unknown_entries_survive() {
+        let text = "# mine\nfuture = [1, 2] # keep\nmagnifier   = true # looks nice\n\n[save]\n# where\nfolder = \"/tmp\"\n\n[other]\na = 1\n";
+        let new = edit(text, &Change::Switch(Switch::Magnifier, false)).unwrap();
+        assert_eq!(new, text.replace("= true # looks", "= false # looks"));
+        let new = edit(&new, &Change::JpegQuality(50)).unwrap();
+        for kept in [
+            "# mine",
+            "future = [1, 2] # keep",
+            "# where",
+            "[other]\na = 1",
+        ] {
+            assert!(new.contains(kept), "{new}");
+        }
+    }
+
+    #[test]
+    fn a_bad_value_falls_back_and_is_named() {
+        let (settings, bad) = Settings::parse(
+            "shortcut = 5\nmagnifier = false\n[save]\nfolder = \"relative\"\njpeg_quality = 900\n[tools.pen]\ncolor = \"red\"\nsize = nan\n",
+        )
+        .unwrap();
+        assert_eq!(settings.shortcut, Shortcut::default());
+        assert!(!settings.magnifier);
+        assert_eq!(settings.jpeg_quality, 90);
+        assert_eq!(
+            settings.tool(Tool::Pen),
+            Settings::default().tool(Tool::Pen)
+        );
+        assert_eq!(
+            bad,
+            [
+                "shortcut",
+                "save.folder",
+                "save.jpeg_quality",
+                "tools.pen.color",
+                "tools.pen.size"
+            ]
+        );
+    }
+
+    #[test]
+    fn only_a_chosen_shortcut_is_in_the_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = SettingsFile::new(folder.path().join("settings.toml"));
+        file.create().unwrap();
+        assert!(file.exists());
+        assert_eq!(fs::read_to_string(file.path()).unwrap(), "");
+        assert_eq!(file.load().settings, Settings::default());
+        assert_eq!(file.load().problem, None);
+
+        // One that was the default before stays, because the user may have chosen it.
+        for chosen in ["shift+cmd+4", "ctrl+printscreen"] {
+            let text = format!("shortcut = \"{chosen}\"\n");
+            fs::write(file.path(), &text).unwrap();
+            file.create().unwrap();
+            assert_eq!(fs::read_to_string(file.path()).unwrap(), text);
+            assert_eq!(file.load().settings.shortcut.to_string(), chosen);
+        }
+    }
+
+    #[test]
+    fn a_file_with_a_syntax_error_is_never_overwritten() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = SettingsFile::new(folder.path().join("settings.toml"));
+        fs::write(file.path(), "magnifier = = true").unwrap();
+        assert!(file.load().problem.is_some());
+        assert_eq!(file.load().settings, Settings::default());
+        assert!(
+            file.save(&Change::Switch(Switch::Magnifier, false))
+                .is_err()
+        );
+        assert_eq!(
+            fs::read_to_string(file.path()).unwrap(),
+            "magnifier = = true"
+        );
+    }
+
+    #[test]
+    fn a_value_where_a_table_belongs_is_kept() {
+        assert!(edit("save = 1", &Change::JpegQuality(5)).is_err());
+    }
+
+    #[test]
+    fn saving_creates_the_folder_and_the_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = SettingsFile::new(folder.path().join("new/settings.toml"));
+        assert!(!file.exists() && file.load().problem.is_none());
+        file.save(&Change::Switch(Switch::Magnifier, false))
+            .unwrap();
+        assert!(!file.load().settings.magnifier);
+    }
+
+    #[test]
+    fn saves_from_several_places_do_not_get_lost() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = SettingsFile::new(folder.path().join("settings.toml"));
+        std::thread::scope(|scope| {
+            for tool in Tool::ALL {
+                let file = &file;
+                scope.spawn(move || {
+                    for size in 1..20u8 {
+                        file.save(&Change::Size(tool, size.into())).unwrap();
+                    }
+                });
+            }
+        });
+        let settings = file.load().settings;
+        for tool in Tool::ALL {
+            assert_eq!(settings.tool(tool).size, 19.0);
+        }
+    }
+}

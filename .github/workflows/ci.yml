@@ -1,0 +1,260 @@
+# Tests every code change on every system, side by side. Changes that only touch documents skip that.
+# "CI passed" always reports, so a pull request can wait for it alone.
+# Pull requests can come from anyone: they get no secrets and a token that can only read. They read the
+# caches of `main`, but save none: GitHub keeps 10 GB, and then deletes what `main` needs. The release
+# workflow uses no cache at all, and neither does the job that makes the Linux packages.
+# Actions are pinned to full commit hashes, so that a changed tag cannot change what runs here.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_VERSION: "1.100.0"
+  # Faster builds. Nobody looks at these files afterwards.
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  # Whether anything but documents changed.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: files
+        run: |
+          code=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # GitHub merges the pull request for this run, so the first parent is the branch it goes to.
+            files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+            echo "$files"
+            if ! echo "$files" | grep -qvE '\.md$|^docs/'; then code=false; fi
+          fi
+          echo "code=$code" >>"$GITHUB_OUTPUT"
+
+  # Everything that needs neither a desktop nor another system.
+  linux:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt && rustup default "$RUST_VERSION"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: linux-rust-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock') }}
+          # After a change of Cargo.lock, only what changed is built.
+          restore-keys: linux-rust-${{ env.RUST_VERSION }}-
+      - name: Install what boomrust is built with
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends $(cat packaging/linux/build-packages.txt) tesseract-ocr tesseract-ocr-eng
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: cargo-audit@0.23.0,cargo-deny@0.22.3
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --lib -- -D warnings
+      - run: cargo clippy --locked --lib --profile test -- -D warnings
+      - name: NOTICE lists every library
+        run: scripts/notice.sh && git diff --exit-code NOTICE
+      - run: cargo audit
+      - run: cargo deny --locked check
+      - run: cargo test --locked --lib
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  test:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false # So that one run shows every problem.
+      matrix:
+        runner:
+          - macos-15 # The oldest that boomrust supports.
+          - xcode-27 # macOS 27, the newest.
+          - windows-2025 # x64
+          - windows-11-arm
+        include:
+          # On this virtual Mac, Apple's text recognition only gives an error (CRImageReaderError 9).
+          # It works on a real one with macOS 27, and the macOS 15 job runs these tests.
+          - runner: xcode-27
+            skip: --skip platform::macos::recognize
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy && rustup default "$RUST_VERSION"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ matrix.runner }}-rust-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock') }}
+          # After a change of Cargo.lock, only what changed is built.
+          restore-keys: ${{ matrix.runner }}-rust-${{ env.RUST_VERSION }}-
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      # Windows' setup page and Start menu cover the desktop of this runner. Nothing else is ended.
+      - name: End what Windows shows after its setup
+        if: matrix.runner == 'windows-11-arm'
+        shell: pwsh
+        run: |
+          foreach ($try in 1..10) {
+            Get-Process WWAHost, StartMenuExperienceHost -ErrorAction Ignore | ForEach-Object { "ends $($_.Name)"; $_ | Stop-Process -Force }
+            Start-Sleep 2
+          }
+      # Opens real windows, on made-up pictures. The runners have a desktop.
+      - run: cargo test --locked -- ${{ matrix.skip }}
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # The packages, as a release has them.
+  package-linux:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    # Not a newer one: the program runs only where glibc is at least as new as here.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
+      - name: Install what boomrust is built with
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends $(cat packaging/linux/build-packages.txt)
+      # Fails if one is over its limit.
+      - run: scripts/package-linux.sh --locked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-linux
+          path: dist/*.deb
+          if-no-files-found: error
+          retention-days: 3
+
+  # Uses the installed package. The runners have no desktop, so the script starts virtual ones.
+  test-linux:
+    needs: [changes, package-linux]
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - ubuntu-24.04
+          - ubuntu-26.04 # Newer desktops, above all GNOME with shortcuts for programs.
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy && rustup default "$RUST_VERSION"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+            !target/shots
+          key: ${{ matrix.runner }}-rust-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock') }}
+          # After a change of Cargo.lock, only what changed is built.
+          restore-keys: ${{ matrix.runner }}-rust-${{ env.RUST_VERSION }}-
+      - name: Install what boomrust is built and tested with
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends $(cat packaging/linux/build-packages.txt packaging/linux/test-packages.txt)
+      # A graphics device that only exists in memory, for KWin. Not every kernel here has it.
+      - run: sudo apt-get install -yq --no-install-recommends "linux-modules-extra-$(uname -r)" || true
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked --no-fail-fast
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-linux
+          path: target/package
+      - name: Install the package
+        run: |
+          sudo apt-get install -yq --no-install-recommends ./target/package/*.deb desktop-file-utils
+          desktop-file-validate /usr/share/applications/io.github.d-lundy.boomrust.desktop
+          test "$(boomrust --version)" = "boomrust $(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          echo BOOMRUST_PROGRAM=/usr/bin/boomrust >>"$GITHUB_ENV"
+      - name: X11
+        if: ${{ !cancelled() }}
+        run: scripts/desktop-linux.sh x11
+      - name: Sway
+        if: ${{ !cancelled() }}
+        run: scripts/desktop-linux.sh sway
+      - name: GNOME
+        if: ${{ !cancelled() }}
+        run: scripts/desktop-linux.sh gnome
+      - name: KDE
+        if: ${{ !cancelled() }}
+        run: scripts/desktop-linux.sh kde
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: ${{ matrix.runner }}
+          path: target/shots
+          if-no-files-found: ignore
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+            !target/shots
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  passed:
+    name: CI passed
+    needs: [changes, linux, test, package-linux, test-linux]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          TESTS: ${{ needs.linux.result }} ${{ needs.test.result }} ${{ needs.package-linux.result }} ${{ needs.test-linux.result }}
+        run: |
+          echo "changes: $CHANGES, code: $CODE, tests: $TESTS"
+          test "$CHANGES" = success
+          case $CODE in
+          true) test "$TESTS" = "success success success success" ;;
+          false) test "$TESTS" = "skipped skipped skipped skipped" ;;
+          *) exit 1 ;;
+          esac

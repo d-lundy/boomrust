@@ -1,0 +1,282 @@
+//! What the menu bar process and a window process say to each other.
+//!
+//! Each message is one line of text on a pipe. The editor's picture goes the same way, as
+//! a line with its size followed by its pixels.
+
+use std::{
+    io::{self, BufRead, Read, Write},
+    path::PathBuf,
+};
+
+use super::{
+    picture::{Picture, byte_size},
+    shortcut::{Purpose, Shortcut},
+    update::{Stage, Wish},
+};
+
+/// From a window to the menu bar.
+#[derive(Clone, Debug, PartialEq)]
+pub enum FromWindow {
+    /// A picture was saved here.
+    Saved(PathBuf),
+    /// A picture was copied here.
+    Copied,
+    /// Keep the picture that follows on top of all windows.
+    Pin,
+    /// A setting changed that the menu bar has to act on.
+    SettingsChanged,
+    /// The user is about to press new keys, so let them through.
+    PauseShortcut,
+    /// Try this shortcut, and report when it is pressed.
+    TryShortcut(Purpose, Shortcut),
+    /// The pressed shortcut is the one to use from now on.
+    KeepShortcut,
+    DropShortcut(Purpose),
+    /// Go back to the shortcut from before.
+    ResumeShortcut,
+    /// Start again, so that a new permission takes effect.
+    Restart,
+    /// Do this about a newer version.
+    Update(Wish),
+}
+
+/// From the menu bar to a window.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ToWindow {
+    ShortcutReady,
+    ShortcutRefused(String),
+    ShortcutArrived,
+    /// boomrust has just started and could not use a shortcut.
+    ShortcutFailed(Purpose, String),
+    /// The desktop keeps this shortcut, and calls its keys like this. `None` if there are none.
+    ShortcutIs(Purpose, Option<String>),
+    /// Settings were changed in the menu.
+    SettingsChanged,
+    /// What is known about a newer version.
+    Update(Stage),
+    /// Edit the picture in this file.
+    Open(PathBuf),
+}
+
+const LONGEST_LINE: u64 = 16 * 1024;
+
+pub(super) fn escape(text: &str) -> String {
+    text.replace('\\', "\\\\")
+        .replace('\n', "\\n")
+        .replace('\r', "\\r")
+}
+
+pub(super) fn unescape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut letters = text.chars();
+    while let Some(letter) = letters.next() {
+        out.push(match letter {
+            '\\' => match letters.next() {
+                Some('n') => '\n',
+                Some('r') => '\r',
+                Some(other) => other,
+                None => '\\',
+            },
+            other => other,
+        });
+    }
+    out
+}
+
+fn split(line: &str) -> (&str, &str) {
+    line.split_once(' ').unwrap_or((line, ""))
+}
+
+impl FromWindow {
+    pub fn to_line(&self) -> String {
+        match self {
+            // A path that is not valid text only loses the "show last saved file" shortcut.
+            Self::Saved(path) => format!("saved {}", escape(&path.to_string_lossy())),
+            Self::PauseShortcut => "pause-shortcut".into(),
+            Self::Copied => "copied".into(),
+            Self::Pin => "pin".into(),
+            Self::SettingsChanged => "settings-changed".into(),
+            Self::TryShortcut(purpose, shortcut) => {
+                format!("try-shortcut {} {shortcut}", purpose.key())
+            }
+            Self::DropShortcut(purpose) => format!("drop-shortcut {}", purpose.key()),
+            Self::KeepShortcut => "keep-shortcut".into(),
+            Self::ResumeShortcut => "resume-shortcut".into(),
+            Self::Restart => "restart".into(),
+            Self::Update(wish) => format!("update {}", wish.key()),
+        }
+    }
+
+    pub fn from_line(line: &str) -> Option<Self> {
+        Some(match split(line) {
+            ("saved", path) if !path.is_empty() => Self::Saved(unescape(path).into()),
+            ("pause-shortcut", "") => Self::PauseShortcut,
+            ("copied", "") => Self::Copied,
+            ("pin", "") => Self::Pin,
+            ("settings-changed", "") => Self::SettingsChanged,
+            ("try-shortcut", rest) => {
+                let (purpose, shortcut) = split(rest);
+                Self::TryShortcut(Purpose::from_key(purpose)?, shortcut.parse().ok()?)
+            }
+            ("drop-shortcut", purpose) => Self::DropShortcut(Purpose::from_key(purpose)?),
+            ("keep-shortcut", "") => Self::KeepShortcut,
+            ("resume-shortcut", "") => Self::ResumeShortcut,
+            ("restart", "") => Self::Restart,
+            ("update", wish) => Self::Update(Wish::from_key(wish)?),
+            _ => return None,
+        })
+    }
+}
+
+impl ToWindow {
+    pub fn to_line(&self) -> String {
+        match self {
+            Self::ShortcutReady => "shortcut-ready".into(),
+            Self::ShortcutRefused(reason) => format!("shortcut-refused {}", escape(reason)),
+            Self::ShortcutArrived => "shortcut-arrived".into(),
+            Self::ShortcutIs(purpose, keys) => {
+                let keys = keys.as_deref().unwrap_or_default();
+                format!("shortcut-is {} {}", purpose.key(), escape(keys))
+            }
+            Self::SettingsChanged => "settings-changed".into(),
+            Self::Update(stage) => format!("update {}", escape(&stage.to_line())),
+            Self::Open(path) => format!("open {}", escape(&path.to_string_lossy())),
+            Self::ShortcutFailed(purpose, reason) => {
+                format!("shortcut-failed {} {}", purpose.key(), escape(reason))
+            }
+        }
+    }
+
+    pub fn from_line(line: &str) -> Option<Self> {
+        Some(match split(line) {
+            ("shortcut-ready", "") => Self::ShortcutReady,
+            ("shortcut-refused", reason) => Self::ShortcutRefused(unescape(reason)),
+            ("shortcut-arrived", "") => Self::ShortcutArrived,
+            ("shortcut-is", rest) => {
+                let (purpose, keys) = split(rest);
+                let keys = Some(unescape(keys)).filter(|keys| !keys.is_empty());
+                Self::ShortcutIs(Purpose::from_key(purpose)?, keys)
+            }
+            ("settings-changed", "") => Self::SettingsChanged,
+            ("update", stage) => Self::Update(Stage::from_line(&unescape(stage))?),
+            ("open", path) if !path.is_empty() => Self::Open(unescape(path).into()),
+            ("shortcut-failed", rest) => {
+                let (purpose, reason) = split(rest);
+                Self::ShortcutFailed(Purpose::from_key(purpose)?, unescape(reason))
+            }
+            _ => return None,
+        })
+    }
+}
+
+/// Reads one line without its line break. `None` at the end or when a line is too long.
+pub fn read_line(from: &mut impl BufRead) -> Option<String> {
+    let mut line = String::new();
+    from.by_ref()
+        .take(LONGEST_LINE)
+        .read_line(&mut line)
+        .ok()
+        .filter(|_| line.ends_with('\n'))?;
+    line.pop();
+    Some(line)
+}
+
+pub fn write_picture(to: &mut impl Write, picture: &Picture) -> io::Result<()> {
+    let (width, height) = picture.size();
+    writeln!(to, "picture {width} {height}")?;
+    to.write_all(picture.rgba())?;
+    to.flush()
+}
+
+/// Returns `None` if the other side closed the pipe without sending anything.
+pub fn read_picture(from: &mut impl BufRead) -> Result<Option<Picture>, String> {
+    let broken = || "The picture did not arrive.".to_string();
+    if from
+        .fill_buf()
+        .map_err(|error| super::files::reason(&error))?
+        .is_empty()
+    {
+        return Ok(None);
+    }
+    let line = read_line(from).ok_or_else(broken)?;
+    let numbers = line.strip_prefix("picture ").ok_or_else(broken)?;
+    let (width, height) = split(numbers);
+    let width = width.parse().map_err(|_| broken())?;
+    let height = height.parse().map_err(|_| broken())?;
+    let size = byte_size(width, height)?;
+    // Grow with what arrives, so a false size cannot claim memory.
+    let mut rgba = Vec::new();
+    from.take(size as u64)
+        .read_to_end(&mut rgba)
+        .map_err(|error| super::files::reason(&error))?;
+    Picture::new(width, height, rgba).map(Some)
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    proptest! {
+        #[test]
+        fn paths_and_reasons_survive(text in "[^\0]{1,40}") {
+            let saved = FromWindow::Saved(text.clone().into());
+            let line = saved.to_line();
+            prop_assert!(!line.contains('\n'));
+            prop_assert_eq!(FromWindow::from_line(&line), Some(saved));
+            let failed = ToWindow::ShortcutFailed(Purpose::Copy, text.clone());
+            prop_assert_eq!(ToWindow::from_line(&failed.to_line()), Some(failed));
+            let refused = ToWindow::ShortcutRefused(text);
+            prop_assert_eq!(ToWindow::from_line(&refused.to_line()), Some(refused));
+        }
+
+        #[test]
+        fn broken_input_never_panics(bytes in prop::collection::vec(any::<u8>(), 0..200)) {
+            let _ = read_picture(&mut bytes.as_slice());
+            let text = String::from_utf8_lossy(&bytes);
+            let _ = FromWindow::from_line(&text);
+            let _ = ToWindow::from_line(&text);
+        }
+    }
+
+    #[test]
+    fn a_picture_survives() {
+        let picture = Picture::new(2, 1, vec![1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
+        let mut bytes = Vec::new();
+        write_picture(&mut bytes, &picture).unwrap();
+        assert_eq!(read_picture(&mut bytes.as_slice()).unwrap(), Some(picture));
+        assert_eq!(read_picture(&mut [].as_slice()), Ok(None));
+        assert!(read_picture(&mut &bytes[..bytes.len() - 1]).is_err());
+        assert!(read_picture(&mut b"picture 30000 30000\n".as_slice()).is_err());
+    }
+
+    #[test]
+    fn plain_messages_survive() {
+        for message in [
+            FromWindow::PauseShortcut,
+            FromWindow::TryShortcut(Purpose::Save, Shortcut::default()),
+            FromWindow::DropShortcut(Purpose::Copy),
+            FromWindow::Copied,
+            FromWindow::Pin,
+            FromWindow::SettingsChanged,
+            FromWindow::KeepShortcut,
+            FromWindow::ResumeShortcut,
+            FromWindow::Restart,
+            FromWindow::Update(Wish::Look),
+        ] {
+            assert_eq!(FromWindow::from_line(&message.to_line()), Some(message));
+        }
+        for message in [
+            ToWindow::ShortcutReady,
+            ToWindow::ShortcutArrived,
+            ToWindow::ShortcutIs(Purpose::Save, None),
+            ToWindow::ShortcutIs(Purpose::Copy, Some("Press <Control>x".into())),
+            ToWindow::SettingsChanged,
+            ToWindow::Update(Stage::Failed("one\ntwo".into())),
+            ToWindow::Open("/a \\n\nb.png".into()),
+        ] {
+            assert_eq!(ToWindow::from_line(&message.to_line()), Some(message));
+        }
+    }
+}

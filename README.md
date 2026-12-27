@@ -1,0 +1,248 @@
+<div align="center">
+  <img src="docs/images/icon.png" width="112" alt="">
+  <h1>boomrust</h1>
+  <p><b>A small, fast screenshot app for macOS, Windows and Linux.</b></p>
+  <p>
+    <a href="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+    <a href="https://github.com/d-lundy/boomrust/actions/workflows/release.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/release.yml/badge.svg?branch=main" alt="Release build"></a>
+    <a href="https://github.com/d-lundy/boomrust/releases/latest"><img src="https://img.shields.io/github/v/release/d-lundy/boomrust?label=version&color=2563eb" alt="Latest version"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-2563eb" alt="GPL 3.0 license"></a>
+    <img src="https://img.shields.io/badge/made_with-Rust-2563eb?logo=rust" alt="Made with Rust">
+  </p>
+  <p>
+    <a href="https://github.com/d-lundy/boomrust/releases/latest"><b>Download</b></a> ·
+    <a href="#what-it-does">What it does</a> ·
+    <a href="#install">Install</a> ·
+    <a href="#command-line">Command line</a> ·
+    <a href="#build-it-yourself">Build it</a>
+  </p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/editor-dark.webp">
+    <img src="docs/images/editor-light.webp" width="860" alt="A picture in boomrust's editor, with numbers, an arrow, a highlighted line and a hidden code">
+  </picture>
+</div>
+
+## Why boomrust
+
+- 🪶 **Small.** The Mac download is 3 MB, the Windows installers under 5 MB, the Linux packages under 7 MB. No web view inside.
+- ⚡ **Fast.** The capture screen opens in about a tenth of a second. [See the numbers](#speed-and-memory).
+- 🔒 **Private.** Pictures stay on your computer. It makes no network requests, unless you let it check for updates.
+- 💤 **Out of the way.** It lives in the menu bar or the taskbar. Waiting there, it needs 15 MB of memory on a Mac and 2 MB on Windows.
+
+## What it does
+
+Press **Ctrl+Shift+X**, then drag an area or click a window. On the Mac, that is Control, not Command. You can choose
+another key in Settings. On some Linux desktops, you set the key in the desktop's own settings:
+[see "More about Linux"](#install).
+
+| Then | Mac | Windows, Linux |
+| --- | --- | --- |
+| Copy | `Return` | `Enter` |
+| Save | `Cmd+S` | `Ctrl+S` |
+| Edit | `Cmd+E` | `Ctrl+E` |
+| Pin on top of all windows | `Cmd+P` | `Ctrl+P` |
+| Record as an MP4 video | `Cmd+R` | `Ctrl+R` |
+| Cancel | `Esc` | `Esc` |
+
+<table>
+<tr>
+<td width="50%">
+  <img src="docs/images/capture-selected.webp" width="420" alt="A selected area with the buttons Copy, Save, Edit, Pin, Record and Cancel">
+  <p><b>Capture an area.</b> Hold space to move the selection while you drag. <code>R</code> selects the last area again.</p>
+</td>
+<td width="50%">
+  <img src="docs/images/capture-hover.webp" width="420" alt="A highlighted window and the magnifier with a color">
+  <p><b>Or a window, or a part of it.</b> Hold Option, or Alt on Windows, for a sidebar or a toolbar alone. <code>C</code> copies the color under the pointer.</p>
+</td>
+</tr>
+<tr>
+<td width="50%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/frame-dark.webp">
+    <img src="docs/images/frame-light.webp" width="420" alt="The editor with a colored frame around the picture">
+  </picture>
+  <p><b>Make it ready to share.</b> Add a frame with a background, crop to a fixed shape or past the edge, rotate or flip.</p>
+</td>
+<td width="50%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.webp">
+    <img src="docs/images/settings-light.webp" width="420" alt="The Settings window">
+  </picture>
+  <p><b>Set it up your way.</b> Copy or save without asking, wait before a capture, or run your own command after each one.</p>
+</td>
+</tr>
+</table>
+
+**In the editor**
+
+- Arrows and lines, also bent, dashed or dotted. Rectangles, ellipses, a pen, a highlighter, numbers and a spotlight.
+- Text in any font, and other images on top.
+- Any color: type or paste a hex value, or take one from the picture with `I`.
+- Copy the text out of a picture.
+- Press `?` for all keys.
+
+**Hide secrets** with the solid box. The pixels under it are gone from the copy and the file. "Around" hides everything
+except the area.
+
+**Pinned pictures** stay above all windows. Drag one, scroll to resize it, double-click to edit it, right-click for more.
+
+**Recordings** show the selected area. A thin frame marks it while you record, and is not in the video. A whole display
+has no frame. Settings can add the computer's sound and the microphone. Press `Ctrl+Shift+X` again to stop.
+
+## Install
+
+Get the file for your system from the [latest release](https://github.com/d-lundy/boomrust/releases/latest).
+
+| System | File | First start |
+| --- | --- | --- |
+| **macOS** 15.2 or later, Apple silicon | `macos-arm64.dmg` | Drag boomrust to Applications and open it. Then allow it in System Settings, under Privacy & Security, with **Open Anyway** |
+| **Windows** 10 (2004) or 11, Intel or AMD | `windows-x64-setup.exe` | If Windows warns, click **More info**, then **Run anyway** |
+| **Windows** 10 (2004) or 11, ARM | `windows-arm64-setup.exe` | The same |
+| **Ubuntu** 24.04, **Debian** 13 or later, Intel or AMD | `linux-x64.deb` | `sudo apt install ./boomrust-*.deb` |
+| **Other Linux** with glibc 2.39 or later, Intel or AMD | `linux-x64.tar.gz` | Unpack it into `~/.local`, see below |
+
+macOS and Windows warn because boomrust isn't signed with a paid certificate. Go on only if you trust where you got the
+file.
+
+boomrust was only run on macOS 27.3 and on Windows 11, there on ARM and on x64. On macOS 15, only the automatic tests ran.
+On Linux, it was tried by hand on Ubuntu 26.04 with GNOME, in a virtual machine. On the other desktops, only automatic
+tests ran.
+
+**Updates.** boomrust looks for a newer version only if you turn on **Check for updates**, in the first window or in
+Settings under General. Then it asks GitHub once a day, and sends nothing about you or your pictures. On a Mac, and on
+Windows with the installer, one click updates it. It waits until your editors, recordings and pinned pictures are
+closed. On Linux, it opens the download page. It never updates by itself, and it refuses anything that boomrust's own
+key did not sign.
+
+<details>
+<summary><b>Check the download</b></summary>
+
+The release page lists the SHA-256 of each file. Compare it with the one of your download:
+
+```sh
+shasum -a 256 ~/Downloads/boomrust-*.dmg
+```
+
+On Windows, in PowerShell:
+
+```powershell
+Get-FileHash $HOME\Downloads\boomrust-*-setup.exe
+```
+
+</details>
+
+<details>
+<summary><b>The Screen Recording permission on a Mac</b></summary>
+
+Allow **Screen & System Audio Recording** when boomrust asks. Without it, macOS shows no windows of other apps to
+boomrust.
+
+After an update, macOS may ask again. If boomrust is already on in the list and still can't see the screen, remove it
+there with **−** and add it again.
+
+</details>
+
+<details>
+<summary><b>More about Windows</b></summary>
+
+- **Settings > System > About** shows whether your PC has an ARM processor.
+- The installer needs no administrator.
+- The icon is in the taskbar next to the clock. If you don't see it, click the arrow there and drag it out.
+- A newer installer updates boomrust and keeps your settings.
+- Remove it in **Settings > Apps > Installed apps**. That also deletes the settings, but never a recording that was not
+  saved.
+
+</details>
+
+<details>
+<summary><b>More about Linux</b></summary>
+
+What boomrust can do depends on the desktop:
+
+| | X11 | KDE, Wayland | GNOME, Wayland | Sway |
+| --- | --- | --- | --- | --- |
+| Capture, copy, save, edit, pin | yes | yes | yes | yes |
+| `Ctrl+Shift+X` | works at once | from KDE 6, KDE asks you | from GNOME 48, GNOME asks you | set it yourself |
+| Icon in the panel | if the panel shows such icons | yes | only with an extension, which Ubuntu has | if the bar shows such icons |
+| Highlight the window under the pointer | yes | no | no | no |
+
+- **Set the key yourself:** where boomrust can't have a shortcut, add one for the command `boomrust capture` in your
+  desktop's keyboard settings. boomrust's first window says so if you need it.
+- **Without an icon in the panel,** open boomrust again to get to Settings. `boomrust quit` ends it.
+- **GNOME asks once** whether boomrust may take pictures of the screen. With displays at different scales, captures of the
+  coarser one are a little soft there, because GNOME gives only one picture of all.
+- **On Wayland, no app can see where other windows are.** So boomrust can't highlight them, and a click captures the whole
+  display.
+- **Copying text out of a picture** needs Tesseract: `sudo apt install tesseract-ocr`. Other languages are packages of
+  their own, such as `tesseract-ocr-deu`.
+- **Recording** uses your system's own GStreamer and encoder. If a part is missing, boomrust shows the command that installs it.
+  On Wayland, your desktop asks the first time which display boomrust may record. Choose the one with your selection:
+  boomrust cuts the selection out.
+- **If Ubuntu can't play the video,** `sudo apt install showtime gstreamer1.0-libav` adds a player and the decoder for H.264.
+- **On GNOME, no frame shows the recorded area,** because GNOME on Wayland lets no app place one.
+- **To stop a recording,** press the shortcut, use the panel's menu, or start boomrust again.
+- **The `.tar.gz`:** `tar -xzf boomrust-*.tar.gz --strip-components=1 -C ~/.local`. Then start boomrust from your menu.
+  `~/.local/bin` has to be in your `PATH`. On KDE, use the `.deb` if you can: KDE lets only an installed boomrust take
+  pictures without its own dialog.
+
+</details>
+
+## Command line
+
+```sh
+alias boomrust=/Applications/boomrust.app/Contents/MacOS/boomrust
+boomrust picture.png       # edit a picture
+boomrust capture --copy    # capture and copy at once; also --save
+boomrust --help            # everything else
+```
+
+On Windows, in PowerShell:
+
+```powershell
+Set-Alias boomrust "$env:LOCALAPPDATA\Programs\boomrust\boomrust.exe"
+boomrust capture --copy
+```
+
+On Linux, `boomrust` works as it is. It also has `boomrust clipboard`, `boomrust settings` and `boomrust quit`.
+
+## Speed and memory
+
+Measured on 2026-12-24 and 2026-12-25 on three computers. The times are medians.
+
+| | Mac (M4 Max) | Windows, ARM (Snapdragon X2 Elite) | Windows, x64 (Ryzen 7 PRO 7840U) |
+| --- | --- | --- | --- |
+| Capture screen opens | **77 ms** | **55 ms** | **98 ms** |
+| Editor opens | **155 ms** | 83 ms * | 124 ms * |
+| Memory while waiting | **15 MB** | **2 MB** | **2 MB** |
+| Memory, editor at rest | **45 MB** | **55 to 91 MB** | **34 MB** |
+
+\* Without the first 300 ms after the selection, in which the editor already starts. To be measured again.
+
+On a Mac, the editor needs up to 247 MB while it draws, about 193 MB of that for Apple's graphics driver. The times leave out
+what the system needs to pass on the key press. [How it was measured, and what was not tested](docs/measurements.md).
+
+## Build it yourself
+
+You need Rust. The results go to `dist`. The scripts print the sizes and fail if something is too big.
+
+| System | Command | Makes | Also needs |
+| --- | --- | --- | --- |
+| macOS 15.2 or later, Apple silicon | `scripts/package.sh` | App and disk image | Apple's Command Line Tools |
+| Linux with glibc 2.39 | `scripts/package-linux.sh` | `.deb` and `.tar.gz` for this processor | The packages in `packaging/linux/build-packages.txt` |
+| Windows 10 (2004) or 11 | `scripts/package-windows.ps1` | Installers for x64 and ARM64 | Visual Studio Build Tools with C++ for both, [Inno Setup](https://jrsoftware.org/isinfo.php) 6 |
+
+On Windows, run `rustup target add aarch64-pc-windows-msvc x86_64-pc-windows-msvc` first.
+
+On a Mac, a code signing certificate named `boomrust` in your keychain keeps the Screen Recording permission after a
+rebuild. Without one, macOS asks again after every rebuild that changes the program.
+
+- [What it does, and its limits for size, memory and speed](SPEC.md)
+- [Decisions, and why](docs/decisions.md)
+- [What to check by hand](docs/hands-on-check.md)
+- [Making a release](docs/releasing.md)
+- [Tests and code](AGENTS.md)
+
+## License
+
+boomrust is free software under the [GNU General Public License, version 3](LICENSE) only, and comes without any warranty.
+Whoever passes on a changed boomrust has to share its source code under the same license. [NOTICE](NOTICE) lists the libraries inside boomrust and their licenses.

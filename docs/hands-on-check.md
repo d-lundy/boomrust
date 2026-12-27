@@ -1,0 +1,129 @@
+# Check by hand
+
+These need a person at the Mac. It takes about ten minutes. Open `dist/boomrust.dmg` and drag boomrust to Applications first.
+
+## 1. Permission and shortcut
+
+- [ ] Open boomrust. The first-run window appears.
+- [ ] Give the Screen Recording permission with its button. boomrust offers to restart. Accept.
+- [ ] The first-run window shows `⌃⇧X` and no warning about the shortcut.
+- [ ] **Press `Ctrl+Shift+X` (Control, not Command). The screen darkens and boomrust's own capture screen opens.** If nothing happens, another app catches the key: choose a different one in Settings.
+- [ ] In Settings, change the shortcut. boomrust asks you to press it once and says that it arrived.
+- [ ] Choose `Cmd+Shift+4`. boomrust says that macOS uses it itself. Click **Open Keyboard Settings**, then **Keyboard Shortcuts… > Screenshots**, and turn off **Save picture of selected area as a file**. Go back to boomrust: the message is gone.
+- [ ] After an update signed with the same certificate, capture again. macOS does not ask for the permission.
+
+## 2. Capture
+
+- [ ] Drag an area by hand. The size and the magnifier follow the pointer.
+- [ ] Click a window. All of it is selected.
+- [ ] `Esc` and a right-click both cancel.
+- [ ] Capture with a full-screen app in front, and on a second Space.
+- [ ] With a second display: capture on each one.
+- [ ] Press `C` over a color and paste it. Press `R` in a second capture: the last area is selected.
+- [ ] Hold `Space` while dragging. The selection moves.
+- [ ] Press `W` and `M` during a capture. The window highlight and the magnifier go away, and stay away in the next one.
+- [ ] Set **Delay after the shortcut** to 3 s. The shortcut counts down first, and pressing it again stops that.
+- [ ] Quit and open boomrust again. `R` still selects the last area.
+- [ ] In Settings, turn on **Include the mouse pointer** and capture. The pointer is in the picture.
+- [ ] Hold `Option` over the sidebar of Finder or Mail and click. Only the sidebar is selected. Scroll first: the part gets larger.
+- [ ] Press **Pin** on a selection. It stays in place above other windows. Drag it, scroll over it, double-click it, right-click it, and close it with its button.
+- [ ] Pin two pictures and choose **Close Pinned Pictures** in the menu.
+
+## 3. Copy and save
+
+- [ ] Copy, then paste into a chat app, a document and an image editor.
+- [ ] Save as PNG, JPEG and WebP. Open each file.
+- [ ] In Settings, set **Capture and copy**. Press those keys and drag: the picture is copied at once.
+- [ ] Set **After selecting** to **Both** and drag: the picture is copied and saved.
+- [ ] Turn on **Play a sound**. Copy and save.
+- [ ] Set the command `echo https://example.com`. After a copy, boomrust says **Link copied**.
+- [ ] Choose **Show Last Saved File** in the menu. Finder shows the file.
+
+## 4. Editor
+
+- [ ] Hide something with a solid box, copy, and paste. It is gone.
+- [ ] Add text with a Japanese or Chinese input method, if you use one.
+- [ ] Copy the text in a picture.
+- [ ] Drop an image from Finder on the picture, and paste one with `Cmd+V`.
+- [ ] Add a frame, copy, and paste. The corners are clear, or show the background.
+- [ ] Click the color code, type another one, and press Return.
+- [ ] Draw an arrow and drag its middle: it bends. Drag a side of a crop past the edge.
+- [ ] Turn on VoiceOver (`Cmd+F5`) and move through the buttons with Tab. Each one is read out.
+
+## 5. Recording
+
+- [ ] Select an area and press **Record**. The menu bar shows the time.
+- [ ] A thin blue and white frame is around the area. It is easy to see on a light and on a dark background. Click and type through it, and look for it in the Dock and with `Cmd+Tab`: it is not there.
+- [ ] Stop with `Ctrl+Shift+X`. The frame disappears at once. Play the video. The frame is not in it, not even at the edges. The mouse pointer is in it.
+- [ ] Record again, and stop from the menu.
+- [ ] Turn on **Record the computer's sound** and **Record the microphone**. macOS asks for the microphone. Both are in the video.
+- [ ] Record a whole display: there is no frame. Record an area at the edge of the display: only the sides with room have a line.
+- [ ] With two displays: record on the second one. The frame is there. Unplug that display while it records: the frame disappears.
+- [ ] Go to another Space and to a full-screen app while it records. The frame stays where the recording is. Quit boomrust while it records: the frame disappears.
+
+## 6. Menu, terminal and login
+
+- [ ] Turn something on and off under **Options** in the menu, with Settings open. Both show the same.
+- [ ] In Terminal, run `/Applications/boomrust.app/Contents/MacOS/boomrust capture`, with boomrust running and after quitting it.
+- [ ] Turn on **Show in the Dock**. The icon appears, and a click on it opens Settings.
+- [ ] Turn on **Start at login**, log out and in again. The icon is there.
+
+## 7. Updates
+
+This needs a newer release that is published, so do it with the version before it.
+
+- [ ] Turn on **Check for updates** in Settings, under **General**. A moment later the newer version shows there, and at the top of the menu.
+- [ ] Click **What's New**. The page of the release opens.
+- [ ] Pin a picture, then click **Update**. boomrust gets the update and waits. Close the picture: boomrust restarts by itself and says which version it is.
+- [ ] Capture. macOS does not ask for the permission again, or whether boomrust may change other apps.
+- [ ] Turn off the network and click **Check Now**. boomrust says that it can't reach GitHub.
+
+# Check by hand on Linux
+
+Linux was only tested on virtual desktops so far, so do all the lists above too, with `Ctrl` for `Cmd`. Leave out the Dock, and the parts of a window on Wayland. Do it once on GNOME and once on KDE, if you can.
+
+- [ ] Install the package with `sudo apt install ./boomrust-*.deb` and start boomrust from the menu.
+- [ ] **On GNOME 48 or KDE 6,** the desktop first asks for the shortcut, and no window hides that. Allow it. Then the first window opens and shows the keys, and they work. Log out and in: they still work, and nothing asks again.
+- [ ] **On GNOME,** the first window asks for the permission. Allow it. The window says so without a click. Capture.
+- [ ] **On older ones and on Sway,** the first window shows `boomrust capture` and how to set a key for it. Do that. It works.
+- [ ] **Record on Wayland.** The desktop asks which display to share. Choose the one with the selection. The video shows only the selection. Record again: nothing asks.
+- [ ] **Record on KDE.** In its question, choose your display. It can also offer a new, virtual one. Choose that too: boomrust says that it is the wrong one.
+- [ ] **The frame around a recording** shows on X11, KDE and Sway, also at 125%, 150% and 200%. It is not in the video. On GNOME there is none.
+- [ ] Record a screen on which nothing moves for 10 seconds. The video is as long.
+- [ ] Record with the computer's sound and the microphone. Both can be heard, and fit the pictures.
+- [ ] Record on a computer with a graphics card. Look at the processor time meanwhile.
+- [ ] **With two displays,** choose the wrong one. boomrust says so, and asks again the next time.
+- [ ] Say no to that question. No message appears, and nothing is left behind.
+- [ ] Stop a recording with the shortcut, with the panel's menu, with the desktop's own button, and by opening boomrust again.
+- [ ] Remove `gstreamer1.0-plugins-ugly` and record. boomrust shows the command that installs it.
+- [ ] Say no to each question. boomrust says what is missing and how to change it.
+- [ ] Look for the icon in the panel. Its menu works. Where there is none, opening boomrust again shows Settings.
+- [ ] Copy, then paste into Firefox and LibreOffice. Paste also after `boomrust quit`.
+- [ ] Save with **Save As…** in the editor. The desktop's own dialog opens.
+- [ ] With two displays at different scales, also 125% or 150%: capture on each. The picture is sharp and in the right place.
+- [ ] Pin a picture, use other windows, and drag the pin. On GNOME and KDE, click it and press `Ctrl+C`.
+- [ ] Capture while a menu is open, and over a full-screen video.
+- [ ] Turn on Orca and move through Settings with Tab.
+- [ ] Copy the text in a picture, without Tesseract and with it.
+- [ ] Turn on **Start at login**, log out and in again. boomrust runs.
+- [ ] Look at the memory in the system monitor with the editor open, on a computer with a graphics card.
+- [ ] Turn on **Check for updates**, with an older version than the newest release. The menu and Settings offer the download page.
+- [ ] Unpack the `.tar.gz` on Fedora or Arch and start it.
+
+# Check by hand on Windows
+
+Do the lists above too, with `Ctrl` for `Cmd` and `Alt` for `Option`. The key to capture is the same. Leave out the permission and the Dock. These are only for Windows:
+
+- [ ] Open the installer. Windows warns that it is unknown. **More info > Run anyway** installs it without an administrator.
+- [ ] Choose `PrtSc` alone as the shortcut. If Windows uses it, boomrust says so and how to turn that off.
+- [ ] Click the icon in the taskbar, with the left and the right button. The menu opens, and `Esc` or a click elsewhere closes it.
+- [ ] Rest the pointer on the button that maximizes the editor. Windows shows its layouts. Double-click the title bar, drag it to an edge, and press `Alt+Space`.
+- [ ] With two displays at different scales: capture on each, also with the second one to the left of the first. The picture is sharp and in the right place. Drag the editor from one to the other.
+- [ ] Capture while a menu is open, and over a full-screen game or video.
+- [ ] Turn on a contrast theme and look at the editor, Settings and the capture screen.
+- [ ] Turn on Narrator (`Ctrl+Win+Enter`) and move through the capture screen's buttons and Settings with Tab.
+- [ ] Record at 100%, 125%, 150% and 200%, and on two displays with different scales. The frame is around the area, not in the video, not in the taskbar and not in `Alt+Tab`.
+- [ ] Record with sound and microphone, with headphones and with speakers. Unplug the headphones while it records.
+- [ ] Turn on **Start at login**, log out and in again. The icon is there. Turn it off in Task Manager: boomrust's Settings show that.
+- [ ] Restart Explorer in Task Manager. The icon comes back.
+- [ ] Shut down Windows during a recording. The video is offered at the next start.

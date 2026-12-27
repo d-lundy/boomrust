@@ -1,0 +1,143 @@
+//! A small window: a title, sections that scroll, and maybe a list of pages on the side.
+
+use gpui::{
+    Context, Div, FocusHandle, FontWeight, Pixels, Role, ScrollHandle, Window, div, point,
+    prelude::*, px,
+};
+
+use super::{
+    controls::{BAR, Colors, TITLE, root, title_bar, window_buttons, words},
+    frame,
+    keys::CloseWindow,
+};
+
+/// Space on the left and right.
+const EDGE: f32 = 24.0;
+/// Space above the first section.
+const TOP: f32 = 4.0;
+
+pub struct Page {
+    focus: FocusHandle,
+    scroll: ScrollHandle,
+    /// One for each section, to find the one that has the focus.
+    sections: Vec<FocusHandle>,
+    last_focus: Option<FocusHandle>,
+}
+
+impl Page {
+    pub fn new<V>(window: &mut Window, cx: &mut Context<V>) -> Self {
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        Self {
+            focus,
+            scroll: ScrollHandle::new(),
+            sections: Vec::new(),
+            last_focus: None,
+        }
+    }
+
+    pub fn show<V>(
+        &mut self,
+        title: &'static str,
+        colors: Colors,
+        side: Option<Div>,
+        sections: Vec<Div>,
+        window: &mut Window,
+        cx: &mut Context<V>,
+    ) -> Div {
+        #[cfg(windows)]
+        crate::platform::graphics::tidy_soon();
+        self.follow_focus(window, cx);
+        self.sections
+            .resize_with(sections.len().max(self.sections.len()), || {
+                cx.focus_handle()
+            });
+        let sections = sections
+            .into_iter()
+            .zip(&self.sections)
+            .map(|(section, handle)| section.flex_none().track_focus(handle));
+        let has_side = side.is_some();
+        let page = root(colors)
+            .track_focus(&self.focus)
+            .on_action(|_: &CloseWindow, window, _| window.remove_window())
+            .flex()
+            .children(side)
+            .child(
+                frame::round(div(), window, !has_side, true)
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .bg(colors.list)
+                    .child(
+                        title_bar()
+                            .h(px(BAR))
+                            .px(px(EDGE))
+                            .when(!title.is_empty(), |bar| {
+                                bar.child(
+                                    words("title", title)
+                                        .role(Role::Heading)
+                                        .aria_level(1)
+                                        .text_size(px(TITLE))
+                                        .font_weight(FontWeight::SEMIBOLD),
+                                )
+                            }),
+                    )
+                    .child(
+                        div()
+                            .id("page")
+                            .track_scroll(&self.scroll)
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .flex()
+                            .flex_col()
+                            .px(px(EDGE))
+                            .pt(px(TOP))
+                            .pb(px(EDGE))
+                            .children(sections),
+                    ),
+            )
+            .children(window_buttons(colors, window, cx));
+        frame::around(page, colors, window)
+    }
+
+    /// How high the window has to be to show everything and no more. Known once it was drawn.
+    pub fn whole_height(&self, window: &Window) -> Option<Pixels> {
+        let first = self.scroll.bounds_for_item(0)?;
+        let last = (0..)
+            .map_while(|index| self.scroll.bounds_for_item(index))
+            .last()?;
+        let content = px(TOP) + (last.bottom() - first.top()) + px(EDGE);
+        let around = window.viewport_size().height - self.scroll.bounds().size.height;
+        Some((around + content).ceil())
+    }
+
+    /// Another page starts at its top.
+    pub fn to_top(&self) {
+        self.scroll.set_offset(point(px(0.0), px(0.0)));
+    }
+
+    /// Tab can reach a control outside the visible part, so scroll there.
+    fn follow_focus<V>(&mut self, window: &Window, cx: &Context<V>) {
+        let focus = window.focused(cx);
+        if focus == self.last_focus {
+            return;
+        }
+        self.last_focus = focus;
+        let section = self
+            .sections
+            .iter()
+            .position(|section| section.contains_focused(window, cx));
+        if let Some(section) = section
+            && window.last_input_was_keyboard()
+        {
+            self.scroll.scroll_to_item(section);
+        }
+    }
+
+    #[cfg(test)]
+    pub fn scrolled(&self) -> gpui::Pixels {
+        -self.scroll.offset().y
+    }
+}

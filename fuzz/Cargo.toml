@@ -1,0 +1,55 @@
+[package]
+name = "boomrust-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-only"
+
+[package.metadata]
+cargo-fuzz = true
+
+# Not part of the app: it needs nightly Rust and libraries that the app does not.
+[workspace]
+
+[dependencies]
+arbitrary = { version = "1", features = ["derive"] }
+libfuzzer-sys = "0.4"
+
+# What `src/core` uses. Keep these the same as in ../Cargo.toml.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+moxcms = "0.8"
+png = "0.18"
+tiny-skia = "0.12"
+toml_edit = "0.25"
+unicode-segmentation = "1"
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "decode"
+path = "fuzz_targets/decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "message"
+path = "fuzz_targets/message.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "settings"
+path = "fuzz_targets/settings.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "editor"
+path = "fuzz_targets/editor.rs"
+test = false
+doc = false
+bench = false

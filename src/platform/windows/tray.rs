@@ -1,0 +1,345 @@
+//! The icon in the taskbar and its menu.
+
+use std::cell::{Cell, RefCell};
+
+use windows::{
+    Win32::{
+        Foundation::{HWND, LPARAM, WPARAM},
+        Graphics::Gdi::{CreateBitmap, DeleteObject},
+        UI::{
+            HiDpi::{GetDpiForSystem, GetSystemMetricsForDpi},
+            Shell::{
+                NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
+                NIM_SETFOCUS, NIM_SETVERSION, NIN_SELECT, NOTIFYICON_VERSION_4, NOTIFYICONDATAW,
+                Shell_NotifyIconW,
+            },
+            WindowsAndMessaging::{
+                AppendMenuW, CreateIconIndirect, CreatePopupMenu, DestroyIcon, DestroyMenu, HICON,
+                HMENU, ICONINFO, MENU_ITEM_FLAGS, MF_CHECKED, MF_GRAYED, MF_POPUP, MF_SEPARATOR,
+                MF_STRING, PostMessageW, SM_CXSMICON, TPM_BOTTOMALIGN, TPM_NONOTIFY, TPM_RETURNCMD,
+                TPM_RIGHTBUTTON, TrackPopupMenu, WM_CONTEXTMENU, WM_NULL,
+            },
+        },
+    },
+    core::{PCWSTR, w},
+};
+
+use super::{
+    dialog::come_forward,
+    events::{self, FROM_ICON},
+    system::{user_number, wide},
+};
+use crate::core::{
+    mark,
+    recording::time_text,
+    settings::{Settings, Switch},
+    update::Stage,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    /// Also stops a recording.
+    Capture,
+    CaptureIn(u32),
+    OpenImage,
+    EditClipboard,
+    ShowLastSaved,
+    /// Takes all pinned pictures away.
+    ClosePins,
+    Settings,
+    /// Gets the newer version that was found.
+    Update,
+    Quit,
+    /// Turns this off if it is on, and the other way around.
+    Switch(Switch),
+}
+
+/// What people change often enough to have it here too.
+const SWITCHES: [(Switch, &str); 5] = [
+    (Switch::HighlightWindows, "Highlight Windows"),
+    (Switch::Magnifier, "Show Magnifier"),
+    (Switch::Pointer, "Include Mouse Pointer"),
+    (Switch::Confirmations, "Confirm Copies and Saves"),
+    (Switch::Sounds, "Play Sound"),
+];
+
+/// Windows builds the menu each time it opens, so between that it needs no memory.
+pub struct Tray {
+    run: fn(Command),
+    icon: Cell<HICON>,
+    recorded: Cell<Option<u64>>,
+    has_last_saved: Cell<bool>,
+    has_pins: Cell<bool>,
+    switches: RefCell<[bool; 5]>,
+    update: RefCell<Option<(String, bool)>>,
+}
+
+const ID: u32 = 1;
+
+impl Tray {
+    /// `run` is called on the main thread, after `events::start`.
+    pub fn new(run: fn(Command)) -> Result<Self, String> {
+        let tray = Self {
+            run,
+            icon: Cell::default(),
+            recorded: Cell::default(),
+            has_last_saved: Cell::default(),
+            has_pins: Cell::default(),
+            switches: RefCell::default(),
+            update: RefCell::default(),
+        };
+        tray.show();
+        Ok(tray)
+    }
+
+    /// Adds the icon. At login the taskbar may not be there yet. It says so when it is, and then
+    /// this runs again.
+    pub fn show(&self) {
+        self.set_icon();
+        let mut data = self.data();
+        // SAFETY: the structure knows its size, and the window lives as long as the program.
+        unsafe {
+            let _ = Shell_NotifyIconW(NIM_ADD, &data);
+            data.Anonymous.uVersion = NOTIFYICON_VERSION_4;
+            let _ = Shell_NotifyIconW(NIM_SETVERSION, &data);
+        }
+    }
+
+    /// The colors or the size may have changed.
+    pub fn update(&self) {
+        self.set_icon();
+        // SAFETY: as above.
+        let _ = unsafe { Shell_NotifyIconW(NIM_MODIFY, &self.data()) };
+    }
+
+    fn data(&self) -> NOTIFYICONDATAW {
+        let mut data = NOTIFYICONDATAW {
+            cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+            hWnd: events::window(),
+            uID: ID,
+            uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP,
+            uCallbackMessage: FROM_ICON,
+            hIcon: self.icon.get(),
+            ..Default::default()
+        };
+        let tip = match self.recorded.get() {
+            Some(seconds) => format!("boomrust is recording, {}", time_text(seconds)),
+            None => "boomrust".into(),
+        };
+        for (to, from) in data.szTip.iter_mut().zip(wide(tip)) {
+            *to = from;
+        }
+        data
+    }
+
+    fn set_icon(&self) {
+        let color = match self.recorded.get() {
+            Some(_) => [232, 60, 60],
+            None if is_taskbar_light() => [24, 24, 27],
+            None => [255; 3],
+        };
+        let old = self.icon.replace(icon(color).unwrap_or_default());
+        if !old.is_invalid() {
+            // SAFETY: made below, and the taskbar has a copy of its own.
+            let _ = unsafe { DestroyIcon(old) };
+        }
+    }
+
+    /// Something happened with the icon.
+    pub fn answer(&self, message: u32, at: (i32, i32)) -> Option<Request> {
+        // The keyboard sends the first one with its lowest bit set.
+        let is_wanted = matches!(message, WM_CONTEXTMENU) || message & !1 == NIN_SELECT;
+        is_wanted.then(|| Request {
+            run: self.run,
+            at,
+            is_recording: self.recorded.get().is_some(),
+            has_last_saved: self.has_last_saved.get(),
+            has_pins: self.has_pins.get(),
+            switches: *self.switches.borrow(),
+            update: self.update.borrow().clone(),
+        })
+    }
+
+    /// Shows how long a recording has been running, or that there is none.
+    pub fn show_recording(&self, seconds: Option<u64>) {
+        self.recorded.set(seconds);
+        self.update();
+    }
+
+    /// Checks what is on.
+    pub fn show_switches(&self, settings: &Settings) {
+        *self.switches.borrow_mut() = SWITCHES.map(|(switch, _)| settings.is_on(switch));
+    }
+
+    /// Tells about a newer version, at the top of the menu.
+    pub fn show_update(&self, stage: &Stage) {
+        *self.update.borrow_mut() = stage.menu_line();
+    }
+
+    pub fn enable_close_pins(&self, on: bool) {
+        self.has_pins.set(on);
+    }
+
+    pub fn enable_last_saved(&self) {
+        self.has_last_saved.set(true);
+    }
+}
+
+impl Drop for Tray {
+    fn drop(&mut self) {
+        // SAFETY: as in `show`.
+        unsafe {
+            let _ = Shell_NotifyIconW(NIM_DELETE, &self.data());
+            let _ = DestroyIcon(self.icon.get());
+        }
+    }
+}
+
+/// A menu that is about to open. Messages keep arriving while it is open, so it must not hold on
+/// to the app's state.
+pub struct Request {
+    run: fn(Command),
+    at: (i32, i32),
+    is_recording: bool,
+    has_last_saved: bool,
+    has_pins: bool,
+    switches: [bool; 5],
+    update: Option<(String, bool)>,
+}
+
+impl Request {
+    pub fn open(self) {
+        let mut commands = Vec::new();
+        let Some(menu) = self.menu(&mut commands) else {
+            return;
+        };
+        let window = events::window();
+        // SAFETY: the menu is valid until it is destroyed, together with the menus inside it.
+        let chosen = unsafe {
+            // Else the menu gets no keys, and stays when the user clicks somewhere else.
+            come_forward(window);
+            let how = TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN;
+            let chosen = TrackPopupMenu(menu, how, self.at.0, self.at.1, None, window, None);
+            let _ = PostMessageW(Some(window), WM_NULL, WPARAM(0), LPARAM(0));
+            let _ = DestroyMenu(menu);
+            chosen.0
+        };
+        if let Some(command) = (chosen as usize)
+            .checked_sub(1)
+            .and_then(|at| commands.get(at))
+        {
+            (self.run)(*command);
+        } else {
+            give_back_focus(window);
+        }
+    }
+
+    fn menu(&self, commands: &mut Vec<Command>) -> Option<HMENU> {
+        let mut add = |menu: HMENU, title: &str, state: MENU_ITEM_FLAGS, command: Command| {
+            commands.push(command);
+            let title = wide(title);
+            // SAFETY: the menu is valid, and Windows copies the title.
+            let _ = unsafe {
+                AppendMenuW(
+                    menu,
+                    MF_STRING | state,
+                    commands.len(),
+                    PCWSTR(title.as_ptr()),
+                )
+            };
+        };
+        let usable = |on: bool| if on { MF_STRING } else { MF_GRAYED };
+        // SAFETY: the menus inside belong to the outer one, which `open` destroys.
+        unsafe {
+            let menu = CreatePopupMenu().ok()?;
+            let line = || {
+                let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
+            };
+            if let Some((text, is_usable)) = &self.update {
+                add(menu, text, usable(*is_usable), Command::Update);
+            }
+            let capture = if self.is_recording {
+                "Stop &Recording"
+            } else {
+                "&Capture"
+            };
+            add(menu, capture, MF_STRING, Command::Capture);
+            if let Ok(later) = CreatePopupMenu() {
+                for (seconds, title) in [(3, "&3 Seconds"), (5, "&5 Seconds"), (10, "&10 Seconds")]
+                {
+                    add(later, title, MF_STRING, Command::CaptureIn(seconds));
+                }
+                let state = MF_POPUP | usable(!self.is_recording);
+                let _ = AppendMenuW(menu, state, later.0 as usize, w!("Capture &After"));
+            }
+            line();
+            add(menu, "&Open Image…", MF_STRING, Command::OpenImage);
+            add(
+                menu,
+                "&Edit Clipboard Image",
+                MF_STRING,
+                Command::EditClipboard,
+            );
+            let last = usable(self.has_last_saved);
+            add(menu, "Show &Last Saved File", last, Command::ShowLastSaved);
+            let pins = usable(self.has_pins);
+            add(menu, "Close &Pinned Pictures", pins, Command::ClosePins);
+            line();
+            if let Ok(options) = CreatePopupMenu() {
+                for (is_on, (switch, title)) in self.switches.into_iter().zip(SWITCHES) {
+                    let state = if is_on { MF_CHECKED } else { MF_STRING };
+                    add(options, title, state, Command::Switch(switch));
+                }
+                let _ = AppendMenuW(menu, MF_POPUP, options.0 as usize, w!("Op&tions"));
+            }
+            add(menu, "&Settings…", MF_STRING, Command::Settings);
+            line();
+            add(menu, "&Quit boomrust", MF_STRING, Command::Quit);
+            Some(menu)
+        }
+    }
+}
+
+/// For people who came with the keyboard.
+fn give_back_focus(window: HWND) {
+    let data = NOTIFYICONDATAW {
+        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: window,
+        uID: ID,
+        ..Default::default()
+    };
+    // SAFETY: the structure knows its size.
+    let _ = unsafe { Shell_NotifyIconW(NIM_SETFOCUS, &data) };
+}
+
+fn is_taskbar_light() -> bool {
+    user_number(
+        w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"),
+        w!("SystemUsesLightTheme"),
+    ) == Some(1)
+}
+
+/// boomrust's mark, the same as in the app icon.
+fn icon([r, g, b]: [u8; 3]) -> Option<HICON> {
+    // SAFETY: plain values. The icon has copies of both pictures, so they are freed.
+    unsafe {
+        let side = GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForSystem()).clamp(16, 256);
+        let pixels: Vec<[u8; 4]> = mark::draw(side as u32)
+            .into_iter()
+            .map(|opacity| [b, g, r, opacity])
+            .collect();
+        // Not used when the picture has an opacity, but it must be there.
+        let empty = vec![0u8; (side as usize).div_ceil(16) * 2 * side as usize];
+        let color = CreateBitmap(side, side, 1, 32, Some(pixels.as_ptr().cast()));
+        let mask = CreateBitmap(side, side, 1, 1, Some(empty.as_ptr().cast()));
+        let icon = CreateIconIndirect(&ICONINFO {
+            fIcon: true.into(),
+            hbmMask: mask,
+            hbmColor: color,
+            ..Default::default()
+        });
+        let _ = DeleteObject(color.into());
+        let _ = DeleteObject(mask.into());
+        icon.ok()
+    }
+}

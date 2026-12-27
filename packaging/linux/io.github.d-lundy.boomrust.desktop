@@ -1,0 +1,35 @@
+[Desktop Entry]
+Type=Application
+Name=boomrust
+GenericName=Screenshot Tool
+Comment=Capture a part of the screen and draw on it
+Exec=boomrust %f
+Icon=io.github.d-lundy.boomrust
+Terminal=false
+StartupNotify=false
+StartupWMClass=io.github.d-lundy.boomrust
+Categories=Graphics;Utility;
+Keywords=screenshot;capture;snapshot;screen;
+MimeType=image/png;image/jpeg;image/webp;
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
+Actions=capture;open;clipboard;settings;quit;
+
+[Desktop Action capture]
+Name=Capture
+Exec=boomrust capture
+
+[Desktop Action open]
+Name=Open Image…
+Exec=boomrust open
+
+[Desktop Action clipboard]
+Name=Edit Clipboard Image
+Exec=boomrust clipboard
+
+[Desktop Action settings]
+Name=Settings
+Exec=boomrust settings
+
+[Desktop Action quit]
+Name=Quit
+Exec=boomrust quit

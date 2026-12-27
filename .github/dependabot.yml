@@ -1,0 +1,31 @@
+# Security fixes come at once, everything else once a month in one pull request per kind.
+# Before merging one that changes Cargo.lock: run scripts/notice.sh on its branch and push NOTICE.
+# Keep fuzz/Cargo.toml the same as Cargo.toml.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule: { interval: monthly }
+    commit-message: { prefix: build, include: scope }
+    groups:
+      libraries: { patterns: ["*"] }
+    # GPUI has these too. With another version, boomrust would hold both. Security fixes still come.
+    ignore:
+      - { dependency-name: "block2", update-types: ["version-update:semver-major", "version-update:semver-minor"] }
+      - { dependency-name: "cosmic-text", update-types: ["version-update:semver-major", "version-update:semver-minor"] }
+      - { dependency-name: "dispatch2", update-types: ["version-update:semver-major", "version-update:semver-minor"] }
+      - { dependency-name: "image", update-types: ["version-update:semver-major", "version-update:semver-minor"] }
+      - { dependency-name: "libloading", update-types: ["version-update:semver-major", "version-update:semver-minor"] }
+      - { dependency-name: "moxcms", update-types: ["version-update:semver-major", "version-update:semver-minor"] }
+      - { dependency-name: "objc2*", update-types: ["version-update:semver-major", "version-update:semver-minor"] }
+      - { dependency-name: "resvg", update-types: ["version-update:semver-major", "version-update:semver-minor"] }
+      - { dependency-name: "wayland-*", update-types: ["version-update:semver-major", "version-update:semver-minor"] }
+      - { dependency-name: "windows*", update-types: ["version-update:semver-major", "version-update:semver-minor"] }
+      - { dependency-name: "x11rb", update-types: ["version-update:semver-major", "version-update:semver-minor"] }
+      - { dependency-name: "xkbcommon", update-types: ["version-update:semver-major", "version-update:semver-minor"] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    commit-message: { prefix: ci, include: scope }
+    groups:
+      actions: { patterns: ["*"] }
