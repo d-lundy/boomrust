@@ -80,10 +80,18 @@ use_in_session() {
 			--method org.freedesktop.impl.portal.PermissionStore.SetPermission \
 			screenshot true screenshot "$name" "['yes']"
 	done
+	# D-Bus or systemd may have started a store that is still closed, and would ask for a password.
+	systemctl --user stop gnome-keyring-daemon.socket gnome-keyring-daemon.service || true
+	pkill -u "$(id -u)" -f gnome-keyring-daemon || true
+	sleep 1
+	# shellcheck disable=SC1091 # It is made below.
+	. "$work/keys"
+	gdbus call --session --dest org.freedesktop.secrets --object-path /org/freedesktop/secrets \
+		--method org.freedesktop.Secret.Service.ReadAlias default || true
 	# shellcheck disable=SC2086 # These are several words.
 	timeout $limit systemd-run --user --pipe --wait --collect --quiet --same-dir \
 		-E PATH -E HOME -E WAYLAND_DISPLAY -E DISPLAY -E XAUTHORITY -E BOOMRUST_SHOTS \
-		${BOOMRUST_PROGRAM:+-E BOOMRUST_PROGRAM} -E BOOMRUST_RECORD ${BOOMRUST_SOAK:+-E BOOMRUST_SOAK} \
+		${BOOMRUST_PROGRAM:+-E BOOMRUST_PROGRAM} -E BOOMRUST_KEY_STORE ${CI:+-E CI} -E BOOMRUST_RECORD ${BOOMRUST_SOAK:+-E BOOMRUST_SOAK} \
 		${KDE_SESSION_VERSION:+-E KDE_SESSION_VERSION -E NODEVICE_SELECT} -E XDG_CURRENT_DESKTOP -E XDG_SESSION_TYPE -E CARGO_INCREMENTAL \
 		-E CARGO_PROFILE_DEV_DEBUG $use
 }
@@ -103,6 +111,12 @@ cat >"$work/sound" <<-END
 	sleep 1
 END
 
+# The store for passwords, open as after a login with a password.
+cat >"$work/keys" <<-END
+	printf test | gnome-keyring-daemon --unlock --components=secrets
+	export BOOMRUST_KEY_STORE=1
+END
+
 case $desktop in
 x11)
 	export XDG_RUNTIME_DIR="$work/run" BOOMRUST_RECORD=1 BOOMRUST_SOUND=1 BOOMRUST_SMALL_DISK="$work/small"
@@ -110,7 +124,7 @@ x11)
 	mkdir "$BOOMRUST_SMALL_DISK"
 	sudo mount -t tmpfs -o "size=64m,uid=$(id -u)" tmpfs "$BOOMRUST_SMALL_DISK"
 	timeout $limit xvfb-run -a -s "-screen 0 1280x800x24" \
-		dbus-run-session -- sh -c "openbox & . $work/sound; exec $use"
+		dbus-run-session -- sh -c "openbox & . $work/sound; . $work/keys; exec $use"
 	;;
 sway)
 	export XDG_RUNTIME_DIR="$work/run" XDG_CURRENT_DESKTOP=sway
@@ -150,7 +164,7 @@ sway)
 	else
 		echo "::warning::Recording on this Sway was not tested. It needs a graphics card."
 	fi
-	timeout $limit dbus-run-session -- sh -c ". $work/sound; exec $use"
+	timeout $limit dbus-run-session -- sh -c ". $work/sound; . $work/keys; exec $use"
 	;;
 gnome)
 	start_session

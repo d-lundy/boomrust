@@ -364,6 +364,31 @@ fn a_tool_that_can_not_work_here_has_no_switch(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_history_is_kept_only_where_a_key_is_safe(cx: &mut TestAppContext) {
+    let outside = with_tools((false, false));
+    let on = Change::Switch(Switch::ClipboardHistory, true);
+    outside.settings_file().save(&on).unwrap();
+    let shared: Shared = outside.clone();
+    let (view, cx) =
+        cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
+    cx.simulate_resize(size(px(720.0), px(900.0)));
+    click(cx, "Clipboard History");
+    assert!(shown(cx).contains("Everything is forgotten when you quit"));
+    click(cx, "Keep after quitting");
+    click(cx, "Clean links");
+    let settings = saved(&outside);
+    assert!(settings.save_history && settings.clean_links);
+    assert!(!shown(cx).contains("Everything is forgotten when you quit"));
+
+    *outside.save_history_problem.borrow_mut() = Some("There is no store");
+    view.update(cx, |_, cx| cx.notify());
+    cx.run_until_parked();
+    let tree = shown(cx);
+    assert!(tree.contains("There is no store") && tree.contains("Everything is forgotten"));
+    assert!(cx.debug_bounds("switch Keep after quitting").is_none());
+}
+
+#[gpui::test]
 fn tools_are_turned_on_and_off_at_once(cx: &mut TestAppContext) {
     let (view, outside, cx) = open(cx);
     // Something of each tool, which has to stay.

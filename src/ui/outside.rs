@@ -45,6 +45,8 @@ pub trait Outside {
     fn preview(&self) -> fn(&Key, u64) -> Option<Picture>;
     /// Why a clipboard history is not possible here.
     fn history_problem(&self) -> Option<&'static str>;
+    /// Why it can't be kept after boomrust quits.
+    fn save_history_problem(&self) -> Option<&'static str>;
     /// What the user has to allow for it.
     fn history_advice(&self) -> Option<&'static str>;
     /// Seconds since 1970.
@@ -146,6 +148,10 @@ impl Outside for Computer {
 
     fn history_problem(&self) -> Option<&'static str> {
         platform::clipboard_watch::problem()
+    }
+
+    fn save_history_problem(&self) -> Option<&'static str> {
+        platform::key_store::problem()
     }
 
     fn history_advice(&self) -> Option<&'static str> {

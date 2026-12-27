@@ -27,12 +27,12 @@ The switches for the tools, measured on 2026-12-26 against the version right bef
 
 Memory is the average of 28 starts each, side by side. At rest, neither one did anything in 8 s but the few wake-ups that macOS causes. Shortly before, 5 of 19 starts of the new version did more for some seconds: up to 142 wake-ups, 94 ms of processor time and 24 MB. It did not come back in 72 further starts, so its cause is not known.
 
-| Size | Before | With the switches | With the color picker | With Copy Text | With Keep Awake | With the clipboard history |
-| --- | --- | --- | --- | --- | --- | --- |
-| Mac app, disk image | 6,676 and 2,989 KB | 6,693 and 2,992 KB | 6,709 and 2,994 KB | 6,727 and 3,009 KB | 6,727 and 3,012 KB | 6,844 and 3,070 KB |
-| Windows x64 app, installer | 8,318 and 4,644 KB | 8,329 and 4,648 KB | 8,337 and 4,651 KB | 8,533 and 4,731 KB | 8,542 and 4,735 KB | 8,721 and 4,789 KB |
-| Windows ARM64 app, installer | 7,493 and 4,464 KB | 7,503 and 4,468 KB | 7,510 and 4,470 KB | 7,703 and 4,549 KB | 7,711 and 4,552 KB | 7,866 and 4,602 KB |
-| Linux program, `.deb`, `.tar.gz` | 17,460, 6,142 and 7,888 KB | 17,481, 6,151 and 7,901 KB | 17,490, 6,154 and 7,905 KB | 17,689, 6,243 and 8,006 KB | 17,718, 6,253 and 8,019 KB | 17,967, 6,337 and 8,127 KB |
+| Size | Before | With the switches | With the color picker | With Copy Text | With Keep Awake | With the clipboard history | With keeping it |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Mac app, disk image | 6,676 and 2,989 KB | 6,693 and 2,992 KB | 6,709 and 2,994 KB | 6,727 and 3,009 KB | 6,727 and 3,012 KB | 6,844 and 3,070 KB | 6,878 and 3,083 KB |
+| Windows x64 app, installer | 8,318 and 4,644 KB | 8,329 and 4,648 KB | 8,337 and 4,651 KB | 8,533 and 4,731 KB | 8,542 and 4,735 KB | 8,721 and 4,789 KB | 8,757 and 4,803 KB |
+| Windows ARM64 app, installer | 7,493 and 4,464 KB | 7,503 and 4,468 KB | 7,510 and 4,470 KB | 7,703 and 4,549 KB | 7,711 and 4,552 KB | 7,866 and 4,602 KB | 7,901 and 4,615 KB |
+| Linux program, `.deb`, `.tar.gz` | 17,460, 6,142 and 7,888 KB | 17,481, 6,151 and 7,901 KB | 17,490, 6,154 and 7,905 KB | 17,689, 6,243 and 8,006 KB | 17,718, 6,253 and 8,019 KB | 17,967, 6,337 and 8,127 KB | 18,082, 6,373 and 8,181 KB |
 
 The color picker changed neither speed nor memory: the capture screen opened in 71 and 70 ms instead of 72 and 72 ms (2 rounds of 12), and the menu bar process needed 14.7 MB before, after, and with all tools on (averages of 6 starts each). The picker itself opens as fast as the capture screen: 63 ms from the command to the window, against 59 ms (medians of 6, without the time that macOS then needs to show it).
 
@@ -51,6 +51,8 @@ The clipboard history, measured on 2026-12-27 with a release build, 64 entries a
 | Memory of the window | none set | **40 to 43 MB** | |
 
 On a Mac, looking twice a second whether something was copied takes 0.16 ms of processor time a second (0.016%), and only while the tool is on.
+
+Keeping the history after quitting, measured the same way: with 64 entries, 30 pictures and four long texts, the tray needed 14.0 MB instead of 13.5 MB. Encrypting 2 MB of text takes 18 ms after a copy, on a thread of its own.
 
 On the virtual Linux desktops, the capture screen opened in 34 to 67 ms instead of 54 to 84, but GitHub's computers differ from run to run, so that says only that nothing got slower. The tray needed 6.8 to 7.9 MB instead of 7.0 to 8.0. KDE 5.27 is apart, with 0.8 s instead of 1.0. On Windows, speed and memory were not measured again.
 

@@ -16,14 +16,16 @@ use super::{
     frame, icons,
     keys::{
         CloseWindow, CopyMarked, CopyPlain, HISTORY, MarkNext, MarkPrevious, PinMarked,
-        RemoveMarked, symbols,
+        RemoveMarked, ShowCode, symbols,
     },
     outside::Shared,
     search_field::{Changed, SearchField},
 };
 use crate::core::{
     history::{self, Content, Entry, Search},
+    link,
     message::{Act, FromWindow, ToWindow},
+    qr,
     vault::Key,
 };
 
@@ -35,6 +37,17 @@ const PREVIEW: f32 = 40.0;
 const MOST_PREVIEWS: usize = 60;
 /// Longer lines are cut anyway.
 const LONGEST_LINE: usize = 160;
+
+/// The widest QR code, with its border.
+const CODE: f32 = 400.0;
+
+/// An entry as a QR code, in place of the list.
+struct Code {
+    title: SharedString,
+    image: Arc<RenderImage>,
+    /// In points, so that each square has whole pixels.
+    side: f32,
+}
 
 /// `None` while it is loading, or if it can't be shown.
 type Preview = Option<Arc<RenderImage>>;
@@ -51,6 +64,7 @@ pub struct HistoryWindow {
     marked: Option<u64>,
     previews: HashMap<u64, Preview>,
     problem: Option<String>,
+    code: Option<Code>,
     scroll: UniformListScrollHandle,
 }
 
@@ -71,6 +85,7 @@ impl HistoryWindow {
             marked: None,
             previews: HashMap::new(),
             problem: None,
+            code: None,
             scroll: UniformListScrollHandle::new(),
         }
     }
@@ -95,6 +110,7 @@ impl HistoryWindow {
     }
 
     fn find(&mut self, cx: &mut Context<Self>) {
+        self.code = None;
         let search = Search::new(self.search.read(cx).text());
         // Where the mark was, for when its entry is gone.
         let before = self.position().unwrap_or(0);
@@ -139,6 +155,7 @@ impl HistoryWindow {
 
     fn step(&mut self, by: isize, cx: &mut Context<Self>) {
         self.problem = None;
+        self.code = None;
         let now = self.position().unwrap_or(0);
         self.mark(now.saturating_add_signed(by), cx);
     }
@@ -152,8 +169,15 @@ impl HistoryWindow {
         let entry = self.all().iter().find(|entry| entry.id == id);
         let done = match entry.map(|entry| &entry.content) {
             Some(Content::Text(text, look)) => {
-                let look = look.as_ref().filter(|_| !is_plain);
-                self.outside.copy_with_look(text, look)
+                let cleans = || self.outside.settings_file().load().settings.clean_links;
+                match link::cleaned(text).filter(|_| cleans()) {
+                    // The formatting would still have the whole link.
+                    Some(link) => self.outside.copy_text(&link),
+                    None => {
+                        let look = look.as_ref().filter(|_| !is_plain);
+                        self.outside.copy_with_look(text, look)
+                    }
+                }
             }
             Some(Content::Picture(_)) => {
                 let picture = self
@@ -186,6 +210,79 @@ impl HistoryWindow {
     fn pin(&mut self, id: u64, is_pinned: bool, cx: &mut Context<Self>) {
         let act = if is_pinned { Act::Unpin } else { Act::Pin };
         self.act(act(id), cx);
+    }
+
+    fn show_code(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        self.problem = None;
+        let entry = self.all().iter().find(|entry| entry.id == id);
+        let Some((title, Content::Text(text, _))) =
+            entry.map(|entry| (title(entry), &entry.content))
+        else {
+            return;
+        };
+        let scale = window.scale_factor();
+        match qr::code(text, (CODE * scale) as u32) {
+            Some(picture) => {
+                let (width, height) = picture.size();
+                self.code = Some(Code {
+                    title,
+                    image: super::to_texture(width, height, picture.rgba()),
+                    side: width as f32 / scale,
+                });
+            }
+            None => self.problem = Some("This text is too long for a QR code.".into()),
+        }
+        cx.notify();
+    }
+
+    fn show_marked_code(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.code.take().is_none()
+            && let Some(id) = self.marked().map(|entry| entry.id)
+        {
+            self.show_code(id, window, cx);
+        }
+        cx.notify();
+    }
+
+    /// Goes back to the list, or closes the window.
+    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.code.take().is_none() {
+            window.remove_window();
+        } else {
+            // The button that was pressed is gone.
+            let search = self.search.read(cx).focus.clone();
+            window.focus(&search, cx);
+        }
+        cx.notify();
+    }
+
+    fn code(code: &Code, colors: Colors) -> Div {
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .items_center()
+            .justify_center()
+            .gap(px(12.0))
+            .px(px(16.0))
+            .child(
+                div()
+                    .id("code")
+                    .debug_selector(|| "code".into())
+                    .role(Role::Image)
+                    .aria_label(format!("QR code: {}", code.title))
+                    .rounded(px(CORNER))
+                    .overflow_hidden()
+                    .child(img(code.image.clone()).size(px(code.side))),
+            )
+            .child(
+                div()
+                    .max_w_full()
+                    .truncate()
+                    .text_color(colors.quiet)
+                    .child(code.title.clone()),
+            )
     }
 
     /// Loads the previews of these rows, and forgets others if there are too many.
@@ -262,6 +359,7 @@ impl HistoryWindow {
         };
         let title = title(entry);
         let ago = history::ago(self.outside.now().saturating_sub(entry.time));
+        let is_text = matches!(entry.content, Content::Text(..));
         let buttons = is_marked.then(|| {
             let pin = if is_pinned { "Unpin" } else { "Pin" };
             let look = if is_pinned { Look::Chosen } else { Look::Bare };
@@ -269,6 +367,23 @@ impl HistoryWindow {
                 .flex()
                 .flex_none()
                 .gap(px(4.0))
+                .when(is_text, |buttons| {
+                    buttons.child(
+                        icon_button(
+                            "code",
+                            icons::QR_CODE,
+                            "Show as QR Code",
+                            Look::Bare,
+                            colors,
+                        )
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.show_code(id, window, cx);
+                            },
+                        )),
+                    )
+                })
                 .child(
                     icon_button("pin", icons::PIN, pin, look, colors).on_click(cx.listener(
                         move |this, _, _, cx| {
@@ -371,11 +486,19 @@ impl HistoryWindow {
 
     fn bottom(&self, colors: Colors, cx: &mut Context<Self>) -> Div {
         let can_clear = self.all().iter().any(|entry| !entry.is_pinned);
-        let hint = format!(
-            "{} copies, {} without formatting",
-            symbols("enter"),
-            symbols("shift-enter")
-        );
+        let is_code = self.code.is_some();
+        let hint = if is_code {
+            format!("Point a camera at it. {} goes back.", symbols("escape"))
+        } else {
+            format!(
+                "{} copies, {} without formatting",
+                symbols("enter"),
+                symbols("shift-enter")
+            )
+        };
+        let back = button("back", "Back", colors)
+            .px(px(12.0))
+            .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)));
         let clear = button("clear", "Clear History", colors)
             .px(px(12.0))
             .on_click(cx.listener(|this, _, _, cx| this.act(Act::Clear, cx)));
@@ -397,7 +520,11 @@ impl HistoryWindow {
                             .text_size(px(SMALL))
                             .text_color(colors.quiet),
                     )
-                    .child(dimmed(clear, !can_clear)),
+                    .child(if is_code {
+                        back.into_any_element()
+                    } else {
+                        dimmed(clear, !can_clear).into_any_element()
+                    }),
             )
     }
 }
@@ -440,7 +567,10 @@ impl Render for HistoryWindow {
             .child(div().flex().flex_1().occlude().child(self.search.clone()));
         let page = root(colors)
             .key_context(HISTORY)
-            .on_action(|_: &CloseWindow, window, _| window.remove_window())
+            .on_action(cx.listener(|this, _: &CloseWindow, window, cx| this.close(window, cx)))
+            .on_action(cx.listener(|this, _: &ShowCode, window, cx| {
+                this.show_marked_code(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &MarkNext, _, cx| this.step(1, cx)))
             .on_action(cx.listener(|this, _: &MarkPrevious, _, cx| this.step(-1, cx)))
             .on_action(cx.listener(|this, _: &CopyMarked, window, cx| {
@@ -472,7 +602,10 @@ impl Render for HistoryWindow {
                     .flex_col()
                     .bg(colors.list)
                     .child(bar)
-                    .child(self.list(colors, cx))
+                    .child(match &self.code {
+                        Some(code) => Self::code(code, colors),
+                        None => self.list(colors, cx),
+                    })
                     .child(self.bottom(colors, cx)),
             )
             .children(window_buttons(colors, window, cx));
@@ -488,9 +621,13 @@ mod tests {
 
     use super::*;
     use crate::{
-        core::history::{Kept, Look as Formatting},
+        core::{
+            history::{Kept, Look as Formatting},
+            settings::{Change, Switch},
+        },
         ui::{
             keys::bind,
+            outside::Outside,
             stand_in::{StandIn, check_controls, keys},
         },
     };
@@ -581,6 +718,55 @@ mod tests {
         keys(cx, "shift-enter");
         assert_eq!(*outside.copied_text.borrow(), ["Tea"]);
         assert_eq!(*outside.look.borrow(), None);
+    }
+
+    #[gpui::test]
+    fn tracking_is_left_out_only_if_the_user_wants_that(cx: &mut TestAppContext) {
+        const LINK: &str = "https://example.com/tea?id=7&utm_source=news";
+        for (on, copied) in [(false, LINK), (true, "https://example.com/tea?id=7")] {
+            let look = Some(Formatting::Html(HTML.into()));
+            let link = entry(1, false, Content::Text(LINK.into(), look));
+            let (_, outside, cx) = open(cx, Some(vec![link]));
+            let change = Change::Switch(Switch::CleanLinks, on);
+            outside.settings_file().save(&change).unwrap();
+            keys(cx, "enter");
+            assert_eq!(*outside.copied_text.borrow(), [copied]);
+            assert_eq!(outside.look.borrow().is_some(), !on);
+        }
+    }
+
+    #[gpui::test]
+    fn an_entry_can_be_shown_as_a_code(cx: &mut TestAppContext) {
+        let long = text(3, &"long ".repeat(2000));
+        let (view, _, cx) = open(cx, Some(vec![text(1, "Bread"), picture(4), long]));
+        let is_shown = |cx: &mut VisualTestContext| cx.debug_bounds("code").is_some();
+        let click = |cx: &mut VisualTestContext, name| {
+            let at = cx.debug_bounds(name).unwrap().center();
+            cx.simulate_click(at, gpui::Modifiers::default());
+        };
+        click(cx, "Show as QR Code");
+        assert!(is_shown(cx) && cx.debug_bounds("entry 0").is_none());
+        let bounds = cx.debug_bounds("code").unwrap();
+        assert!(bounds.size.width > px(300.0) && bounds.size.width == bounds.size.height);
+        check_controls(cx, 1);
+        click(cx, "Back");
+        assert!(!is_shown(cx) && cx.debug_bounds("entry 0").is_some());
+        // Escape goes back first, and typing goes on with the search.
+        keys(cx, "cmd-k");
+        assert!(is_shown(cx));
+        keys(cx, "escape");
+        assert!(!is_shown(cx) && cx.windows().len() == 1);
+        keys(cx, "cmd-k");
+        cx.simulate_input("x");
+        assert!(!is_shown(cx));
+        keys(cx, "backspace");
+
+        keys(cx, "down cmd-k");
+        assert!(!is_shown(cx), "a picture has no code");
+        keys(cx, "down cmd-k");
+        assert!(!is_shown(cx));
+        let problem = view.read_with(cx, |view, _| view.problem.clone());
+        assert!(problem.unwrap().contains("too long"));
     }
 
     #[gpui::test]
@@ -714,8 +900,8 @@ mod tests {
     #[gpui::test]
     fn everything_has_a_name_and_can_be_reached(cx: &mut TestAppContext) {
         let (_, _, cx) = open(cx, Some(some()));
-        // Two buttons of the marked entry, and the one that clears.
-        check_controls(cx, 3);
+        // Three buttons of the marked entry, and the one that clears.
+        check_controls(cx, 4);
         let tree = cx
             .update(|window, _| window.debug_a11y_tree_json())
             .unwrap();

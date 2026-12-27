@@ -28,6 +28,9 @@ These need a person at the Mac. It takes about ten minutes. Open `dist/boomrust.
 - [ ] Give it a shortcut and press it while you write in another app. The window opens at once, and after `Return` you can paste right away.
 - [ ] Copy a password in your password manager. It is not in the list.
 - [ ] Pin an entry and choose **Clear History** in the menu. Only the pinned one is left. Quit boomrust and open it again: the list is empty.
+- [ ] Turn on **Keep after quitting**, copy something, quit boomrust and open it again: the list is still there. On a Mac, Keychain Access lists **boomrust Clipboard History**, and macOS did not ask for a password, also not after an update. Restart the computer and look again. Turn it off: the entry in the Keychain is gone.
+- [ ] Show a link as a QR code and read it with a phone.
+- [ ] Turn on **Clean links** and copy a link with `?utm_source=x` twice, once in the browser and once from the history. Paste: `utm_source` is gone.
 - [ ] Turn on Keep Awake, and choose **1 Hour** in the menu. The icon gets a dot. Open the menu a few minutes later: the time is right. The computer and the display stay on longer than usual. The system lists boomrust: `pmset -g assertions` on a Mac, `powercfg /requests` as administrator on Windows, the battery menu in KDE, `systemd-inhibit --list` in Sway.
 - [ ] Turn on **Let the display turn off**. The display turns off, and the computer goes on. Choose **Stop**: it sleeps as usual again.
 - [ ] Close a laptop for longer than the time, and open it. Keep Awake is over.

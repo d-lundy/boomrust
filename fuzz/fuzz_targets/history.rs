@@ -5,7 +5,7 @@
 use boomrust_fuzz::core::{
     clip,
     history::{self, Content, History, Kept, Limits, Search},
-    message,
+    link, message,
     vault::{self, Key, Part},
 };
 use libfuzzer_sys::fuzz_target;
@@ -76,6 +76,11 @@ fuzz_target!(|input: (&[u8], Vec<(u8, u16, &str)>)| {
         let search = Search::new(text);
         let _ = entries.iter().filter(|entry| search.finds(entry)).count();
         assert!(history::line(text, 20).chars().count() <= 41, "with spaces");
-        let _ = history::is_link(text);
+        for text in [text.to_owned(), format!("https://a.example/?{text}")] {
+            if let Some(clean) = link::cleaned(&text) {
+                assert!(clean.len() < text.len());
+                assert_eq!(link::cleaned(&clean), None);
+            }
+        }
     }
 });

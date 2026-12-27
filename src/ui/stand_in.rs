@@ -32,6 +32,7 @@ pub struct StandIn {
     /// The last text was copied with this.
     pub look: RefCell<Option<Look>>,
     pub history_problem: RefCell<Option<&'static str>>,
+    pub save_history_problem: RefCell<Option<&'static str>>,
     /// What the user picks in the save dialog.
     pub save_as: RefCell<Option<PathBuf>>,
     /// The folder that the save dialog started in.
@@ -59,6 +60,7 @@ impl StandIn {
             copied_text: RefCell::default(),
             look: RefCell::default(),
             history_problem: RefCell::default(),
+            save_history_problem: RefCell::default(),
             save_as: RefCell::default(),
             asked_in: RefCell::default(),
             command: RefCell::default(),
@@ -139,6 +141,10 @@ impl Outside for StandIn {
 
     fn history_problem(&self) -> Option<&'static str> {
         *self.history_problem.borrow()
+    }
+
+    fn save_history_problem(&self) -> Option<&'static str> {
+        *self.save_history_problem.borrow()
     }
 
     fn history_advice(&self) -> Option<&'static str> {

@@ -1,5 +1,6 @@
-//! Pictures of the clipboard history on the disk. Nobody can read them without the key, which is only in
-//! the memory of boomrust's own processes.
+//! The clipboard history on the disk: its pictures, and the list itself if the user wants to keep it.
+//! Nobody can read them without the key. It is only in the memory of boomrust's own processes, and for
+//! a list that is kept, in the system's store for secrets.
 
 use std::{
     fs,
@@ -10,16 +11,17 @@ use std::{
 
 use chacha20poly1305::{
     KeyInit, XChaCha20Poly1305, XNonce,
-    aead::{Aead, Payload},
+    aead::{Aead, AeadInOut, Payload},
 };
 
 use super::{
     files::{self, Format},
-    history::{Kept, LARGEST_PICTURE},
+    history::{self, Content, Entry, Kept, LARGEST_PICTURE, MOST_MEMORY},
     picture::Picture,
 };
 
 const NONCE: usize = 24;
+const TAG: usize = 16;
 /// The longer side of a preview, in pixels.
 pub const PREVIEW: u32 = 256;
 
@@ -58,11 +60,14 @@ impl Key {
 pub enum Part {
     Picture,
     Preview,
+    /// All entries. There is one, with the number 0.
+    List,
 }
 
 impl Part {
     fn ending(self) -> &'static str {
         match self {
+            Self::List => "list",
             Self::Picture => "picture",
             Self::Preview => "preview",
         }
@@ -79,17 +84,30 @@ fn name(id: u64, part: Part) -> String {
 }
 
 pub fn seal(key: &Key, id: u64, part: Part, bytes: &[u8]) -> Result<Vec<u8>, String> {
-    let failed = || "The picture could not be encrypted.".to_string();
-    let mut nonce = [0; NONCE];
-    getrandom::fill(&mut nonce).map_err(|_| failed())?;
+    seal_with(key, id, part, bytes.len(), |file| file.extend(bytes))
+}
+
+/// `write` adds what to encrypt, about `room` bytes. It is encrypted where it is, so that it needs its
+/// memory only once.
+fn seal_with(
+    key: &Key,
+    id: u64,
+    part: Part,
+    room: usize,
+    write: impl FnOnce(&mut Vec<u8>),
+) -> Result<Vec<u8>, String> {
+    let failed = || "The clipboard history could not be encrypted.".to_string();
+    let mut file = Vec::with_capacity(NONCE + room + TAG);
+    file.resize(NONCE, 0);
+    getrandom::fill(&mut file).map_err(|_| failed())?;
+    write(&mut file);
+    let (nonce, bytes) = file.split_first_chunk_mut::<NONCE>().ok_or_else(failed)?;
+    let nonce = XNonce::from(*nonce);
     let name = name(id, part);
-    let payload = Payload {
-        msg: bytes,
-        aad: name.as_bytes(),
-    };
-    let sealed = key.cipher().encrypt(&XNonce::from(nonce), payload);
-    let mut file = nonce.to_vec();
-    file.extend(sealed.map_err(|_| failed())?);
+    let tag = key
+        .cipher()
+        .encrypt_inout_detached(&nonce, name.as_bytes(), bytes.into());
+    file.extend(tag.map_err(|_| failed())?);
     Ok(file)
 }
 
@@ -141,6 +159,56 @@ pub fn load(key: &Key, folder: &Path, id: u64, part: Part) -> Option<Vec<u8>> {
         .read_to_end(&mut bytes)
         .ok()?;
     open(key, id, part, &bytes)
+}
+
+/// The list as a file, which `replace` in `files` can write.
+pub fn seal_list(key: &Key, entries: &[Entry]) -> Result<Vec<u8>, String> {
+    let texts = entries.iter().map(|entry| match &entry.content {
+        Content::Text(text, _) => text.len(),
+        Content::Picture(_) => 0,
+    });
+    let room = texts.sum::<usize>() + entries.len() * 64;
+    // Writing to memory can't fail.
+    seal_with(key, 0, Part::List, room, |file| {
+        let _ = history::write(file, entries);
+    })
+}
+
+pub fn list_path(folder: &Path) -> PathBuf {
+    path(folder, 0, Part::List)
+}
+
+/// The saved entries. `None` if the file can't be read or is damaged. Files that belong to no entry are
+/// deleted, and entries without their file are left out.
+pub fn load_list(key: &Key, folder: &Path) -> Option<Vec<Entry>> {
+    const LONGEST: u64 = 4 * MOST_MEMORY as u64;
+    let file = fs::File::open(list_path(folder)).ok()?;
+    let mut bytes = Vec::new();
+    file.take(LONGEST).read_to_end(&mut bytes).ok()?;
+    let list = open(key, 0, Part::List, &bytes)?;
+    let mut entries = history::read(&mut list.as_slice())?;
+    let parts = [Part::Picture, Part::Preview];
+    entries.retain(|entry| match entry.content {
+        Content::Text(..) => true,
+        Content::Picture(_) => parts
+            .iter()
+            .all(|part| path(folder, entry.id, *part).exists()),
+    });
+    let pictures = entries
+        .iter()
+        .filter(|entry| matches!(entry.content, Content::Picture(_)));
+    let mut known: Vec<PathBuf> = pictures
+        .flat_map(|entry| parts.map(|part| path(folder, entry.id, part)))
+        .collect();
+    known.push(list_path(folder));
+    for file in fs::read_dir(folder).ok()?.flatten() {
+        // The system's store for secrets may have its own file here.
+        let is_ours = file.path().extension().is_some();
+        if is_ours && !known.contains(&file.path()) {
+            let _ = fs::remove_file(file.path());
+        }
+    }
+    Some(entries)
 }
 
 pub fn remove(folder: &Path, id: u64) {
@@ -244,6 +312,40 @@ mod tests {
         assert_eq!(load(&key, folder.path(), 4, Part::Picture), None);
         remove(folder.path(), 4);
         assert!(!path(folder.path(), 4, Part::Preview).exists());
+    }
+
+    #[test]
+    fn a_saved_list_comes_back_only_with_its_key() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path();
+        let key = Key::new().unwrap();
+        let text = |id, text: &str| Entry {
+            id,
+            time: 9,
+            is_pinned: id == 1,
+            content: Content::Text(text.into(), None),
+        };
+        let picture = |id| Entry {
+            content: Content::Picture(keep(&key, folder, id, &gray(9, 9)).unwrap().unwrap()),
+            ..text(id, "")
+        };
+        let entries = [text(1, "a secret plan"), picture(2), picture(3)];
+        let file = seal_list(&key, &entries).unwrap();
+        assert!(!file.windows(6).any(|bytes| bytes == b"secret"));
+        files::replace(&list_path(folder), &file).unwrap();
+        assert_eq!(load_list(&key, folder).as_deref(), Some(&entries[..]));
+
+        // A crash can leave files without an entry, and entries without a file.
+        remove(folder, 3);
+        keep(&key, folder, 4, &gray(9, 9)).unwrap();
+        fs::write(folder.join("key"), "x").unwrap();
+        assert_eq!(load_list(&key, folder).as_deref(), Some(&entries[..2]));
+        assert!(!path(folder, 4, Part::Picture).exists());
+        assert!(path(folder, 2, Part::Preview).exists() && folder.join("key").exists());
+
+        assert_eq!(load_list(&Key::new().unwrap(), folder), None);
+        fs::write(list_path(folder), &file[1..]).unwrap();
+        assert_eq!(load_list(&key, folder), None);
     }
 
     #[test]

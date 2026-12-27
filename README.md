@@ -102,9 +102,10 @@ except the area.
 has no frame. Settings can add the computer's sound and the microphone. Press `Ctrl+Shift+X` again to stop. **Record** in
 the menu starts one directly, and you can give it a shortcut of its own.
 
-**Clipboard history** keeps texts, links and pictures until you quit boomrust. Type to search, choose with the arrow keys,
+**Clipboard history** keeps texts, links and pictures until you quit boomrust, or longer if you turn that on. Type to search, choose with the arrow keys,
 and `Return` copies the entry again. `Shift+Return` leaves the formatting out. Text stays in memory, and pictures are
-encrypted on the disk. What a password manager marks as secret is never kept, but not every program marks its secrets.
+encrypted on the disk. A history that you keep is encrypted as a whole, with the key in the Keychain, in Windows' data
+protection or in the desktop's store for passwords. An entry can also be shown as a QR code, for a phone. What a password manager marks as secret is never kept, but not every program marks its secrets.
 On GNOME with Wayland, no program may see what others copy, so it can't work there.
 
 ## Install

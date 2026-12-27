@@ -141,7 +141,7 @@ pub fn run(after_restart: bool, request: Option<Request>) {
             may_quit: || {
                 let may = !stop_recording(true);
                 if may {
-                    history::end();
+                    history::quit();
                 }
                 may
             },
@@ -981,7 +981,7 @@ const UPDATES: updates::Host = updates::Host {
                 || app.windows.iter().any(|(_, kind)| !matches!(*kind, "settings" | "welcome"))
         });
         // A restart would also let the computer sleep, and forget what was copied.
-        is_busy != Some(false) || dialog::is_open() || awake::is_running() || history::has_entries()
+        is_busy != Some(false) || dialog::is_open() || awake::is_running() || history::has_unsaved()
     },
     show: |stage| {
         with_app(|app| {

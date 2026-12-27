@@ -49,6 +49,7 @@ actions!(
         CopyPlain,
         PinMarked,
         RemoveMarked,
+        ShowCode,
     ]
 );
 
@@ -261,6 +262,7 @@ pub fn bind(cx: &mut App) {
         "shift-enter" => CopyPlain,
         "cmd-p" => PinMarked,
         "cmd-backspace" => RemoveMarked,
+        "cmd-k" => ShowCode,
     }
 
     // The same in a text on a picture, which has several lines.
@@ -354,7 +356,8 @@ pub fn symbols(key: &str) -> SharedString {
 }
 
 /// The keys of the window with what was copied, for tooltips.
-const HISTORY_HINTS: [(&str, &str); 3] = [
+const HISTORY_HINTS: [(&str, &str); 4] = [
+    ("Show as QR Code", "cmd-k"),
     ("Pin", "cmd-p"),
     ("Unpin", "cmd-p"),
     ("Remove", "cmd-backspace"),

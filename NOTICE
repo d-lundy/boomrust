@@ -314,6 +314,7 @@ proc-macro2 v1.0.107 | MIT OR Apache-2.0 | https://github.com/dtolnay/proc-macro
 profiling v1.0.18 | MIT OR Apache-2.0 | https://github.com/aclysma/profiling
 pxfm v0.2.3 | BSD-3-Clause OR Apache-2.0 | https://github.com/awxkee/pxfm
 qoi v0.4.1 | MIT/Apache-2.0 | https://github.com/aldanor/qoi-rust
+qrcodegen v1.8.0 | MIT | https://github.com/nayuki/QR-Code-generator
 quick-error v2.0.1 | MIT/Apache-2.0 | http://github.com/tailhook/quick-error
 quote v1.0.47 | MIT OR Apache-2.0 | https://github.com/dtolnay/quote
 rand v0.9.5 | MIT OR Apache-2.0 | https://github.com/rust-random/rand
@@ -4247,6 +4248,7 @@ objc2-vision v0.3.2: none named
 pathfinder_geometry v0.5.1: Patrick Walton <pcwalton@mimiga.net>
 pathfinder_simd v0.5.7: Patrick Walton <pcwalton@mimiga.net>
 profiling v1.0.18: Philip Degarmo <aclysma@gmail.com>
+qrcodegen v1.8.0: Project Nayuki
 seahash v4.1.0: ticki <ticki@users.noreply.github.com>, Tom Almeida <tom@tommoa.me>
 svg_fmt v0.4.5: Nicolas Silva <nical@fastmail.com>
 taffy v0.16.1: Alice Cecile <alice.i.cecile@gmail.com>, Johnathan Kelley <jkelleyrtp@gmail.com>, Nico Burns <nico@nicoburns.com>

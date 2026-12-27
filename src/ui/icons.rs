@@ -222,6 +222,21 @@ pub const LINK: &str = lines!(
     r#"<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>"#
     r#"<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>"#
 );
+/// `qr-code`
+pub const QR_CODE: &str = lines!(
+    r#"<rect width="5" height="5" x="3" y="3" rx="1"/>"#
+    r#"<rect width="5" height="5" x="16" y="3" rx="1"/>"#
+    r#"<rect width="5" height="5" x="3" y="16" rx="1"/>"#
+    r#"<path d="M21 16h-3a2 2 0 0 0-2 2v3"/>"#
+    r#"<path d="M21 21v.01"/>"#
+    r#"<path d="M12 7v3a2 2 0 0 1-2 2H7"/>"#
+    r#"<path d="M3 12h.01"/>"#
+    r#"<path d="M12 3h.01"/>"#
+    r#"<path d="M12 16v.01"/>"#
+    r#"<path d="M16 12h1"/>"#
+    r#"<path d="M21 12v.01"/>"#
+    r#"<path d="M12 21v-1"/>"#
+);
 /// `clipboard-list`
 pub const CLIPBOARD: &str = lines!(
     r#"<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/>"#

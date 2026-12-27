@@ -15,6 +15,7 @@ mod events;
 mod gstreamer;
 mod identity;
 pub mod install;
+pub mod key_store;
 pub mod keyboard;
 #[path = "../unix/link.rs"]
 mod link;

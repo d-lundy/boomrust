@@ -122,6 +122,10 @@ pub struct Settings {
     pub history_days: u32,
     /// In megabytes, for pictures.
     pub history_disk: u32,
+    /// Keeps it after boomrust quits.
+    pub save_history: bool,
+    /// Takes tracking out of links that are copied from it.
+    pub clean_links: bool,
     /// The user's own shell command, which runs after each copy or save.
     pub command: Option<String>,
     /// Where to save. `None` asks every time.
@@ -177,6 +181,8 @@ impl Default for Settings {
             history_entries: 200,
             history_days: 7,
             history_disk: 200,
+            save_history: false,
+            clean_links: false,
             command: None,
             folder: None,
             last_folder: None,
@@ -271,6 +277,8 @@ pub enum Switch {
     RecordSound,
     RecordMicrophone,
     DisplaySleeps,
+    SaveHistory,
+    CleanLinks,
     /// These are whole tools. While one is off, nothing of it runs.
     Screenshots,
     Recording,
@@ -291,7 +299,7 @@ impl Switch {
         Self::KeepAwake,
     ];
 
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 20] = [
         Self::HighlightWindows,
         Self::Magnifier,
         Self::Pointer,
@@ -310,6 +318,8 @@ impl Switch {
         Self::KeepAwake,
         Self::DisplaySleeps,
         Self::ClipboardHistory,
+        Self::SaveHistory,
+        Self::CleanLinks,
     ];
 
     /// What the user reads. Only the tools have a name.
@@ -347,6 +357,8 @@ impl Switch {
             Self::KeepAwake => ("toolbox", "keep_awake"),
             Self::DisplaySleeps => ("awake", "display_sleeps"),
             Self::ClipboardHistory => ("toolbox", "clipboard_history"),
+            Self::SaveHistory => ("history", "save"),
+            Self::CleanLinks => ("history", "clean_links"),
         }
     }
 }
@@ -416,6 +428,8 @@ impl Settings {
             Switch::KeepAwake => self.keep_awake,
             Switch::DisplaySleeps => self.display_sleeps,
             Switch::ClipboardHistory => self.clipboard_history,
+            Switch::SaveHistory => self.save_history,
+            Switch::CleanLinks => self.clean_links,
         }
     }
 
@@ -439,6 +453,8 @@ impl Settings {
             Switch::KeepAwake => &mut self.keep_awake,
             Switch::DisplaySleeps => &mut self.display_sleeps,
             Switch::ClipboardHistory => &mut self.clipboard_history,
+            Switch::SaveHistory => &mut self.save_history,
+            Switch::CleanLinks => &mut self.clean_links,
         }
     }
 
@@ -913,6 +929,8 @@ pub struct SettingsFile {
 pub struct Loaded {
     pub settings: Settings,
     pub problem: Option<String>,
+    /// Nobody knows whether the user wants a clipboard history, and wants to keep it.
+    pub history_is_unclear: bool,
 }
 
 impl SettingsFile {
@@ -965,6 +983,10 @@ impl SettingsFile {
         match self.read().and_then(|text| Settings::parse(&text)) {
             Ok((settings, bad)) => Loaded {
                 settings,
+                history_is_unclear: [Switch::ClipboardHistory, Switch::SaveHistory]
+                    .map(|switch| switch.place())
+                    .iter()
+                    .any(|(table, key)| bad.contains(&format!("{table}.{key}"))),
                 problem: (!bad.is_empty()).then(|| {
                     format!(
                         "These settings have a value boomrust can't use, so it uses the default: {}.",
@@ -974,6 +996,7 @@ impl SettingsFile {
             },
             Err(reason) => Loaded {
                 settings: Settings::default(),
+                history_is_unclear: true,
                 problem: Some(format!(
                     "The settings file can't be read, so boomrust uses the defaults and leaves the file as it is.\n\n{reason}"
                 )),
@@ -1300,6 +1323,25 @@ mod tests {
             fs::read_to_string(file.path()).unwrap(),
             "magnifier = = true"
         );
+    }
+
+    #[test]
+    fn it_is_known_when_the_history_is_unclear() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = SettingsFile::new(folder.path().join("settings.toml"));
+        for (text, is_unclear) in [
+            ("", false),
+            ("magnifier = 3", false),
+            ("[history]\nsave = false\ndays = true", false),
+            ("[history]\nsave = \"yes\"", true),
+            ("[toolbox]\nclipboard_history = 1", true),
+            ("magnifier = = true", true),
+        ] {
+            fs::write(file.path(), text).unwrap();
+            assert_eq!(file.load().history_is_unclear, is_unclear, "{text}");
+        }
+        fs::remove_file(file.path()).unwrap();
+        assert!(!file.load().history_is_unclear, "a new user has no history");
     }
 
     #[test]

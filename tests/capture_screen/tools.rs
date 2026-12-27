@@ -221,6 +221,83 @@ pub fn clipboard_history(
     println!("ok: what is copied is kept until the end, encrypted, and secrets never are");
 }
 
+/// Keeps the clipboard history over a crash, encrypted, until the user does not want that any more.
+pub fn saved_history(program: &str, copy_text: impl Fn(&str), copy_picture: impl Fn(&Picture)) {
+    let folder = tempfile::tempdir().unwrap();
+    let kept = folder.path().join(HISTORY_FOLDER);
+    let list = kept.join("0.list");
+    let file = SettingsFile::new(folder.path().join("settings.toml"));
+    file.create().unwrap();
+    turn(&file, [false, false, false, false, true]);
+    let set = |switch, on| file.save(&Change::Switch(switch, on)).unwrap();
+    set(Switch::Updates, false);
+    set(Switch::SaveHistory, true);
+    let start = || start_and_hear(program, folder.path(), "history: ");
+    let next = |said: &Receiver<String>| said.recv_timeout(Duration::from_secs(30));
+    let is = |entries: u32, pictures: u32| Ok(format!("{entries} entries, {pictures} pictures"));
+    let follow = || {
+        let mut command = Command::new(program);
+        let command = command.arg("settings").env("BOOMRUST_DATA", folder.path());
+        assert!(command.status().unwrap().success());
+    };
+    // It is written right after the program says how many there are.
+    let settle = || std::thread::sleep(Duration::from_secs(1));
+
+    let (running, said) = start();
+    assert_eq!(next(&said), is(0, 0));
+    copy_text("a secret plan");
+    assert_eq!(next(&said), is(1, 0));
+    let picture = Picture::new(200, 100, [9, 40, 20, 255].repeat(200 * 100)).unwrap();
+    copy_picture(&picture);
+    assert_eq!(next(&said), is(2, 1));
+    settle();
+    drop(running);
+    for file in std::fs::read_dir(&kept).unwrap() {
+        let bytes = std::fs::read(file.unwrap().path()).unwrap();
+        assert!(!bytes.windows(6).any(|part| part == b"secret"));
+    }
+
+    // While nobody knows what the user wants, it is not used, but not deleted either. That shows a
+    // message, so it is not for the screen of a user.
+    if std::env::var_os("CI").is_some() {
+        let right = std::fs::read_to_string(file.path()).unwrap();
+        let wrong = right.replace("save = true", "save = 3");
+        assert_ne!(right, wrong);
+        std::fs::write(file.path(), wrong).unwrap();
+        let (mut running, _) = self::start(program, folder.path());
+        std::thread::sleep(Duration::from_secs(2));
+        assert!(running.0.try_wait().unwrap().is_none() && list.exists());
+        drop(running);
+        std::fs::write(file.path(), right).unwrap();
+    }
+
+    let (running, said) = start();
+    assert_eq!(next(&said), is(2, 1), "it is there after a crash");
+    set(Switch::SaveHistory, false);
+    follow();
+    assert_eq!(next(&said), is(2, 1), "it stays until the end");
+    assert!(!list.exists(), "what was saved is gone at once");
+    drop(running);
+    let (running, said) = start();
+    assert_eq!(next(&said), is(0, 0));
+
+    set(Switch::SaveHistory, true);
+    follow();
+    assert_eq!(next(&said), is(0, 0));
+    copy_text("one");
+    assert_eq!(next(&said), is(1, 0));
+    settle();
+    drop(running);
+    let (running, said) = start();
+    assert_eq!(next(&said), is(1, 0));
+    set(Switch::ClipboardHistory, false);
+    follow();
+    assert_eq!(next(&said), is(0, 0));
+    assert!(!kept.exists(), "without the tool, nothing stays");
+    drop(running);
+    println!("ok: the clipboard history stays only as long as the user wants, encrypted");
+}
+
 /// Keeps the computer awake with the real program. `list` asks the system what the process with this
 /// number has asked for: whether the computer stays awake, and whether the display does.
 #[cfg(not(target_os = "linux"))]

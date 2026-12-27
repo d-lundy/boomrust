@@ -22,6 +22,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 minisign-verify = "0.3"
 moxcms = "0.8"
 png = "0.18"
+qrcodegen = "1.8"
 rqrr = { version = "0.11", default-features = false }
 sha2 = "0.11"
 tiny-skia = "0.12"

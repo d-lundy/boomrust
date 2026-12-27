@@ -63,6 +63,7 @@ process (`boomrust --window <kind>`) and talks to it over pipes, in `link.rs`.
 - The capture view is flipped and so are its layers: everything counts from the top left.
 - Captures can show private data. Never commit one, and delete test pictures.
 - The menu bar process never reads the clipboard for the history. `boomrust --keep-copy` does, and answers with one entry: `platform/history.rs`. On a Mac, `BOOMRUST_CLIPBOARD` gives tests a clipboard of their own.
+- `platform/<system>/key_store.rs` keeps the key of a saved clipboard history. On a Mac, tests use a file instead of the Keychain, except on GitHub.
 - The log (`log.rs`) holds times and sizes only. Never write anything there that came from the user.
 - The command line reaches the running copy through a socket: `core/request.rs`, `platform/macos/requests.rs`.
 - `scripts/package.sh` signs with the certificate `boomrust` if the keychain has it. Without it, a rebuild loses the Screen Recording permission.

@@ -13,6 +13,7 @@ pub mod events;
 pub mod first_frame;
 pub mod graphics;
 pub mod install;
+pub mod key_store;
 pub mod keyboard;
 mod link;
 mod log;

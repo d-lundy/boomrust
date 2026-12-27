@@ -1,8 +1,38 @@
-//! Finds QR codes in a picture, for the systems that can't do that themselves.
+//! Draws QR codes, and finds them in a picture for the systems that can't do that themselves.
 
 use rqrr::PreparedImage;
 
 use super::picture::Picture;
+
+/// A code with a white border, as large as fits into a square of that many pixels. `None` if there is too
+/// much text for a code, or for that many pixels.
+pub fn code(text: &str, pixels: u32) -> Option<Picture> {
+    // Readers need this much around it.
+    const BORDER: usize = 4;
+    // Fewer squares are easier to read from a screen than more of them with corrections.
+    let code = qrcodegen::QrCode::encode_text(text, qrcodegen::QrCodeEcc::Low).ok()?;
+    let square = pixels as usize / (code.size() as usize + 2 * BORDER);
+    (square > 0).then(|| paint(&code, square, BORDER, [0, 255]))
+}
+
+/// `square` is the width of each square, and `border` counts squares.
+fn paint(
+    code: &qrcodegen::QrCode,
+    square: usize,
+    border: usize,
+    [dark, light]: [u8; 2],
+) -> Picture {
+    let side = (code.size() as usize + 2 * border) * square;
+    let at = |place: usize| (place / square) as i32 - border as i32;
+    let rgba = (0..side * side)
+        .flat_map(|n| {
+            let is_dark = code.get_module(at(n % side), at(n / side));
+            let gray = if is_dark { dark } else { light };
+            [gray, gray, gray, 255]
+        })
+        .collect();
+    Picture::new(side as u32, side as u32, rgba).expect("a square with all its pixels")
+}
 
 /// What each code says, from top to bottom.
 pub fn codes(picture: &Picture) -> Vec<String> {
@@ -68,16 +98,8 @@ fn find(picture: &Picture, inverted: bool) -> Vec<String> {
 #[cfg(test)]
 pub fn draw(text: &str, square: usize, border: usize, is_dark: bool) -> Picture {
     let code = qrcodegen::QrCode::encode_text(text, qrcodegen::QrCodeEcc::Medium).unwrap();
-    let side = (code.size() as usize + 2 * border) * square;
-    let at = |place: usize| (place / square) as i32 - border as i32;
-    let rgba = (0..side * side)
-        .flat_map(|n| {
-            let is_on = code.get_module(at(n % side), at(n / side));
-            let gray = if is_on == is_dark { 240 } else { 20 };
-            [gray, gray, gray, 255]
-        })
-        .collect();
-    Picture::new(side as u32, side as u32, rgba).unwrap()
+    let colors = if is_dark { [240, 20] } else { [20, 240] };
+    paint(&code, square, border, colors)
 }
 
 #[cfg(test)]
@@ -97,6 +119,17 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_shown_code_can_be_read() {
+        for text in ["a", "https://example.com/?a=1&b=ü", &"long ".repeat(400)] {
+            let picture = code(text, 700).unwrap();
+            assert!(picture.size().0 <= 700);
+            assert_eq!(codes(&picture), [text]);
+        }
+        assert_eq!(code(&"x".repeat(3000), 700), None);
+        assert_eq!(code("x", 20), None);
     }
 
     #[test]

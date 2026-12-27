@@ -82,6 +82,11 @@ pub fn main() {
         |picture| clipboard::copy_picture(picture).unwrap(),
         Some(&copy_secret),
     );
+    super::tools::saved_history(
+        env!("CARGO_BIN_EXE_boomrust"),
+        |text| clipboard::copy_text(text).unwrap(),
+        |picture| clipboard::copy_picture(picture).unwrap(),
+    );
     board.clearContents();
     super::tools::keep_awake(env!("CARGO_BIN_EXE_boomrust"), |number| {
         let answer = std::process::Command::new("pmset")

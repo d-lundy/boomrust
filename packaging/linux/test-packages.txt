@@ -3,6 +3,7 @@ dbus-user-session
 ffmpeg
 fonts-dejavu-core
 gdb
+gnome-keyring
 gnome-shell
 gsettings-desktop-schemas
 gstreamer1.0-libav

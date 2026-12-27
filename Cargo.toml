@@ -20,6 +20,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 minisign-verify = "0.3"
 moxcms = "0.8"
 png = "0.18"
+qrcodegen = "1.8"
 rqrr = { version = "0.11", default-features = false }
 sha2 = "0.11"
 tiny-skia = "0.12"
@@ -56,6 +57,7 @@ objc2-core-media = "0.3"
 objc2-core-text = "0.3"
 objc2-foundation = "0.3"
 objc2-quartz-core = "0.3"
+objc2-security = { version = "0.3", default-features = false, features = ["std", "SecBase", "SecItem"] }
 # Without the feature for AVFoundation. Loading that costs the menu bar process memory.
 objc2-screen-capture-kit = { version = "0.3", default-features = false, features = [
     "std",
@@ -113,6 +115,7 @@ windows = { version = "0.62.2", features = [
     "Win32_Media_KernelStreaming",
     "Win32_Media_Multimedia",
     "Win32_Security_Authorization",
+    "Win32_Security_Cryptography",
     "Win32_Storage_FileSystem",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Console",
@@ -146,7 +149,6 @@ embed-resource = "3"
 [dev-dependencies]
 gpui = { version = "0.3.0", features = ["test-support"] }
 proptest = "1"
-qrcodegen = "1"
 tempfile = "3"
 
 # Reads the videos in the tests on macOS.

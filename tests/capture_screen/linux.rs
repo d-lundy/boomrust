@@ -1125,6 +1125,57 @@ fn copy(kind: &str, bytes: &[u8]) {
     std::thread::spawn(move || child.wait());
 }
 
+/// KDE has a store of its own, and asks for a password the first time that somebody keeps something there.
+fn make_wallet(desktop: &Desktop) {
+    let has_place = || {
+        let (name, path) = ("org.freedesktop.secrets", "/org/freedesktop/secrets");
+        let interface = Some("org.freedesktop.Secret.Service");
+        let answer = zbus::block_on(async {
+            let connection = zbus::Connection::session().await?;
+            connection
+                .call_method(Some(name), path, interface, "ReadAlias", &"default")
+                .await
+        });
+        let answer = answer.unwrap();
+        let body = answer.body();
+        let place: zbus::ObjectPath = body.deserialize().unwrap();
+        place.as_str() != "/"
+    };
+    if std::env::var_os("KDE_SESSION_VERSION").is_none() || has_place() {
+        return;
+    }
+    let folder = tempfile::tempdir().unwrap();
+    let file = SettingsFile::new(folder.path().join("settings.toml"));
+    file.create().unwrap();
+    for tool in Switch::TOOLS {
+        let on = tool == Switch::ClipboardHistory;
+        file.save(&Change::Switch(tool, on)).unwrap();
+    }
+    file.save(&Change::Switch(Switch::SaveHistory, true))
+        .unwrap();
+    let program = Program {
+        child: Program::spawn(folder.path()),
+        folder,
+    };
+    wait_until("the question of KDE", || !desktop.is_free());
+    sleep(Duration::from_secs(2));
+    desktop.keep("6-wallet");
+    // The simple kind of wallet, and "Finish".
+    for at in [(503, 386), (747, 571)] {
+        desktop.click(at);
+        sleep(Duration::from_secs(1));
+    }
+    // No password, and "Yes" to that.
+    for _ in 0..2 {
+        desktop.keys(&[ENTER]);
+        sleep(Duration::from_secs(1));
+    }
+    wait_until("the wallet", &has_place);
+    wait_until("the end of the question", || desktop.is_free());
+    drop(program);
+    println!("ok: KDE asks for a password, and has a place for the key then");
+}
+
 /// Finds an old copy in the window and copies it again, with the keyboard only.
 fn clipboard_history(desktop: &Desktop) {
     if let Some(problem) = boomrust::platform::clipboard_watch::problem() {
@@ -1136,6 +1187,19 @@ fn clipboard_history(desktop: &Desktop) {
         copy("picture", &files::encode(picture, Format::Png, 0).unwrap());
     };
     super::tools::clipboard_history(&program(), text, picture, None);
+    match boomrust::platform::key_store::problem() {
+        None => {
+            make_wallet(desktop);
+            super::tools::saved_history(&program(), text, picture);
+        }
+        Some(problem) => {
+            assert!(
+                std::env::var_os("BOOMRUST_KEY_STORE").is_none(),
+                "{problem}"
+            );
+            println!("skipped: a saved clipboard history, because: {problem}");
+        }
+    }
 
     let folder = tempfile::tempdir().unwrap();
     let file = SettingsFile::new(folder.path().join("settings.toml"));

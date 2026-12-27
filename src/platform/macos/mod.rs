@@ -8,6 +8,7 @@ pub mod clipboard_watch;
 pub mod delegate;
 pub mod dialog;
 pub mod install;
+pub mod key_store;
 pub mod keyboard;
 #[path = "../unix/link.rs"]
 mod link;

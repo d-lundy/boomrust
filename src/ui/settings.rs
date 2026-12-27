@@ -10,7 +10,7 @@ use gpui::{
 use super::{
     controls::{
         BAR, Choice, Colors, Look, SMALL, alert, button, choices, dimmed, heading, main_button,
-        pressable, rows, setting, switch, title_bar, words,
+        pressable, rows, setting, switch, title_bar, unavailable, words,
     },
     icons,
     keys::symbols,
@@ -33,6 +33,14 @@ use crate::core::{
 use crate::platform::{self, permission};
 
 const HIGHLIGHT: &str = "Highlight windows";
+/// Where the key of a saved clipboard history is.
+const KEY_STORE: &str = if cfg!(target_os = "macos") {
+    "Encrypted on the disk, with the key in your Keychain"
+} else if cfg!(windows) {
+    "Encrypted on the disk, with a key that only your Windows account can use"
+} else {
+    "Encrypted on the disk, with the key in the desktop's store for passwords"
+};
 const HIGHLIGHT_NOTE: &str = "W turns this on and off during a capture";
 const MAGNIFIER: &str = "Show the magnifier";
 const MAGNIFIER_NOTE: &str = "M turns this on and off during a capture";
@@ -661,7 +669,7 @@ impl SettingsWindow {
             });
             setting(name, note, choices(name, all.into(), colors), colors).into_any_element()
         };
-        let all = vec![
+        let mut all = vec![
             row(
                 "Keep up to",
                 Some("Pinned entries count, but always stay"),
@@ -681,6 +689,20 @@ impl SettingsWindow {
                 [(100, "100 MB"), (200, "200 MB"), (500, "500 MB")],
             ),
         ];
+        const SAVE: &str = "Keep after quitting";
+        let problem = self.outside.save_history_problem();
+        all.push(match problem {
+            // There is nothing to switch.
+            Some(reason) => unavailable(SAVE, reason, colors).into_any_element(),
+            None => self.switch(Switch::SaveHistory, SAVE, Some(KEY_STORE), colors, cx),
+        });
+        all.push(self.switch(
+            Switch::CleanLinks,
+            "Clean links",
+            Some("Copies links from here without tracking, such as utm_source"),
+            colors,
+            cx,
+        ));
         let mut sections: Vec<_> = rows(all, colors).collect();
         sections.extend(
             self.outside
@@ -692,8 +714,13 @@ impl SettingsWindow {
             "{start} {} copies an entry again, and you paste it where you want.",
             symbols("enter")
         );
-        let privacy = "Everything is forgotten when you quit boomrust. Until then, text stays in memory, and \
-                       pictures are encrypted on the disk. Nothing leaves this computer.";
+        let privacy = if self.settings.save_history && problem.is_none() {
+            "Turning off Keep after quitting deletes what was saved. Turning off the tool forgets \
+             everything. Nothing leaves this computer."
+        } else {
+            "Everything is forgotten when you quit boomrust. Until then, text stays in memory, and \
+             pictures are encrypted on the disk. Nothing leaves this computer."
+        };
         let secrets = "What a password manager marks as secret is never kept. Not every program does that, so \
                        remove anything that you do not want here.";
         for (id, text) in [

@@ -1,6 +1,6 @@
 //! What was copied before: the list, its limits, and how it goes from one process to another.
 //!
-//! Texts are in memory. Of a picture, there is only a description here. The picture itself is in an
+//! Texts are in memory, and in one encrypted file if the user wants to keep them. Of a picture, there is only a description here. The picture itself is in an
 //! encrypted file, see `vault`.
 
 use std::{
@@ -43,7 +43,8 @@ pub struct Kept {
     pub height: u32,
     /// What it and its preview need on the disk.
     pub size: u64,
-    /// The same for the same picture, as long as boomrust runs.
+    /// The same for the same picture. A new version of boomrust may count differently, and then keeps it
+    /// twice.
     pub mark: u64,
 }
 
@@ -105,6 +106,16 @@ impl History {
     pub fn new(limits: Limits, last_id: u64) -> Self {
         Self {
             entries: Vec::new(),
+            limits,
+            last_id,
+        }
+    }
+
+    /// Goes on with saved entries.
+    pub fn restore(limits: Limits, last_id: u64, entries: Vec<Entry>) -> Self {
+        let last_id = entries.iter().map(|entry| entry.id).fold(last_id, u64::max);
+        Self {
+            entries,
             limits,
             last_id,
         }

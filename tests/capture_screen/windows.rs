@@ -98,6 +98,11 @@ pub fn main() {
             |picture| again(|| clipboard::copy_picture(picture)),
             Some(&|text| again(|| copy_secret(text))),
         );
+        super::tools::saved_history(
+            env!("CARGO_BIN_EXE_boomrust"),
+            |text| again(|| clipboard::copy_text(text)),
+            |picture| again(|| clipboard::copy_picture(picture)),
+        );
     } else {
         println!("skipped: the clipboard history, because it needs the clipboard of the user");
     }

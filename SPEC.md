@@ -149,6 +149,12 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 - Everything is gone when boomrust quits or the tool is turned off. Until then, texts are only in memory. Pictures are
   encrypted on the disk, with a key that is only in memory. What a crash leaves behind can't be read, and the next start
   deletes it.
+- **Keep after quitting** is off at first. With it, the whole history is also an encrypted file, and its key is in the Mac's
+  Keychain, in Windows' data protection, or in the Secret Service on Linux. Without such a store, the setting is not
+  available and says why. Turning it off deletes that file and the key at once.
+- **Clean links** is off at first. With it, a link that is copied from the history has no parts that only follow people,
+  such as `utm_source`. The entry itself stays as it was.
+- A text can be shown as a QR code, up to 2,953 bytes.
 - What a program marks as secret is never kept. Settings say that not every program does that. The log never says what was
   copied.
 - On a Mac, boomrust looks twice a second whether something was copied, because macOS tells nobody. On Windows and Linux, the
@@ -226,7 +232,7 @@ boomrust is written in Rust. `Cargo.toml` has the versions.
 - Apple's APIs are called through the `objc2` libraries, Windows' through `windows`.
 - On all systems, `image` and `png` read and write files, `moxcms` converts colors, `tiny-skia` draws on the picture,
   `toml_edit` keeps the settings file, and `unicode-segmentation` finds whole characters in text.
-- `chacha20poly1305` encrypts the pictures of the clipboard history.
+- `chacha20poly1305` encrypts the clipboard history on the disk. `qrcodegen` draws its QR codes.
 - **The capture screen does not use GPUI,** because that opened too slowly and kept too much memory
   ([measurements](docs/measurements.md#why-gpui-does-not-draw-the-capture-screen)).
 - **There is no component library.** The app needs only a few controls.

@@ -3,12 +3,19 @@
 //!
 //! This process never looks at what was copied. A short helper reads it, and answers with an entry for
 //! the list, so that a huge picture or a program that hangs can't get in the way here.
+//!
+//! If the user wants to keep the history, every change also goes to an encrypted file, and its key to the
+//! system's store for secrets. That store can ask the user something, so it is only used on threads.
 
 use std::{
     cell::RefCell,
     fs,
     io::{Read, Write},
     path::PathBuf,
+    sync::{
+        Mutex, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -16,13 +23,14 @@ use std::{
 use super::{
     clipboard,
     clipboard_watch::{self, Watch},
-    helper,
+    helper, key_store,
     stay_awake::call_at,
     system, timing,
 };
 use crate::core::{
     clip::Clip,
-    history::{self, Content, Entry, Gone, History},
+    files,
+    history::{self, Content, Entry, Gone, History, Limits},
     message::Act,
     settings::Settings,
     vault::{self, Key},
@@ -47,6 +55,9 @@ struct Running {
     again: bool,
     /// When somebody looks for entries that are too old.
     timer: Option<u64>,
+    is_saved: bool,
+    /// The user knows that saving fails.
+    told: bool,
     /// Tells it apart from earlier ones, whose helpers and timers may still come.
     number: u32,
 }
@@ -56,6 +67,8 @@ struct State {
     running: Option<Running>,
     /// Why it does not run, although the user wants it.
     problem: Option<String>,
+    /// The saved history with this number is being opened, and then has these limits.
+    opening: Option<(u32, Limits)>,
     /// How many there were.
     count: u32,
     /// The number of the last entry. No file ever gets the name of an old one.
@@ -85,12 +98,11 @@ fn now() -> u64 {
 
 /// Call this only in the one process with the icon.
 pub fn start(host: Host) {
-    // Nobody can read what a crash left behind, but it needs space.
-    forget_files();
     STATE.set(Some(State {
         host,
         running: None,
         problem: None,
+        opening: None,
         count: 0,
         last_id: 0,
     }));
@@ -98,57 +110,321 @@ pub fn start(host: Host) {
 
 /// Does what the settings say. While the tool is off, nothing looks and nothing is kept.
 pub fn follow(settings: &Settings) {
+    // Then what is there stays as it is, because deleting can't be undone.
+    if system::settings_file().load().history_is_unclear {
+        return;
+    }
     if !settings.clipboard_history {
         with(|state| state.problem = None);
         return end();
     }
     let limits = settings.history_limits();
+    let is_saved = settings.save_history;
     if let Some(gone) = with_running(|running| running.history.set_limits(limits, now())) {
+        if with_running(|running| running.is_saved) != Some(is_saved) {
+            keep_after_quitting(is_saved);
+        }
         return after_change(gone);
     }
     // The user may have turned it on in another desktop. Then a message at each start would only be in
     // the way, and Settings and the tool itself say why.
     if let Some(problem) = clipboard_watch::problem() {
+        if !is_saved {
+            forget_saved(false);
+        }
         with(|state| state.problem = Some(problem.into()));
         return tell();
     }
+    let was_opening = with(|state| state.opening.take()).flatten();
+    if !is_saved {
+        forget_saved(was_opening.is_some());
+        begin(limits, None);
+    } else if let Some((number, _)) = was_opening {
+        with(|state| state.opening = Some((number, limits)));
+    } else {
+        open_saved(limits);
+    }
+}
+
+/// `saved` is what there was before, and its key.
+fn begin(limits: Limits, saved: Option<(Key, Vec<Entry>)>) {
     let begun = with(|state| {
+        let is_saved = saved.is_some();
         let begin = || {
-            fs::create_dir_all(folder()).map_err(|error| crate::core::files::reason(&error))?;
-            Ok((Key::new()?, Watch::new(copied)?))
+            fs::create_dir_all(folder()).map_err(|error| files::reason(&error))?;
+            let (key, entries) = match saved {
+                Some(saved) => saved,
+                None => (Key::new()?, Vec::new()),
+            };
+            Ok((key, entries, Watch::new(copied)?))
         };
-        let (key, watch) = begin().map_err(|reason: String| (state.host, reason))?;
+        let (key, entries, watch) = begin().map_err(|reason: String| (state.host, reason))?;
         state.count += 1;
         state.problem = None;
         state.running = Some(Running {
-            history: History::new(limits, state.last_id),
+            history: History::restore(limits, state.last_id, entries),
             key,
             _watch: watch,
             is_reading: false,
             again: false,
             timer: None,
+            is_saved,
+            told: false,
             number: state.count,
         });
         Ok(())
     });
     if let Some(Err((host, reason))) = begun {
         with(|state| state.problem = Some(reason.clone()));
-        (host.failed)(reason);
+        return (host.failed)(reason);
     }
-    tell();
+    // Some of it may be too old by now.
+    if let Some(gone) = with_running(|running| running.history.tidy(now())) {
+        after_change(gone);
+    }
 }
 
-/// Forgets everything, also when boomrust quits.
-pub fn end() {
-    let ended = with(|state| {
-        let running = state.running.take()?;
-        state.last_id = running.history.last_id();
-        Some(state.host)
+/// What came of looking for a saved history.
+enum Opened {
+    /// The key, and what there was.
+    Ready(Key, Vec<Entry>),
+    /// A new one. There may have been one whose file was damaged.
+    New { key: Key, was_damaged: bool },
+    /// Nothing can be saved.
+    NoStore(String),
+    /// There is one, but its key can't be read now.
+    Closed(String),
+}
+
+fn open_saved(limits: Limits) {
+    let job = with(|state| {
+        state.count += 1;
+        state.opening = Some((state.count, limits));
+        (state.host, state.count)
     });
-    if let Some(Some(host)) = ended {
+    let Some((host, number)) = job else {
+        return;
+    };
+    let done = move |opened| (host.run_soon)(Box::new(move || was_opened(number, opened)));
+    use_store(move |is_newest| {
+        let has_list = vault::list_path(&folder()).exists();
+        let key = key_store::load();
+        // The store may have waited for the user, who changed the settings meanwhile.
+        if !is_newest() {
+            return;
+        }
+        let key = match key {
+            Ok(key) => key,
+            Err(reason) if has_list => return done(Opened::Closed(reason)),
+            Err(reason) => return done(Opened::NoStore(reason)),
+        };
+        let was_damaged = has_list && key.is_some();
+        if let Some(key) = key.filter(|_| has_list)
+            && let Some(entries) = vault::load_list(&key, &folder())
+        {
+            return done(Opened::Ready(key, entries));
+        }
+        // Without its key or its list, nobody can use what else is there.
         forget_files();
-        tell();
-        (host.changed)();
+        let make = || {
+            fs::create_dir_all(folder()).map_err(|error| files::reason(&error))?;
+            let key = Key::new()?;
+            key_store::save(&key)?;
+            Ok(Opened::New { key, was_damaged })
+        };
+        done(make().unwrap_or_else(Opened::NoStore));
+    });
+}
+
+fn was_opened(number: u32, opened: Opened) {
+    let wanted = with(|state| {
+        let (_, limits) = state.opening.take_if(|(opening, _)| *opening == number)?;
+        Some((state.host, limits))
+    });
+    // The user may have turned it off meanwhile.
+    let Some(Some((host, limits))) = wanted else {
+        return;
+    };
+    match opened {
+        Opened::Ready(key, entries) => begin(limits, Some((key, entries))),
+        Opened::New { key, was_damaged } => {
+            begin(limits, Some((key, Vec::new())));
+            if was_damaged {
+                (host.failed)(
+                    "The saved clipboard history was damaged, so it starts empty.".into(),
+                );
+            }
+        }
+        Opened::NoStore(reason) => {
+            forget_files();
+            begin(limits, None);
+            (host.failed)(not_kept(&reason));
+        }
+        Opened::Closed(reason) => {
+            let reason = format!(
+                "The saved clipboard history can't be opened. {reason} Restart boomrust to try again, or \
+                 turn off Keep after quitting in Settings to begin a new one."
+            );
+            with(|state| state.problem = Some(reason.clone()));
+            (host.failed)(reason);
+        }
+    }
+}
+
+fn not_kept(reason: &str) -> String {
+    format!("The clipboard history can't be kept after boomrust quits. {reason}")
+}
+
+/// The user changed this while the history was in use.
+fn keep_after_quitting(on: bool) {
+    if !on {
+        with_running(|running| running.is_saved = false);
+        forget_list();
+        return use_store(|_| key_store::forget());
+    }
+    let job = with(|state| {
+        let running = state.running.as_mut()?;
+        running.is_saved = true;
+        running.told = false;
+        Some((state.host, running.key.clone(), running.number))
+    });
+    if let Some(Some((host, key, number))) = job {
+        use_store(move |_| {
+            let Err(reason) = key_store::save(&key) else {
+                return;
+            };
+            (host.run_soon)(Box::new(move || {
+                let was_saved = with_running(|running| {
+                    running.number == number && std::mem::take(&mut running.is_saved)
+                });
+                if was_saved == Some(true) {
+                    forget_list();
+                    (host.failed)(not_kept(&reason));
+                }
+            }));
+        });
+    }
+}
+
+/// Runs work with the store for secrets, one after the other. Work that is not the newest any more when
+/// its turn comes is left out, because the user has decided something else.
+fn use_store(work: impl FnOnce(&dyn Fn() -> bool) + Send + 'static) {
+    static NEWEST: AtomicU64 = AtomicU64::new(0);
+    static TURN: Mutex<()> = Mutex::new(());
+    let number = NEWEST.fetch_add(1, Ordering::SeqCst) + 1;
+    thread::spawn(move || {
+        let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+        let is_newest = || NEWEST.load(Ordering::SeqCst) == number;
+        if is_newest() {
+            work(&is_newest);
+        }
+    });
+}
+
+/// The tool was turned off, so everything is forgotten.
+fn end() {
+    let ended = with(|state| {
+        let was_opening = state.opening.take().is_some();
+        let running = state.running.take().ok_or(was_opening)?;
+        state.last_id = running.history.last_id();
+        Ok((state.host, running.is_saved))
+    });
+    let (host, is_saved) = match ended {
+        Some(Ok(ended)) => ended,
+        Some(Err(was_opening)) => return forget_saved(was_opening),
+        None => return,
+    };
+    forget_files();
+    if is_saved {
+        use_store(|_| key_store::forget());
+    }
+    tell();
+    (host.changed)();
+}
+
+/// boomrust quits. Only a history that the user wants to keep stays, as an encrypted file.
+pub fn quit() {
+    let running = with(|state| {
+        state.opening = None;
+        state.running.take()
+    });
+    match running.flatten() {
+        Some(running) if running.is_saved => {
+            // The last change may still be on its way.
+            let sealed = vault::seal_list(&running.key, running.history.entries());
+            if let Ok(bytes) = sealed {
+                let _ = write_list(&bytes, FILES.fetch_add(1, Ordering::SeqCst) + 1);
+            }
+        }
+        Some(_) => forget_files(),
+        None => {}
+    }
+}
+
+/// Deletes what an earlier start left behind: a crash, or a history that nobody wants to keep any more.
+/// If one was just being opened, a new key may be on its way to the store.
+fn forget_saved(was_opening: bool) {
+    if was_opening || vault::list_path(&folder()).exists() {
+        use_store(|_| key_store::forget());
+    }
+    forget_files();
+}
+
+/// Counts what is done with the files, so that a slow thread can't bring back what was deleted.
+static FILES: AtomicU64 = AtomicU64::new(0);
+static FILES_IN_USE: Mutex<()> = Mutex::new(());
+
+fn forget_files() {
+    change_files(|| fs::remove_dir_all(folder()));
+}
+
+fn forget_list() {
+    change_files(|| fs::remove_file(vault::list_path(&folder())));
+}
+
+fn change_files(work: impl FnOnce() -> std::io::Result<()>) {
+    FILES.fetch_add(1, Ordering::SeqCst);
+    let _turn = FILES_IN_USE.lock().unwrap_or_else(PoisonError::into_inner);
+    let _ = work();
+}
+
+fn write_list(bytes: &[u8], number: u64) -> Result<(), String> {
+    let _turn = FILES_IN_USE.lock().unwrap_or_else(PoisonError::into_inner);
+    if FILES.load(Ordering::SeqCst) != number {
+        return Ok(());
+    }
+    files::replace(&vault::list_path(&folder()), bytes)
+}
+
+/// Encrypts the list and writes it on a thread. Both can take longer than a shortcut may wait.
+fn save_list() {
+    let job = with(|state| {
+        let running = state.running.as_ref().filter(|running| running.is_saved)?;
+        // The texts are shared, not copied.
+        let entries = running.history.entries().to_vec();
+        Some((state.host, running.key.clone(), entries, running.number))
+    });
+    let Some(Some((host, key, entries, number))) = job else {
+        return;
+    };
+    let turn = FILES.fetch_add(1, Ordering::SeqCst) + 1;
+    thread::spawn(move || {
+        let sealed = vault::seal_list(&key, &entries);
+        if let Err(reason) = sealed.and_then(|bytes| write_list(&bytes, turn)) {
+            (host.run_soon)(Box::new(move || could_not_save(host, number, &reason)));
+        }
+    });
+}
+
+/// Says it once, not after each copy.
+fn could_not_save(host: Host, number: u32, reason: &str) {
+    let is_news = with_running(|running| {
+        running.number == number && !std::mem::replace(&mut running.told, true)
+    });
+    if is_news == Some(true) {
+        (host.failed)(format!(
+            "The clipboard history could not be saved. {reason}"
+        ));
     }
 }
 
@@ -163,13 +439,11 @@ fn tell() {
     timing::tell_history(entries, pictures);
 }
 
-fn forget_files() {
-    let _ = fs::remove_dir_all(folder());
-}
-
 /// Whether a restart would lose something.
-pub fn has_entries() -> bool {
-    with_running(|running| !running.history.entries().is_empty()) == Some(true)
+pub fn has_unsaved() -> bool {
+    with_running(|running| {
+        (!running.is_saved || running.told) && !running.history.entries().is_empty()
+    }) == Some(true)
 }
 
 /// Why there is no list to show.
@@ -217,6 +491,7 @@ fn after_change(gone: Gone) {
     for id in gone {
         vault::remove(&folder, id);
     }
+    save_list();
     wait_for_end();
     tell();
     if let Some(host) = with(|state| state.host) {
