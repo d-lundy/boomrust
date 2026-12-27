@@ -239,6 +239,20 @@ impl Tray {
         }
     }
 
+    /// While a page is captured, the line for captures finishes that.
+    pub fn show_scrolling(&self, scrolls: bool) {
+        self.icon.set_title(Some(if scrolls { "●" } else { "" }));
+        self.capture.set_text(if scrolls {
+            "Finish Scrolling"
+        } else {
+            "Capture"
+        });
+        self.record.set_enabled(!scrolls);
+        for delay in &self.delays {
+            delay.set_enabled(!scrolls);
+        }
+    }
+
     /// Shows that the computer is kept awake, and in the menu for how long, or that it is not.
     pub fn show_awake(&self, awake: Option<Awake>) {
         self.keep_awake

@@ -27,12 +27,12 @@ The switches for the tools, measured on 2026-12-26 against the version right bef
 
 Memory is the average of 28 starts each, side by side. At rest, neither one did anything in 8 s but the few wake-ups that macOS causes. Shortly before, 5 of 19 starts of the new version did more for some seconds: up to 142 wake-ups, 94 ms of processor time and 24 MB. It did not come back in 72 further starts, so its cause is not known.
 
-| Size | Before | With the switches | With the color picker | With Copy Text | With Keep Awake | With the clipboard history | With keeping it | With recent captures | With trimming | With the GIF |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Mac app, disk image | 6,676 and 2,989 KB | 6,693 and 2,992 KB | 6,709 and 2,994 KB | 6,727 and 3,009 KB | 6,727 and 3,012 KB | 6,844 and 3,070 KB | 6,878 and 3,083 KB | 6,878 and 3,088 KB | 6,850 and 3,112 KB | 6,867 and 3,130 KB |
-| Windows x64 app, installer | 8,318 and 4,644 KB | 8,329 and 4,648 KB | 8,337 and 4,651 KB | 8,533 and 4,731 KB | 8,542 and 4,735 KB | 8,721 and 4,789 KB | 8,757 and 4,803 KB | 8,769 and 4,808 KB | 8,741 and 4,833 KB | 8,767 and 4,843 KB |
-| Windows ARM64 app, installer | 7,493 and 4,464 KB | 7,503 and 4,468 KB | 7,510 and 4,470 KB | 7,703 and 4,549 KB | 7,711 and 4,552 KB | 7,866 and 4,602 KB | 7,901 and 4,615 KB | 7,912 and 4,619 KB | 7,876 and 4,645 KB | 7,901 and 4,654 KB |
-| Linux program, `.deb`, `.tar.gz` | 17,460, 6,142 and 7,888 KB | 17,481, 6,151 and 7,901 KB | 17,490, 6,154 and 7,905 KB | 17,689, 6,243 and 8,006 KB | 17,718, 6,253 and 8,019 KB | 17,967, 6,337 and 8,127 KB | 18,082, 6,373 and 8,181 KB | 18,103, 6,381 and 8,189 KB | 18,114, 6,387 and 8,186 KB | 18,145, 6,401 and 8,201 KB |
+| Size | Before | With the switches | With the color picker | With Copy Text | With Keep Awake | With the clipboard history | With keeping it | With recent captures | With trimming | With the GIF | With scrolling capture |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Mac app, disk image | 6,676 and 2,989 KB | 6,693 and 2,992 KB | 6,709 and 2,994 KB | 6,727 and 3,009 KB | 6,727 and 3,012 KB | 6,844 and 3,070 KB | 6,878 and 3,083 KB | 6,878 and 3,088 KB | 6,850 and 3,112 KB | 6,867 and 3,130 KB | 6,883 and 3,139 KB |
+| Windows x64 app, installer | 8,318 and 4,644 KB | 8,329 and 4,648 KB | 8,337 and 4,651 KB | 8,533 and 4,731 KB | 8,542 and 4,735 KB | 8,721 and 4,789 KB | 8,757 and 4,803 KB | 8,769 and 4,808 KB | 8,741 and 4,833 KB | 8,767 and 4,843 KB | 8,788 and 4,849 KB |
+| Windows ARM64 app, installer | 7,493 and 4,464 KB | 7,503 and 4,468 KB | 7,510 and 4,470 KB | 7,703 and 4,549 KB | 7,711 and 4,552 KB | 7,866 and 4,602 KB | 7,901 and 4,615 KB | 7,912 and 4,619 KB | 7,876 and 4,645 KB | 7,901 and 4,654 KB | 7,918 and 4,660 KB |
+| Linux program, `.deb`, `.tar.gz` | 17,460, 6,142 and 7,888 KB | 17,481, 6,151 and 7,901 KB | 17,490, 6,154 and 7,905 KB | 17,689, 6,243 and 8,006 KB | 17,718, 6,253 and 8,019 KB | 17,967, 6,337 and 8,127 KB | 18,082, 6,373 and 8,181 KB | 18,103, 6,381 and 8,189 KB | 18,114, 6,387 and 8,186 KB | 18,145, 6,401 and 8,201 KB | 18,165, 6,412 and 8,215 KB |
 
 The color picker changed neither speed nor memory: the capture screen opened in 71 and 70 ms instead of 72 and 72 ms (2 rounds of 12), and the menu bar process needed 14.7 MB before, after, and with all tools on (averages of 6 starts each). The picker itself opens as fast as the capture screen: 63 ms from the command to the window, against 59 ms (medians of 6, without the time that macOS then needs to show it).
 
@@ -69,6 +69,8 @@ Recent captures, measured on 2026-12-27 on the same Mac with captures of 2880x14
 Trimming, measured on 2026-12-27 on the same Mac: the menu bar process needed 12.6 to 13.0 MB instead of 12.9 to 13.2. The window needs about 240 MB for a few seconds, while macOS reads the pictures from the video, and then 46 to 50 MB. That was the same with a video of 20 minutes and 1.1 GB. The program would have grown by about 85 KB on Windows, but `NOTICE`, which is part of it, now prints equal license texts only once and is 110 KB smaller.
 
 A GIF, measured on 2026-12-27 on the same Mac: 8 s of a made-up desktop at 1920x1200 became a GIF of 960x600 with 80 pictures and 968 KB. That took 4.9 s, of which macOS needed 4.7 to read the video. The same length of a video with many colors and much movement, at 1280x720, took 1.6 s and gave 2.7 MB.
+
+Scrolling capture, measured on 2026-12-27 with a release build on the same Mac: putting a picture of 1200x1000 with 250 new rows into the long one takes 14 ms, at worst 19, and a new picture is taken every 100 ms. For a page of 1200x15,750, the process that does this needs 85 MB. One picture of 500x300 takes 19 to 44 ms on a GitHub runner with macOS 15.
 
 These tools were not measured on a Windows PC.
 

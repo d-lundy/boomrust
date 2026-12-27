@@ -86,7 +86,7 @@ impl Order {
     }
 
     /// The selection in pictures of this size, which is another one if the desktop scales them.
-    fn edges(&self, width: u32, height: u32) -> Edges {
+    pub fn edges(&self, width: u32, height: u32) -> Edges {
         let cut = |from: u32, length: u32, shown: u32, all: u32| {
             let scale = f64::from(all) / f64::from(shown.max(1));
             let start = (f64::from(from) * scale).round() as u32;
@@ -287,7 +287,7 @@ fn record(order: &Order, sounds: Sounds, path: &Path) -> Result<bool, String> {
     let size = order.size();
     let encoder = working_encoder(size)?;
     let cast = if is_wayland {
-        let Some(cast) = screencast::ask(&order.display, order.place, order.is_only)? else {
+        let Some(cast) = screencast::ask(&order.display, order.place, order.is_only, true)? else {
             return Ok(false);
         };
         Some(cast)
@@ -493,15 +493,14 @@ fn try_out((width, height): (u32, u32), encoding: &str) -> Result<(), String> {
     }
 }
 
-/// Everything from the screen to the file, as GStreamer's own language describes it.
-fn description(
+/// Where the pictures come from. On X11, that is only the selection, and on Wayland the whole display.
+pub fn screen(
     order: &Order,
     (width, height): (u32, u32),
     cast: Option<&Cast>,
-    encoding: &str,
-    sounds: Sounds,
+    with_pointer: bool,
 ) -> String {
-    let mut all = match cast {
+    match cast {
         // Without news from the screen, the last picture comes again.
         Some(cast) => format!(
             "pipewiresrc name=screen fd={} path={} keepalive-time=100 ! video/x-raw",
@@ -512,13 +511,24 @@ fn description(
             let left = order.place.0 as u32 + order.area.x;
             let top = order.place.1 as u32 + order.area.y;
             format!(
-                "ximagesrc use-damage=false show-pointer=true startx={left} starty={top} \
-                 endx={} endy={} ! video/x-raw,framerate={FRAMES}/1",
+                "ximagesrc use-damage=false show-pointer={with_pointer} startx={left} \
+                 starty={top} endx={} endy={} ! video/x-raw,framerate={FRAMES}/1",
                 left + width - 1,
                 top + height - 1
             )
         }
-    };
+    }
+}
+
+/// Everything from the screen to the file, as GStreamer's own language describes it.
+fn description(
+    order: &Order,
+    size: (u32, u32),
+    cast: Option<&Cast>,
+    encoding: &str,
+    sounds: Sounds,
+) -> String {
+    let mut all = screen(order, size, cast, true);
     // If the computer is too slow, pictures are left out instead of filling the memory.
     let _ = write!(
         all,
@@ -615,8 +625,19 @@ const FAMILIES: [(&[&str], &str, [&str; 4]); 4] = [
 ];
 
 fn what_is_missing(is_wayland: bool) -> Option<String> {
-    let missing: Vec<_> = Package::ALL
-        .into_iter()
+    missing_of(&Package::ALL, is_wayland)
+}
+
+/// As above, but for pictures without a video.
+pub fn what_is_missing_to_look(is_wayland: bool) -> Option<String> {
+    let parts = [Package::Base, Package::Good, Package::PipeWire];
+    missing_of(&parts, is_wayland)
+}
+
+fn missing_of(packages: &[Package], is_wayland: bool) -> Option<String> {
+    let missing: Vec<_> = packages
+        .iter()
+        .copied()
         .filter(|package| is_wayland || *package != Package::PipeWire)
         .filter(|package| !package.is_there())
         .collect();

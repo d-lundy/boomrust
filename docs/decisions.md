@@ -93,6 +93,9 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **Copying and saving together keeps the copy** if the save is cancelled or fails.
 - **The delay does not count for the shortcut of Recording,** because the video starts only after an area is chosen.
 - **The extra shortcuts are empty at first,** so that boomrust takes no keys nobody asked for.
+- **A page is captured while the user scrolls, and boomrust never scrolls itself** (decided on 2026-12-27, before that it was not planned). Scrolling for the user would need the permission to control other apps, and goes wrong in many of them.
+- **The pictures are joined by comparing rows, each in 16 parts.** So a scroll bar, a cursor or something that moves by itself does not matter. If nothing fits, boomrust says so and never guesses.
+- **A process of its own does it,** because a long picture can need several hundred megabytes.
 
 ## Editor
 

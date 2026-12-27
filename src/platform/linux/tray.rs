@@ -79,6 +79,8 @@ struct State {
     update: Option<(String, bool)>,
     /// For how many seconds a recording has been running.
     recorded: Option<u64>,
+    /// Whether a page is being captured while the user scrolls.
+    scrolls: bool,
     /// While the computer is kept awake.
     awake: Option<Awake>,
     tools: Tools,
@@ -157,7 +159,7 @@ impl Entry {
 
 fn entries(state: &State) -> Vec<Entry> {
     let line = || Entry::menu("", Vec::new());
-    let is_free = state.recorded.is_none();
+    let is_free = state.recorded.is_none() && !state.scrolls;
     let later = [
         (3, "Capture After _3 Seconds"),
         (5, "Capture After _5 Seconds"),
@@ -173,6 +175,11 @@ fn entries(state: &State) -> Vec<Entry> {
     let record = match state.recorded {
         Some(_) => "Stop _Recording",
         None => "_Record",
+    };
+    let capture = if state.scrolls {
+        "_Finish Scrolling"
+    } else {
+        "_Capture"
     };
     let lengths = [
         (Length::Hour, "_1 Hour"),
@@ -217,9 +224,11 @@ fn entries(state: &State) -> Vec<Entry> {
         Entry::new("Pic_k a Color", Command::PickColor).shown(color_picker),
         Entry::new("Copy Te_xt from Screen", Command::CopyText).shown(copy_text),
         Entry::menu(awake_title, awake).shown(keep_awake),
-        Entry::new(record, Command::Record).shown(recording),
-        Entry::new("_Capture", Command::Capture)
-            .usable(is_free)
+        Entry::new(record, Command::Record)
+            .usable(!state.scrolls)
+            .shown(recording),
+        Entry::new(capture, Command::Capture)
+            .usable(is_free || state.scrolls)
             .shown(screenshots),
         line().shown(any),
         // What else they can do.
@@ -534,6 +543,11 @@ impl Tray {
         });
     }
 
+    /// While a page is captured, the line for captures finishes that.
+    pub fn show_scrolling(&self, scrolls: bool) {
+        self.change(|state| state.scrolls = scrolls);
+    }
+
     /// Shows that the computer is kept awake, and in the menu for how long, or that it is not.
     pub fn show_awake(&self, awake: Option<Awake>) {
         self.change(|state| state.awake = awake);
@@ -761,6 +775,13 @@ mod tests {
         };
         assert_eq!(entries(&recording)[4].title, "Stop _Recording");
         assert!(!entries(&recording)[5].is_usable);
+        let scrolling = State {
+            scrolls: true,
+            ..state.clone()
+        };
+        assert!(!entries(&scrolling)[4].is_usable);
+        let finish = &entries(&scrolling)[5];
+        assert!(finish.is_usable && finish.title == "_Finish Scrolling");
         let all = Entry::menu("boomrust", entries(&state));
         let (_, _, lines) = layout(0, &all, -1);
         assert_eq!(lines.len(), 17);

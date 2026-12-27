@@ -58,6 +58,8 @@ pub enum Outcome {
     Pin(PixelRect),
     /// Record a video of this area.
     Record(PixelRect),
+    /// Follow it while the user scrolls, and make one long picture.
+    Scroll(PixelRect),
     /// Copy the text or the QR code in it.
     Text(PixelRect),
     /// Copy the color of one pixel.
@@ -77,6 +79,7 @@ pub struct Options {
     pub icon_buttons: bool,
     /// Whether an area can be recorded from here.
     pub can_record: bool,
+    pub can_scroll: bool,
     pub then: Then,
     /// How a color is written.
     pub colors: ColorFormat,
@@ -399,6 +402,7 @@ define_class!(
                 Some("s") => self.finish_with(Outcome::Save),
                 Some("e") => self.finish_with(Outcome::Edit),
                 Some("p") => self.finish_with(Outcome::Pin),
+                Some("l") => self.finish_with(Outcome::Scroll),
                 Some("r") => self.finish_with(Outcome::Record),
                 _ => return Bool::NO,
             }
@@ -482,7 +486,7 @@ impl View {
         let mut height: f64 = 0.0;
         /// Title, symbol, keys, and what pressing it does.
         type Button = (&'static str, &'static str, &'static str, fn(&View));
-        let buttons: [Button; 6] = [
+        let buttons: [Button; 7] = [
             ("Copy", "doc.on.doc", "Return or ⌘C", |view| {
                 view.finish_with(Outcome::Copy)
             }),
@@ -493,6 +497,9 @@ impl View {
                 view.finish_with(Outcome::Edit)
             }),
             ("Pin", "pin", "⌘P", |view| view.finish_with(Outcome::Pin)),
+            ("Scroll", "arrow.down.to.line", "⌘L", |view| {
+                view.finish_with(Outcome::Scroll)
+            }),
             ("Record", "record.circle", "⌘R", |view| {
                 view.finish_with(Outcome::Record)
             }),
@@ -501,7 +508,9 @@ impl View {
             }),
         ];
         for (title, symbol, keys, press) in buttons {
-            if title == "Record" && !self.ivars().options.can_record {
+            let options = self.ivars().options;
+            if title == "Record" && !options.can_record || title == "Scroll" && !options.can_scroll
+            {
                 continue;
             }
             // An icon alone needs its name in the tooltip.
@@ -630,6 +639,7 @@ impl View {
             (Outcome::Text(_), then) => then == Then::Text,
             (_, Then::Text) => false,
             (Outcome::Record(_), _) => options.can_record,
+            (Outcome::Scroll(_), then) => options.can_scroll && then != Then::Record,
             (_, then) => then != Then::Record,
         };
         if is_possible {

@@ -192,7 +192,7 @@ pub fn is_kde() -> bool {
     std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|name| name == "KDE")
 }
 
-fn is_kde_5() -> bool {
+pub fn is_kde_5() -> bool {
     is_kde() && std::env::var("KDE_SESSION_VERSION").is_ok_and(|version| version == "5")
 }
 

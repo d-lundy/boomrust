@@ -98,6 +98,8 @@ pub enum Outcome {
     Pin(PixelRect),
     /// Record a video of this area.
     Record(PixelRect),
+    /// Follow it while the user scrolls, and make one long picture.
+    Scroll(PixelRect),
     /// Copy the text or the QR code in it.
     Text(PixelRect),
     /// Copy the color of one pixel.
@@ -117,6 +119,7 @@ pub struct Options {
     pub icon_buttons: bool,
     /// Whether an area can be recorded from here.
     pub can_record: bool,
+    pub can_scroll: bool,
     pub then: Then,
     /// How a color is written.
     pub colors: ColorFormat,
@@ -267,7 +270,7 @@ struct Parts {
 /// Title, sign, keys, and what pressing it does.
 type Button = (&'static str, &'static str, &'static str, fn(&View));
 
-const BUTTONS: [Button; 6] = [
+const BUTTONS: [Button; 7] = [
     ("Copy", "\u{e8c8}", "Enter or Ctrl+C", |view| {
         view.finish_with(Outcome::Copy)
     }),
@@ -279,6 +282,9 @@ const BUTTONS: [Button; 6] = [
     }),
     ("Pin", "\u{e718}", "Ctrl+P", |view| {
         view.finish_with(Outcome::Pin)
+    }),
+    ("Scroll", "\u{ec8f}", "Ctrl+L", |view| {
+        view.finish_with(Outcome::Scroll)
     }),
     ("Record", "\u{e7c8}", "Ctrl+R", |view| {
         view.finish_with(Outcome::Record)
@@ -470,7 +476,10 @@ impl View {
                 None,
             );
             for (at, (title, _, keys, _)) in BUTTONS.iter().enumerate() {
-                if *title == "Record" && !self.options.can_record {
+                let options = &self.options;
+                if *title == "Record" && !options.can_record
+                    || *title == "Scroll" && !options.can_scroll
+                {
                     continue;
                 }
                 let width = if self.options.icon_buttons {
@@ -560,6 +569,7 @@ impl View {
             (Outcome::Text(_), then) => then == Then::Text,
             (_, Then::Text) => false,
             (Outcome::Record(_), _) => self.options.can_record,
+            (Outcome::Scroll(_), then) => self.options.can_scroll && then != Then::Record,
             (_, then) => then != Then::Record,
         };
         if is_possible {
@@ -704,6 +714,7 @@ impl View {
             b'S' => self.finish_with(Outcome::Save),
             b'E' => self.finish_with(Outcome::Edit),
             b'P' => self.finish_with(Outcome::Pin),
+            b'L' => self.finish_with(Outcome::Scroll),
             b'R' => self.finish_with(Outcome::Record),
             _ => return false,
         }

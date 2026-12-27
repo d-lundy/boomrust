@@ -54,6 +54,8 @@ pub enum Outcome {
     Pin(PixelRect),
     /// Record a video of this area.
     Record(PixelRect),
+    /// Follow it while the user scrolls, and make one long picture.
+    Scroll(PixelRect),
     /// Copy the text or the QR code in it.
     Text(PixelRect),
     /// Copy the color of one pixel.
@@ -109,6 +111,7 @@ pub struct Options {
     pub icon_buttons: bool,
     /// Whether an area can be recorded from here.
     pub can_record: bool,
+    pub can_scroll: bool,
     pub then: Then,
     /// How a color is written.
     pub colors: ColorFormat,
@@ -149,7 +152,7 @@ struct Button {
     outcome: fn(PixelRect) -> Outcome,
 }
 
-const BUTTONS: [Button; 6] = [
+const BUTTONS: [Button; 7] = [
     Button {
         title: "Copy",
         icon: icons::DUPLICATE,
@@ -173,6 +176,12 @@ const BUTTONS: [Button; 6] = [
         icon: icons::PIN,
         keys: "Ctrl+P",
         outcome: Outcome::Pin,
+    },
+    Button {
+        title: "Scroll",
+        icon: icons::SCROLL,
+        keys: "Ctrl+L",
+        outcome: Outcome::Scroll,
     },
     Button {
         title: "Record",
@@ -382,10 +391,11 @@ impl CaptureScreen {
     fn add_buttons(&mut self) {
         let (gap, side) = (self.px(6.0), self.px(32.0));
         let mut x = gap;
-        let can_record = self.options.can_record;
+        let (can_record, can_scroll) = (self.options.can_record, self.options.can_scroll);
         for button in BUTTONS
             .iter()
             .filter(|button| can_record || button.title != "Record")
+            .filter(|button| can_scroll || button.title != "Scroll")
         {
             let width = if self.options.icon_buttons {
                 side
@@ -463,6 +473,7 @@ impl CaptureScreen {
             (Outcome::Text(_), then) => then == Then::Text,
             (_, Then::Text) => false,
             (Outcome::Record(_), _) => self.options.can_record,
+            (Outcome::Scroll(_), then) => self.options.can_scroll && then != Then::Record,
             (_, then) => then != Then::Record,
         };
         if is_possible {
@@ -598,6 +609,7 @@ impl CaptureScreen {
             's' => self.finish_with(Outcome::Save),
             'e' => self.finish_with(Outcome::Edit),
             'p' => self.finish_with(Outcome::Pin),
+            'l' => self.finish_with(Outcome::Scroll),
             'r' => self.finish_with(Outcome::Record),
             _ => {}
         }

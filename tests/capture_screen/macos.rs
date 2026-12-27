@@ -127,11 +127,12 @@ fn shortcuts_can_say_what_to_do(mtm: MainThreadMarker) {
 fn a_tool_that_is_off_can_not_be_used(mtm: MainThreadMarker) {
     const COMMAND: NSEventModifierFlags = NSEventModifierFlags::Command;
     const COPIES: [(u16, &str); 4] = [(8, "c"), (1, "s"), (14, "e"), (35, "p")];
-    let can_record = false;
+    let (can_record, can_scroll) = (false, false);
     let screen = Driver::open(
         mtm,
         Options {
             can_record,
+            can_scroll,
             ..ALL_ON
         },
     );
@@ -451,6 +452,7 @@ fn every_button_works(screen: &Driver) {
         ("Save", Outcome::Save(DRAGGED)),
         ("Edit", Outcome::Edit(DRAGGED)),
         ("Pin", Outcome::Pin(DRAGGED)),
+        ("Scroll", Outcome::Scroll(DRAGGED)),
         ("Record", Outcome::Record(DRAGGED)),
         ("Cancel", Outcome::Cancel),
     ] {
@@ -477,6 +479,7 @@ const ALL_ON: Options = Options {
     magnifier: true,
     icon_buttons: false,
     can_record: true,
+    can_scroll: true,
     then: Then::Choose,
     colors: ColorFormat::Hex,
     last: None,

@@ -266,6 +266,10 @@ pub const SAVE: &str = lines!(
     r#"<path d="m7 10 5 5 5-5"/>"#
 );
 /// `circle-dot`
+pub const SCROLL: &str = lines!(
+    r#"<path d="M4 3h16"/><path d="M4 8h16"/><path d="M12 12v9"/><path d="m8 17 4 4 4-4"/>"#
+);
+
 pub const RECORD: &str = lines!(
     r#"<circle cx="12" cy="12" r="1"/>"#
     r#"<circle cx="12" cy="12" r="10"/>"#

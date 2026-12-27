@@ -37,6 +37,8 @@ mod recording_frame;
 pub mod requests;
 mod screencast;
 #[doc(hidden)]
+pub mod scrolled_area;
+#[doc(hidden)]
 pub mod select;
 mod shared;
 mod shortcuts;

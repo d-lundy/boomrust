@@ -11,11 +11,12 @@ use crate::core::{settings::Settings, shortcut::Then};
 const WIDTH: f32 = 460.0;
 pub const HEIGHT: f32 = 204.0;
 
-const BUTTONS: [(&str, &str); 6] = [
+const BUTTONS: [(&str, &str); 7] = [
     ("Copy", icons::DUPLICATE),
     ("Save", icons::SAVE),
     ("Edit", icons::PEN),
     ("Pin", icons::PIN),
+    ("Scroll", icons::SCROLL),
     ("Record", icons::RECORD),
     ("Cancel", icons::CLOSE),
 ];
@@ -98,7 +99,11 @@ fn outcome(settings: &Settings, colors: Colors) -> Div {
         .text_color(gpui::white());
     let done = match settings.then {
         Then::Choose | Then::Record | Then::Color | Then::Text => {
-            let shown = |(name, _): &(&str, &str)| *name != "Record" || settings.recording;
+            let shown = |(name, _): &(&str, &str)| match *name {
+                "Record" => settings.recording,
+                "Scroll" => settings.scrolling,
+                _ => true,
+            };
             return row.children(BUTTONS.into_iter().filter(shown).map(|(name, shape)| {
                 let is_main = name == "Copy";
                 let color = if is_main {
@@ -206,7 +211,7 @@ fn magnifier() -> Div {
         [0xf6f7f9, 0xf6f7f9, 0xf6f7f9, 0xf6f7f9, 0xf6f7f9],
     ];
     // Clearly apart from the buttons, which are wider in the font of macOS.
-    at(92.0, 104.0, 62.0, 78.0)
+    at(52.0, 104.0, 62.0, 78.0)
         .rounded(px(6.0))
         .overflow_hidden()
         .border_1()

@@ -44,7 +44,12 @@ pub fn has_ended() -> bool {
 
 /// Asks for the display with this name, whose top left corner is at `place`. `is_only` says that
 /// there is no other one. `None` means that the user cancelled.
-pub fn ask(display: &str, place: (f64, f64), is_only: bool) -> Result<Option<Cast>, String> {
+pub fn ask(
+    display: &str,
+    place: (f64, f64),
+    is_only: bool,
+    with_pointer: bool,
+) -> Result<Option<Cast>, String> {
     let failed = |error: zbus::Error| format!("The desktop did not answer: {error}");
     let version = bus::portal_number(NAME, "version").ok_or(MISSING)?;
     let mut options = Options::new();
@@ -61,10 +66,10 @@ pub fn ask(display: &str, place: (f64, f64), is_only: bool) -> Result<Option<Cas
     let mut answers = Answers::parse(&answers);
     let mut options = Options::new();
     options.insert("types", DISPLAYS.into());
-    // The mouse pointer is part of the pictures.
+    // Then the mouse pointer is part of the pictures. Without this, it is not.
     const EMBEDDED: u32 = 2;
     let pointers = bus::portal_number(NAME, "AvailableCursorModes").unwrap_or(0);
-    if pointers & EMBEDDED != 0 {
+    if with_pointer && pointers & EMBEDDED != 0 {
         options.insert("cursor_mode", EMBEDDED.into());
     }
     if version >= 4 {

@@ -876,6 +876,11 @@ impl Render for SettingsWindow {
                     row(Switch::Pointer, "Include the mouse pointer", None),
                     row(Switch::IconButtons, "Show the buttons as icons", None),
                     row(
+                        Switch::Scrolling,
+                        "Scrolling capture",
+                        Some("A button that captures a whole page while you scroll down in it"),
+                    ),
+                    row(
                         Switch::RecentCaptures,
                         "Keep recent captures",
                         Some("The last 20, encrypted, until boomrust quits"),

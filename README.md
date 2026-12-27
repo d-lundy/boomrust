@@ -98,6 +98,9 @@ except the area.
 
 **Pinned pictures** stay above all windows. Drag one, scroll to resize it, double-click to edit it, right-click for more.
 
+**A whole page** fits into one picture, if you turn on **Scrolling capture** in Settings. Select the part that scrolls,
+press **Scroll**, and scroll down slowly. The shortcut finishes, and the picture opens in the editor.
+
 **Recent captures** can come back, if you turn that on: choose one of the last 20 to copy it or to edit it. They are
 encrypted on the disk, and gone when you quit boomrust.
 

@@ -28,6 +28,8 @@ pub mod recorder;
 #[doc(hidden)]
 pub mod recording_frame;
 pub mod requests;
+#[doc(hidden)]
+pub mod scrolled_area;
 mod sound;
 #[doc(hidden)]
 pub mod stay_awake;

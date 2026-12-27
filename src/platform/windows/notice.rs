@@ -3,7 +3,7 @@
 use windows::{
     Win32::{
         Foundation::{COLORREF, HWND, POINT, SIZE},
-        Graphics::Gdi::{AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION},
+        Graphics::Gdi::{AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION, HMONITOR},
         UI::{
             Accessibility::NotifyWinEvent,
             WindowsAndMessaging::{
@@ -19,11 +19,19 @@ use windows::{
 
 use super::{
     MainThread,
-    capture::Display,
+    capture::{self, Display},
     events::{instance, register_class},
     paint::{self, Font, LETTERS, Shape},
     system::wide,
 };
+
+use crate::core::{
+    geometry::Area,
+    recording::{self, Recording},
+};
+
+/// For sentences.
+const SMALL: f64 = 15.0;
 
 /// Disappears when dropped.
 pub struct Notice {
@@ -34,6 +42,43 @@ impl Notice {
     /// Shows `text` near the bottom of a display. `None` if Windows is out of resources, which is
     /// no reason to stop.
     pub fn show(_: MainThread, display: Display, text: &str, letters: f64) -> Option<Self> {
+        let area = display.area;
+        Self::new(display, text, letters, |(width, height)| {
+            Some(POINT {
+                x: (area.x + (area.width - f64::from(width)) / 2.0) as i32,
+                y: (area.y + area.height * 0.85) as i32 - height,
+            })
+        })
+    }
+
+    /// Shows `text` next to an area. `None` if there is no room.
+    pub fn beside(_: MainThread, what: &Recording, text: &str) -> Option<Self> {
+        const GAP: f64 = 12.0;
+        let display = capture::display_of(HMONITOR(what.display as usize as *mut _))?;
+        let all = display.area;
+        let inside = Area::of_size(all.width as u32, all.height as u32);
+        let gap = (GAP * display.scale) as i32;
+        Self::new(display, text, SMALL, |size| {
+            let place = recording::beside(what.points(), inside, size, gap)?;
+            Some(POINT {
+                x: all.x as i32 + place.left,
+                y: all.y as i32 + place.top,
+            })
+        })
+    }
+
+    /// Shows `text` near the bottom of the display that has the area.
+    pub fn on_display(mt: MainThread, what: &Recording, text: &str) -> Option<Self> {
+        let display = capture::display_of(HMONITOR(what.display as usize as *mut _))?;
+        Self::show(mt, display, text, SMALL)
+    }
+
+    fn new(
+        display: Display,
+        text: &str,
+        letters: f64,
+        place: impl FnOnce((i32, i32)) -> Option<POINT>,
+    ) -> Option<Self> {
         const CLASS: PCWSTR = w!("boomrust.notice");
         const SIDE: f64 = 24.0;
         const TOP: f64 = 14.0;
@@ -50,11 +95,7 @@ impl Notice {
         let mut picture = paint::shape(width, height, look)?;
         paint::write_over(&mut picture, &font, text)?;
 
-        let area = display.area;
-        let at = POINT {
-            x: (area.x + (area.width - f64::from(width)) / 2.0) as i32,
-            y: (area.y + area.height * 0.85) as i32 - height,
-        };
+        let at = place((width, height))?;
         register_class(&WNDCLASSW {
             lpfnWndProc: Some(on_message),
             hInstance: instance(),

@@ -45,7 +45,11 @@ use crate::core::{
     shortcut::{Purpose, Shortcut, Then},
     update,
 };
-use crate::platform::{awake, history, reader, recent, updates};
+use crate::platform::{
+    awake, history, reader, recent,
+    scroll::{self, Scroller},
+    updates,
+};
 
 enum Capture {
     Idle,
@@ -79,6 +83,7 @@ struct App {
     /// user needs to click Edit, so it begins as soon as something is selected.
     next_editor: Option<WindowLink>,
     recording: Option<Running>,
+    scrolling: Option<Scrolling>,
     /// Counts recordings, so that late news about an old one is ignored.
     recordings: u32,
     notice: Option<Notice>,
@@ -159,6 +164,7 @@ pub fn run(after_restart: bool, request: Option<Request>) {
         windows: Vec::new(),
         next_editor: None,
         recording: None,
+        scrolling: None,
         recordings: 0,
         notice: None,
         pins: Vec::new(),
@@ -254,6 +260,9 @@ fn use_tools(settings: &Settings) -> Vec<(Purpose, String)> {
         timing::tell_in_use(shortcuts, listeners);
         refused
     });
+    if !tools.screenshots {
+        cancel_scrolling();
+    }
     if !tools.recording {
         stop_recording(false);
     }
@@ -661,8 +670,11 @@ fn shortcut_pressed(id: i32) {
                 return show_history(Source::Copied);
             };
             let delay = settings.delay_for(purpose);
-            let is_idle =
-                with_app(|app| matches!(app.capture, Capture::Idle) && app.recording.is_none());
+            let is_idle = with_app(|app| {
+                matches!(app.capture, Capture::Idle)
+                    && app.recording.is_none()
+                    && app.scrolling.is_none()
+            });
             // The shortcut also stops a recording or a countdown, and that at once.
             if delay > 0 && is_idle == Some(true) {
                 count_down(delay, then);
@@ -980,6 +992,7 @@ const UPDATES: updates::Host = updates::Host {
         let is_busy = with_app(|app| {
             !matches!(app.capture, Capture::Idle)
                 || app.recording.is_some()
+                || app.scrolling.is_some()
                 || app.next_editor.is_some()
                 || !app.pins.is_empty()
                 || !app.waiting.is_empty()
@@ -1060,7 +1073,7 @@ fn start_capture() {
 
 fn start_capture_for(then: Then) {
     timing::mark("trigger");
-    if !then.only_reads() && stop_recording(false) {
+    if !then.only_reads() && (finish_scrolling() || stop_recording(false)) {
         return;
     }
     // A dialog would be in the picture, and under the capture screen.
@@ -1103,6 +1116,7 @@ fn show_capture(mt: MainThread) {
                 magnifier: settings.magnifier,
                 icon_buttons: settings.icon_buttons,
                 can_record: settings.recording,
+                can_scroll: settings.scrolling,
                 then,
                 colors: settings.copies_colors_as(),
                 // The display may have another size now.
@@ -1172,6 +1186,12 @@ fn finish_now(outcome: Outcome) {
             remember_area(screen.shot(), area);
             drop((screen, next_editor));
             return start_recording(display, area);
+        }
+        Outcome::Scroll(area) => {
+            let display = screen.shot().display.monitor.0 as usize as u32;
+            remember_area(screen.shot(), area);
+            drop((screen, next_editor));
+            return start_scrolling(display, area);
         }
         Outcome::Copy(area)
         | Outcome::Save(area)
@@ -1554,6 +1574,134 @@ fn save_recording(path: &Path) {
             }
         };
     }
+}
+
+// Scrolling
+
+/// A page that is being captured while the user scrolls in it.
+struct Scrolling {
+    number: u32,
+    scroller: Scroller,
+    what: Recording,
+    frame: Option<RecordingFrame>,
+    hint: Option<Notice>,
+    /// Whether hints have no room next to the area.
+    is_covered: bool,
+}
+
+fn start_scrolling(display: u32, area: PixelRect) {
+    let what = Recording::new(display, area, 1.0);
+    let text = scroll::hint(settings().active_shortcut(Purpose::Choose));
+    let hint = Notice::beside(main_thread(), &what, &text);
+    // Windows leaves hints out of all pictures, wherever they are.
+    let is_covered = false;
+    let started = with_app(|app| {
+        app.recordings += 1;
+        let number = app.recordings;
+        let scroller = Scroller::start(&what.area_line(), is_covered, move |news| {
+            run_soon(move || scrolling_news(number, news));
+        })?;
+        app.scrolling = Some(Scrolling {
+            number,
+            scroller,
+            what,
+            frame: None,
+            hint,
+            is_covered,
+        });
+        app.tray.show_scrolling(true);
+        Ok::<_, String>(())
+    });
+    if let Some(Err(reason)) = started {
+        say("The page could not be captured", reason);
+    }
+}
+
+/// The first picture is there, so nothing new gets into it.
+fn scrolling_started(number: u32) {
+    let mt = main_thread();
+    with_app(|app| {
+        if let Some(scrolling) = &mut app.scrolling {
+            scrolling.frame = RecordingFrame::show(mt, &scrolling.what);
+        }
+    });
+    // Where it lies on the area, it has to go before the next pictures.
+    scrolling_hint("");
+    after(scroll::HINT.as_millis() as u32, move || {
+        with_app(|app| {
+            if let Some(scrolling) = &mut app.scrolling
+                && scrolling.number == number
+                && scrolling.is_covered
+            {
+                scrolling.hint = None;
+            }
+        });
+    });
+}
+
+/// Shows this, or without a text what to do, as long as there is room for that.
+fn scrolling_hint(text: &str) {
+    let usual = scroll::hint(settings().active_shortcut(Purpose::Choose));
+    let mt = main_thread();
+    with_app(|app| {
+        let Some(scrolling) = &mut app.scrolling else {
+            return;
+        };
+        let text = if text.is_empty() { &usual } else { text };
+        scrolling.hint = None;
+        scrolling.hint = Notice::beside(mt, &scrolling.what, text)
+            .or_else(|| Notice::on_display(mt, &scrolling.what, text));
+    });
+}
+
+fn scrolling_news(number: u32, news: scroll::News) {
+    let is_current = with_app(|app| {
+        let current = app.scrolling.as_ref();
+        current.is_some_and(|scrolling| scrolling.number == number)
+    });
+    if is_current != Some(true) {
+        return;
+    }
+    match news {
+        scroll::News::Started => scrolling_started(number),
+        scroll::News::Lost => scrolling_hint(scroll::TOO_FAST),
+        scroll::News::Found => scrolling_hint(""),
+        // The helper ends by itself.
+        scroll::News::Full => {}
+        scroll::News::Ended(end) => {
+            cancel_scrolling();
+            match end {
+                Ok(Some(picture)) => {
+                    recent::keep(&picture);
+                    open_editor(None, picture);
+                }
+                Ok(None) => {}
+                Err(reason) => say("The page could not be captured", reason),
+            }
+        }
+    }
+}
+
+/// Returns false if no page is being captured. The picture arrives as news.
+fn finish_scrolling() -> bool {
+    with_app(|app| {
+        let Some(scrolling) = &mut app.scrolling else {
+            return false;
+        };
+        scrolling.hint = None;
+        scrolling.frame = None;
+        scrolling.scroller.finish();
+        true
+    }) == Some(true)
+}
+
+/// Nothing is kept.
+fn cancel_scrolling() {
+    with_app(|app| {
+        if app.scrolling.take().is_some() {
+            app.tray.show_scrolling(false);
+        }
+    });
 }
 
 /// Shows for a moment that something is done, unless the user turned that off.

@@ -12,22 +12,28 @@ use boomrust::{
         recording_frame::RecordingFrame,
     },
 };
-use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, Message, rc::Retained};
+use objc2::{
+    AnyThread, MainThreadMarker, MainThreadOnly, Message, rc::Retained, runtime::AnyObject,
+};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSColor, NSPanel, NSScreen,
     NSStatusWindowLevel, NSWindow, NSWindowStyleMask,
 };
 use objc2_av_foundation::{AVAsset, AVAssetImageGenerator};
-use objc2_core_foundation::CGPoint;
+use objc2_core_foundation::{CFRetained, CGPoint};
 use objc2_core_graphics::{
-    CGBitmapContextCreate, CGColorSpace, CGContext, CGEvent, CGImage, CGImageAlphaInfo,
-    CGWarpMouseCursorPosition, kCGColorSpaceSRGB,
+    CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGContext, CGEvent, CGImage,
+    CGImageAlphaInfo, CGWarpMouseCursorPosition, kCGColorSpaceSRGB,
 };
 use objc2_core_media::{CMTime, kCMTimeZero};
-use objc2_foundation::{NSDate, NSNumber, NSPoint, NSRect, NSRunLoop, NSString, NSURL, ns_string};
+use objc2_foundation::{
+    NSDate, NSNumber, NSPoint, NSRect, NSRunLoop, NSSize, NSString, NSURL, ns_string,
+};
+use objc2_quartz_core::{CALayer, CATransaction};
 
 use super::{
     check::{Frame, GREEN},
+    scroll,
     trim::cut,
 };
 
@@ -144,6 +150,19 @@ pub fn main() {
     }
     println!("ok: no video shows the frame");
     trims(&Recording::new(display, area, scale), &file);
+    let page = Recording::new(display, at(300, 200, 500, 300), scale);
+    let layer = green.page_layer(&page, scale);
+    scroll::check(&page, |place| {
+        let image = page_image(page.pixels, place);
+        let image: &AnyObject = image.as_ref();
+        CATransaction::begin();
+        // Otherwise, macOS fades from one picture to the next.
+        CATransaction::setDisableActions(true);
+        // SAFETY: a CGImage is a documented value for `contents`.
+        unsafe { layer.setContents(Some(image)) };
+        CATransaction::commit();
+        CATransaction::flush();
+    });
     drop(pointer);
 }
 
@@ -319,6 +338,50 @@ impl Green {
         panel.setBackgroundColor(Some(&color));
         panel.orderFrontRegardless();
         Self(panel)
+    }
+}
+
+impl Green {
+    /// An empty layer over this area.
+    fn page_layer(&self, what: &Recording, scale: f64) -> Retained<CALayer> {
+        let view = self.0.contentView().unwrap();
+        view.setWantsLayer(true);
+        let layer = CALayer::new();
+        layer.setContentsScale(scale);
+        // AppKit counts from the bottom.
+        let bottom = view.frame().size.height - what.top - what.height;
+        layer.setFrame(NSRect::new(
+            NSPoint::new(what.left, bottom),
+            NSSize::new(what.width, what.height),
+        ));
+        view.layer().unwrap().addSublayer(&layer);
+        layer
+    }
+}
+
+/// A part of the page.
+fn page_image((width, height): (u32, u32), place: usize) -> CFRetained<CGImage> {
+    let (width, height) = (width as usize, height as usize);
+    let mut pixels: Vec<[u8; 4]> = Vec::with_capacity(width * height);
+    for y in 0..height {
+        for x in 0..width {
+            let [r, g, b] = scroll::page(x, y + place);
+            pixels.push([r, g, b, 255]);
+        }
+    }
+    // SAFETY: the memory has this many pixels and lives longer than the context. The image copies it.
+    unsafe {
+        let space = CGColorSpace::with_name(Some(kCGColorSpaceSRGB));
+        let context = CGBitmapContextCreate(
+            pixels.as_mut_ptr().cast(),
+            width,
+            height,
+            8,
+            width * 4,
+            space.as_deref(),
+            CGImageAlphaInfo::NoneSkipLast.0,
+        );
+        CGBitmapContextCreateImage(context.as_deref()).unwrap()
     }
 }
 

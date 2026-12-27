@@ -38,6 +38,11 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         }
+        ["--scroll", order, area] => {
+            if !platform::scroll::run(order, area) {
+                return ExitCode::FAILURE;
+            }
+        }
         #[cfg(any(target_os = "linux", windows))]
         ["--record", order, path] => {
             if !platform::recorder::run(order, path) {

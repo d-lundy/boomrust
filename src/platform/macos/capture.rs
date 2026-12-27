@@ -1,6 +1,6 @@
 //! Takes the picture of one display with ScreenCaptureKit.
 
-use std::{cell::RefCell, ptr::NonNull};
+use std::{cell::RefCell, ptr::NonNull, sync::mpsc, time::Duration};
 
 use block2::RcBlock;
 use dispatch2::DispatchQueue;
@@ -32,6 +32,7 @@ use objc2_screen_capture_kit::{
 use super::timing;
 use crate::core::{
     picture::Picture,
+    recording::Recording,
     selection::{PixelRect, PointRect},
 };
 
@@ -253,6 +254,48 @@ pub fn list_displays(then: impl Fn(MainThreadMarker) + Clone + Send + 'static) {
     }
 }
 
+/// Asks macOS for a display, in a process that has no main loop.
+pub fn find_display(id: u32, longest: Duration) -> Result<Retained<SCDisplay>, String> {
+    let (sender, answer) = mpsc::channel();
+    let handler = RcBlock::new(move |content: *mut SCShareableContent, _: *mut NSError| {
+        // SAFETY: ScreenCaptureKit passes a valid object or null.
+        let displays = unsafe { content.as_ref().map(|content| content.displays()) };
+        let mut displays = displays.map(|list| list.to_vec()).unwrap_or_default();
+        // SAFETY: reading a property of a valid object.
+        displays.retain(|display| unsafe { display.displayID() } == id);
+        let _ = sender.send(displays.pop().map(Constant));
+    });
+    // SAFETY: the block matches the documented signature and owns everything it uses.
+    unsafe {
+        SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(true, true, &handler);
+    }
+    let display = answer.recv_timeout(longest).ok().flatten();
+    let display = display.ok_or("macOS did not give access to this display.")?;
+    Ok(display.get())
+}
+
+/// Takes a picture of a part of a display. `done` runs on a thread of macOS.
+pub fn take_area(
+    display: &SCDisplay,
+    what: &Recording,
+    done: impl Fn(Result<Picture, String>) + 'static,
+) {
+    let area = CGRect {
+        origin: CGPoint {
+            x: what.left,
+            y: what.top,
+        },
+        size: CGSize {
+            width: what.width,
+            height: what.height,
+        },
+    };
+    let pixels = (what.pixels.0 as usize, what.pixels.1 as usize);
+    take_part(display, Some(area), pixels, false, move |image| {
+        done(image.and_then(|image| read(&image.get())));
+    });
+}
+
 fn on_main(work: impl FnOnce(MainThreadMarker) + Send + 'static) {
     DispatchQueue::main().exec_async(move || {
         work(MainThreadMarker::new().expect("the main queue runs on the main thread"));
@@ -321,6 +364,16 @@ type Taken = Result<Constant<CFRetained<CGImage>>, String>;
 /// Activity Monitor does not count it as boomrust's.
 fn take(
     display: &SCDisplay,
+    pixels: (usize, usize),
+    with_pointer: bool,
+    done: impl Fn(Taken) + 'static,
+) {
+    take_part(display, None, pixels, with_pointer, done);
+}
+
+fn take_part(
+    display: &SCDisplay,
+    area: Option<CGRect>,
     (width, height): (usize, usize),
     with_pointer: bool,
     done: impl Fn(Taken) + 'static,
@@ -345,6 +398,9 @@ fn take(
         options.setWidth(width);
         options.setHeight(height);
         options.setShowsCursor(with_pointer);
+        if let Some(area) = area {
+            options.setSourceRect(area);
+        }
         SCScreenshotManager::captureImageWithFilter_configuration_completionHandler(
             &filter,
             &options,

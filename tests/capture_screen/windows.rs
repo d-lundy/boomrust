@@ -188,15 +188,17 @@ fn shortcuts_can_say_what_to_do(mt: MainThread) {
 
 /// Recording works without screenshots, and the other way around.
 fn a_tool_that_is_off_can_not_be_used(mt: MainThread) {
-    let can_record = false;
+    let (can_record, can_scroll) = (false, false);
     let options = Options {
         can_record,
+        can_scroll,
         ..ALL_ON
     };
     let screen = Driver::open(mt, options);
     screen.drag((100, 80), (599, 399));
     assert_eq!(screen.key(b'R'.into(), &[CONTROL]), None);
     assert!(!screen.has_button("Record"));
+    assert!(!screen.has_button("Scroll"));
     assert!(screen.has_button("Copy"));
     drop(screen);
 
@@ -497,6 +499,7 @@ fn every_button_works(screen: &Driver) {
         ("Save", Outcome::Save(DRAGGED)),
         ("Edit", Outcome::Edit(DRAGGED)),
         ("Pin", Outcome::Pin(DRAGGED)),
+        ("Scroll", Outcome::Scroll(DRAGGED)),
         ("Record", Outcome::Record(DRAGGED)),
         ("Cancel", Outcome::Cancel),
     ] {
@@ -535,6 +538,7 @@ const ALL_ON: Options = Options {
     magnifier: true,
     icon_buttons: false,
     can_record: true,
+    can_scroll: true,
     then: Then::Choose,
     colors: ColorFormat::Hex,
     last: None,

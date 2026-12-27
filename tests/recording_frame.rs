@@ -19,6 +19,10 @@ mod check;
 #[path = "recording_frame/trim.rs"]
 mod trim;
 
+#[cfg(not(target_os = "linux"))]
+#[path = "recording_frame/scroll.rs"]
+mod scroll;
+
 fn main() {
     #[cfg(not(target_os = "linux"))]
     system::main();

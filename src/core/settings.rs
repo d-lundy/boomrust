@@ -110,6 +110,7 @@ pub struct Settings {
     pub screenshots: bool,
     /// Keeps the last captures until boomrust quits.
     pub recent_captures: bool,
+    pub scrolling: bool,
     pub recording: bool,
     pub color_picker: bool,
     /// How the color picker writes a color.
@@ -174,6 +175,7 @@ impl Default for Settings {
             record_microphone: false,
             screenshots: true,
             recent_captures: false,
+            scrolling: false,
             recording: true,
             color_picker: false,
             color_format: ColorFormat::Hex,
@@ -283,6 +285,8 @@ pub enum Switch {
     SaveHistory,
     CleanLinks,
     RecentCaptures,
+    /// The capture screen can also follow a page while the user scrolls.
+    Scrolling,
     /// These are whole tools. While one is off, nothing of it runs.
     Screenshots,
     Recording,
@@ -304,7 +308,7 @@ impl Switch {
         Self::Screenshots,
     ];
 
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::HighlightWindows,
         Self::Magnifier,
         Self::Pointer,
@@ -326,6 +330,7 @@ impl Switch {
         Self::SaveHistory,
         Self::CleanLinks,
         Self::RecentCaptures,
+        Self::Scrolling,
     ];
 
     /// What the user reads. Only the tools have a name.
@@ -366,6 +371,7 @@ impl Switch {
             Self::SaveHistory => ("history", "save"),
             Self::CleanLinks => ("history", "clean_links"),
             Self::RecentCaptures => ("", "recent_captures"),
+            Self::Scrolling => ("", "scrolling_captures"),
         }
     }
 }
@@ -440,6 +446,7 @@ impl Settings {
             Switch::SaveHistory => self.save_history,
             Switch::CleanLinks => self.clean_links,
             Switch::RecentCaptures => self.recent_captures,
+            Switch::Scrolling => self.scrolling,
         }
     }
 
@@ -466,6 +473,7 @@ impl Settings {
             Switch::SaveHistory => &mut self.save_history,
             Switch::CleanLinks => &mut self.clean_links,
             Switch::RecentCaptures => &mut self.recent_captures,
+            Switch::Scrolling => &mut self.scrolling,
         }
     }
 

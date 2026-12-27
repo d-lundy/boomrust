@@ -134,19 +134,32 @@ impl Shot {
         if !area.is_inside(self.pixels()) {
             return Err("The selection could not be read.".into());
         }
-        let picture = self.picture();
-        let row = picture.width as usize * 4;
-        let (left, width) = (area.x as usize * 4, area.width as usize * 4);
-        let mut rgba = Vec::with_capacity(width * area.height as usize);
-        let rows = picture.read().chunks_exact(row);
-        for line in rows.skip(area.y as usize).take(area.height as usize) {
-            for [b, g, r, _] in line[left..left + width].as_chunks::<4>().0 {
-                // GDI leaves anything in the fourth byte.
-                rgba.extend([*r, *g, *b, 255]);
-            }
-        }
-        Picture::new(area.width, area.height, rgba)
+        part_of(self.picture(), area)
     }
+}
+
+/// The area must be inside.
+fn part_of(picture: &Canvas, area: PixelRect) -> Result<Picture, String> {
+    let row = picture.width as usize * 4;
+    let (left, width) = (area.x as usize * 4, area.width as usize * 4);
+    let mut rgba = Vec::with_capacity(width * area.height as usize);
+    let rows = picture.read().chunks_exact(row);
+    for line in rows.skip(area.y as usize).take(area.height as usize) {
+        for [b, g, r, _] in line[left..left + width].as_chunks::<4>().0 {
+            // GDI leaves anything in the fourth byte.
+            rgba.extend([*r, *g, *b, 255]);
+        }
+    }
+    Picture::new(area.width, area.height, rgba)
+}
+
+/// A picture of any part of the desktop, without the pointer. Waits for it.
+pub fn take_area(area: PointRect, (width, height): (u32, u32)) -> Result<Picture, String> {
+    let picture = Canvas::new(width as i32, height as i32).ok_or_else(no_picture)?;
+    read(&picture, area, false)?;
+    // SAFETY: no arguments. GDI collects what a thread draws.
+    let _ = unsafe { GdiFlush() };
+    part_of(&picture, PixelRect::whole((width, height)))
 }
 
 impl Drop for Shot {

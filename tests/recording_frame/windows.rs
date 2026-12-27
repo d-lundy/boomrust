@@ -12,7 +12,10 @@ use boomrust::{
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
-        Graphics::Gdi::{CreateSolidBrush, MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint},
+        Graphics::Gdi::{
+            BITMAPINFO, BITMAPINFOHEADER, CreateSolidBrush, DIB_RGB_COLORS, GdiFlush, GetDC,
+            MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint, ReleaseDC, SetDIBitsToDevice,
+        },
         Media::MediaFoundation::{
             IMFSourceReader, MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE,
             MF_MT_MINIMUM_DISPLAY_APERTURE, MF_MT_SUBTYPE,
@@ -40,6 +43,7 @@ use windows::{
 
 use super::{
     check::{Frame, GREEN},
+    scroll,
     trim::cut,
 };
 
@@ -132,6 +136,9 @@ pub fn main() {
     let wanted = (length * 3.0).ceil() as usize;
     assert!(new.len().abs_diff(wanted) <= 1, "{} of {wanted}", new.len());
     println!("ok: Windows plays a video that was trimmed to {length:.1} s");
+
+    let page = order(at(300, 200, 500, 300));
+    scroll::check(&page, |place| green.show_page((300, 200, 500, 300), place));
 }
 
 fn lets_everything_through(mt: MainThread, what: &Recording, green: &Green) {
@@ -327,6 +334,53 @@ impl Green {
             // SAFETY: plain values.
             unsafe { WindowFromPoint(POINT { x, y }) == self.0 }
         })
+    }
+}
+
+impl Green {
+    /// Paints a part of the page into this area.
+    fn show_page(&self, (left, top, width, height): (i32, i32, i32, i32), place: usize) {
+        let mut pixels = Vec::new();
+        for y in 0..height as usize {
+            for x in 0..width as usize {
+                let [r, g, b] = scroll::page(x, y + place);
+                pixels.extend([b, g, r, 255]);
+            }
+        }
+        let look = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: width,
+                // The first row is the top one.
+                biHeight: -height,
+                biPlanes: 1,
+                biBitCount: 32,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let (across, down) = (width as u32, height as u32);
+        // SAFETY: `pixels` has as many bytes as `look` says, and the drawing context is given back.
+        unsafe {
+            let window = GetDC(Some(self.0));
+            let rows = SetDIBitsToDevice(
+                window,
+                left,
+                top,
+                across,
+                down,
+                0,
+                0,
+                0,
+                down,
+                pixels.as_ptr().cast(),
+                &look,
+                DIB_RGB_COLORS,
+            );
+            assert_eq!(rows, height);
+            ReleaseDC(Some(self.0), window);
+            let _ = GdiFlush();
+        }
     }
 }
 

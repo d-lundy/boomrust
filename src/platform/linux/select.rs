@@ -57,6 +57,7 @@ pub enum News {
     SettingsChanged,
     Color(Color),
     Record(Order),
+    Scroll(Order),
     /// A picture follows. This is its place on the desktop, and the scale there.
     Wish(Wish, PointRect, f64),
     Failed(String),
@@ -112,6 +113,7 @@ impl News {
                 format!("{name} {}", place_text(*place, *scale))
             }
             Self::Record(order) => format!("record {}", order.to_line()),
+            Self::Scroll(order) => format!("scroll {}", order.to_line()),
             // All reasons are boomrust's own and have one line.
             Self::Failed(reason) => format!("failed {}", reason.replace('\n', " ")),
         }
@@ -124,6 +126,7 @@ impl News {
             ("color", color) => Self::Color(settings::color(color)?),
             ("failed", reason) => Self::Failed(reason.into()),
             ("record", order) => Self::Record(Order::from_line(order)?),
+            ("scroll", order) => Self::Scroll(Order::from_line(order)?),
             (name, place) => {
                 let (wish, _) = WISHES.iter().find(|(_, known)| *known == name)?;
                 let (place, scale) = parse_place(place)?;
@@ -182,15 +185,19 @@ fn select(then: Then) -> Result<(), String> {
             Outcome::Edit(area) => (Wish::Edit, area),
             Outcome::Pin(area) => (Wish::Pin, area),
             Outcome::Text(area) => (Wish::Text, area),
-            Outcome::Record(area) => {
+            Outcome::Record(area) | Outcome::Scroll(area) => {
                 let place = shot.display.area;
-                say(&News::Record(Order {
+                let order = Order {
                     display: name_of(shot),
                     place: (place.x, place.y),
                     is_only: screens.len() == 1,
                     shown: shot.pixels(),
                     area,
-                }));
+                };
+                say(&match outcome {
+                    Outcome::Scroll(_) => News::Scroll(order),
+                    _ => News::Record(order),
+                });
                 remember(&mut last, &name_of(shot), area);
                 return Ok(());
             }
@@ -237,6 +244,7 @@ fn options(settings: &Settings, then: Then, last: Option<PixelRect>, shot: &Shot
         magnifier: settings.magnifier,
         icon_buttons: settings.icon_buttons,
         can_record: settings.recording,
+        can_scroll: settings.scrolling,
         then,
         colors: settings.copies_colors_as(),
         // The display may have another size now.

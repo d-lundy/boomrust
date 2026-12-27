@@ -51,6 +51,9 @@ These need a person at the Mac. It takes about ten minutes. Open `dist/boomrust.
 - [ ] In Settings, turn on **Include the mouse pointer** and capture. The pointer is in the picture.
 - [ ] Hold `Option` over the sidebar of Finder or Mail and click. Only the sidebar is selected. Scroll first: the part gets larger.
 - [ ] Press **Pin** on a selection. It stays in place above other windows. Drag it, scroll over it, double-click it, right-click it, and close it with its button.
+- [ ] Turn on **Scrolling capture** in Settings under Screenshots. Select a long page in the browser, press **Scroll** and scroll down slowly. Press the shortcut: the editor shows the whole page, no line is missing or there twice, and the hint is not in it.
+- [ ] Do it again and scroll very fast. boomrust says so. Scroll back until it stops saying so, and go on slowly: the picture is whole.
+- [ ] Do it with a whole display, so that the hint has no room next to it. It goes away after two seconds.
 - [ ] Pin two pictures and choose **Close Pinned Pictures** in the menu.
 
 ## 4. Copy and save

@@ -37,7 +37,11 @@ use crate::core::{
     shortcut::{Keeper, Purpose, Shortcut, Then},
     update,
 };
-use crate::platform::{awake, history, reader, recent, updates};
+use crate::platform::{
+    awake, history, reader, recent,
+    scroll::{self, Scroller},
+    updates,
+};
 
 enum Capture {
     Idle,
@@ -60,6 +64,7 @@ struct App {
     tray: Tray,
     capture: Capture,
     recording: Option<Running>,
+    scrolling: Option<Scrolling>,
     /// Counts recordings, so that late news about an old one is ignored.
     recordings: u32,
     shortcuts: Shortcuts,
@@ -126,6 +131,7 @@ pub fn run(after_restart: bool, request: Option<Request>) {
         tray,
         capture: Capture::Idle,
         recording: None,
+        scrolling: None,
         recordings: 0,
         shortcuts: Shortcuts::new(),
         windows: Vec::new(),
@@ -218,6 +224,9 @@ fn use_tools(settings: &Settings) -> Vec<(Purpose, String)> {
         timing::tell_in_use(shortcuts, listeners);
         refused
     });
+    if !tools.screenshots {
+        cancel_scrolling();
+    }
     if !tools.recording {
         stop_recording(false);
     }
@@ -693,8 +702,11 @@ fn capture_for(purpose: Purpose, token: Option<String>) {
             return show_history(Source::Copied);
         };
         let delay = settings.delay_for(purpose);
-        let is_idle =
-            with_app(|app| matches!(app.capture, Capture::Idle) && app.recording.is_none());
+        let is_idle = with_app(|app| {
+            matches!(app.capture, Capture::Idle)
+                && app.recording.is_none()
+                && app.scrolling.is_none()
+        });
         // The shortcut also stops a recording or a countdown, and that at once.
         if delay > 0 && is_idle == Some(true) {
             count_down(delay, then);
@@ -989,6 +1001,7 @@ const UPDATES: updates::Host = updates::Host {
         let is_busy = with_app(|app| {
             !matches!(app.capture, Capture::Idle)
                 || app.recording.is_some()
+                || app.scrolling.is_some()
                 || app.next_editor.is_some()
                 || !app.pins.is_empty()
                 || !app.waiting.is_empty()
@@ -1073,7 +1086,7 @@ fn start_capture_for(then: Then) {
 /// The token lets the capture screen have the keyboard on desktops that are strict about that.
 fn start_capture_with(then: Then, token: Option<String>) {
     timing::mark("trigger");
-    if !then.only_reads() && stop_recording(false) {
+    if !then.only_reads() && (finish_scrolling() || stop_recording(false)) {
         return;
     }
     // A dialog would be in the picture, and under the capture screen.
@@ -1146,6 +1159,10 @@ fn selected(news: News, picture: Option<Picture>) {
         News::Record(order) => {
             end_selecting();
             return start_recording(&order);
+        }
+        News::Scroll(order) => {
+            end_selecting();
+            return start_scrolling(&order);
         }
         News::Color(color) => {
             let name = settings().copies_colors_as().write(color);
@@ -1517,6 +1534,111 @@ fn save_recording(path: &Path) {
             }
         };
     }
+}
+
+// Scrolling
+
+/// A page that is being captured while the user scrolls in it.
+struct Scrolling {
+    number: u32,
+    scroller: Scroller,
+    /// Desktops show it where they like, so it may lie on the area.
+    hint: Option<Notice>,
+}
+
+fn start_scrolling(order: &Order) {
+    let started = with_app(|app| {
+        app.recordings += 1;
+        let number = app.recordings;
+        let scroller = Scroller::start(&order.to_line(), true, move |news| {
+            events::on_main_thread(move || scrolling_news(number, news));
+        })?;
+        app.scrolling = Some(Scrolling {
+            number,
+            scroller,
+            hint: None,
+        });
+        app.tray.show_scrolling(true);
+        Ok::<_, String>(())
+    });
+    if let Some(Err(reason)) = started {
+        say("The page could not be captured", reason);
+    }
+}
+
+fn scrolling_started(number: u32) {
+    scrolling_hint(&scroll::hint(settings().active_shortcut(Purpose::Choose)));
+    // It has to go before the next pictures.
+    after(scroll::HINT.as_millis() as u64, move || {
+        with_app(|app| {
+            if let Some(scrolling) = &mut app.scrolling
+                && scrolling.number == number
+            {
+                scrolling.hint = None;
+            }
+        });
+    });
+}
+
+/// Shows this, or nothing any more.
+fn scrolling_hint(text: &str) {
+    with_app(|app| {
+        if let Some(scrolling) = &mut app.scrolling {
+            let before = scrolling.hint.take();
+            if !text.is_empty() {
+                scrolling.hint = Notice::show(text, before);
+            }
+        }
+    });
+}
+
+fn scrolling_news(number: u32, news: scroll::News) {
+    let is_current = with_app(|app| {
+        let current = app.scrolling.as_ref();
+        current.is_some_and(|scrolling| scrolling.number == number)
+    });
+    if is_current != Some(true) {
+        return;
+    }
+    match news {
+        scroll::News::Started => scrolling_started(number),
+        scroll::News::Lost => scrolling_hint(scroll::TOO_FAST),
+        scroll::News::Found => scrolling_hint(""),
+        // The helper ends by itself.
+        scroll::News::Full => {}
+        scroll::News::Ended(end) => {
+            cancel_scrolling();
+            match end {
+                Ok(Some(picture)) => {
+                    recent::keep(&picture);
+                    open_editor(None, picture);
+                }
+                Ok(None) => {}
+                Err(reason) => say("The page could not be captured", reason),
+            }
+        }
+    }
+}
+
+/// Returns false if no page is being captured. The picture arrives as news.
+fn finish_scrolling() -> bool {
+    with_app(|app| {
+        let Some(scrolling) = &mut app.scrolling else {
+            return false;
+        };
+        scrolling.hint = None;
+        scrolling.scroller.finish();
+        true
+    }) == Some(true)
+}
+
+/// Nothing is kept.
+fn cancel_scrolling() {
+    with_app(|app| {
+        if app.scrolling.take().is_some() {
+            app.tray.show_scrolling(false);
+        }
+    });
 }
 
 /// Shows for a moment that something is done, unless the user turned that off.

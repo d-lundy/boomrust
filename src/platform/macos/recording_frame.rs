@@ -27,14 +27,8 @@ impl RecordingFrame {
     pub fn show(mtm: MainThreadMarker, what: &Recording) -> Option<Self> {
         let screen = capture::frame_of(mtm, what.display)?;
         let display = Area::of_size(screen.size.width as u32, screen.size.height as u32);
-        // Windows start at whole points. An area can start between two.
-        let area = Area::new(
-            what.left.floor() as i32,
-            what.top.floor() as i32,
-            (what.left + what.width).ceil() as i32,
-            (what.top + what.height).ceil() as i32,
-        );
-        let sides = recording::frame(area, display, 1.0);
+        // Windows start at whole points.
+        let sides = recording::frame(what.points(), display, 1.0);
         let panels = sides.iter().map(|side| panel(mtm, screen, side)).collect();
         Some(Self { panels })
     }

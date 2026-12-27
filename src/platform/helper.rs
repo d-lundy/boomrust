@@ -3,7 +3,7 @@
 
 use std::{
     io::{self, Read},
-    process::{ChildStdin, Command, Stdio},
+    process::{Child, ChildStdin, Command, Stdio},
     sync::mpsc,
     thread,
     time::Duration,
@@ -11,21 +11,27 @@ use std::{
 
 use crate::core::files;
 
+/// Its input and output are pipes.
+pub fn start(orders: &[&str]) -> Result<Child, String> {
+    let start = |program| {
+        Command::new(program)
+            .args(orders)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+    };
+    std::env::current_exe()
+        .and_then(start)
+        .map_err(|error| files::reason(&error))
+}
+
 /// Returns what it answered, or `None` if it took longer than that. Waits, so this is for threads.
 pub fn ask(
     order: &str,
     longest: Duration,
     tell: impl FnOnce(&mut ChildStdin) -> io::Result<()>,
 ) -> Result<Option<Vec<u8>>, String> {
-    let mut child = std::env::current_exe()
-        .and_then(|program| {
-            Command::new(program)
-                .arg(order)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .spawn()
-        })
-        .map_err(|error| files::reason(&error))?;
+    let mut child = start(&[order])?;
     let output = child.stdout.take();
     let (sender, answers) = mpsc::channel();
     thread::spawn(move || {

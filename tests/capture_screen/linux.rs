@@ -37,10 +37,14 @@ use x11rb::protocol::xproto::{
 };
 use x11rb::{connection::Connection as _, wrapper::ConnectionExt as _};
 
-use super::hands::{C, CONTROL, DOWN, E, ENTER, ESCAPE, Hands, P, R, RIGHT, S, SHIFT, TAB, W, X};
+use super::hands::{
+    C, CONTROL, DOWN, E, ENTER, ESCAPE, Hands, L, P, R, RIGHT, S, SHIFT, TAB, W, X,
+};
 
 #[path = "recording.rs"]
 mod recording;
+#[path = "scrolling.rs"]
+mod scrolling;
 
 /// Whether this desktop runs on Wayland. Its X11 support still shows the made-up picture.
 fn has_wayland() -> bool {
@@ -1456,6 +1460,10 @@ pub fn main() {
     windows(&desktop, &program);
     if std::env::var_os("BOOMRUST_RECORD").is_some() {
         recording::test(&desktop, &mut program);
+        // Without a graphics card, KWin 5 sends no pictures.
+        if !recording::is_kde_5() {
+            scrolling::test(&desktop, &program);
+        }
     }
     tools_off(&desktop, &program);
     tray(&mut program);

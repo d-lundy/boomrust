@@ -84,6 +84,8 @@ pub struct Tray {
     run: fn(Command),
     icon: Cell<HICON>,
     recorded: Cell<Option<u64>>,
+    /// Whether a page is being captured while the user scrolls.
+    scrolls: Cell<bool>,
     awake: Cell<Option<Awake>>,
     has_last_saved: Cell<bool>,
     can_trim: Cell<bool>,
@@ -102,6 +104,7 @@ impl Tray {
             run,
             icon: Cell::default(),
             recorded: Cell::default(),
+            scrolls: Cell::default(),
             awake: Cell::default(),
             has_last_saved: Cell::default(),
             can_trim: Cell::default(),
@@ -178,6 +181,7 @@ impl Tray {
             run: self.run,
             at,
             is_recording: self.recorded.get().is_some(),
+            scrolls: self.scrolls.get(),
             awake: self.awake.get(),
             has_last_saved: self.has_last_saved.get(),
             can_trim: self.can_trim.get(),
@@ -192,6 +196,11 @@ impl Tray {
     pub fn show_recording(&self, seconds: Option<u64>) {
         self.recorded.set(seconds);
         self.update();
+    }
+
+    /// While a page is captured, the line for captures finishes that. The menu is made when it opens.
+    pub fn show_scrolling(&self, scrolls: bool) {
+        self.scrolls.set(scrolls);
     }
 
     /// Shows that the computer is kept awake, or that it is not.
@@ -245,6 +254,7 @@ pub struct Request {
     run: fn(Command),
     at: (i32, i32),
     is_recording: bool,
+    scrolls: bool,
     awake: Option<Awake>,
     has_last_saved: bool,
     can_trim: bool,
@@ -353,11 +363,16 @@ impl Request {
                 } else {
                     "&Record"
                 };
-                add(menu, record, MF_STRING, Command::Record);
+                add(menu, record, usable(!self.scrolls), Command::Record);
             }
-            let capture = usable(!self.is_recording);
+            let capture = usable(!self.is_recording && !self.scrolls);
             if screenshots {
-                add(menu, "&Capture", capture, Command::Capture);
+                let (title, look) = if self.scrolls {
+                    ("&Finish Scrolling", MF_STRING)
+                } else {
+                    ("&Capture", capture)
+                };
+                add(menu, title, look, Command::Capture);
             }
             if self.tools.any() {
                 line();

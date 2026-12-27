@@ -138,6 +138,15 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 - Text is read with the system's own engine. boomrust downloads nothing. Linux has no engine of its own, so boomrust uses
   Tesseract there if it is installed, and else says how to install it. QR codes need no engine.
 
+### Scrolling capture
+
+- **Scrolling capture**, in Settings under Screenshots, is off at first. With it, the capture screen has a button **Scroll**.
+- The user scrolls down in the selected area, and boomrust puts what it sees together into one picture. Bars that stay at
+  the top or the bottom are in it once. Scrolling up again changes nothing.
+- A hint next to the area says what to do. If the user scrolls too fast, it says so, and going back a little is enough.
+- The shortcut or the menu finishes, and the editor opens with the picture. It can be 30,000 pixels high.
+- boomrust never scrolls by itself, and looks at the screen only until the user finishes.
+
 ### Recent captures
 
 - **Keep recent captures**, in Settings under Screenshots, is off at first. With it, boomrust keeps the last 20 captures that
@@ -228,7 +237,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 - **Linux on ARM64.**
 - **Wide-gamut and HDR colors.** Pictures are converted to sRGB, so colors beyond that are lost.
 - **Updates without a click,** and updates inside boomrust on Linux.
-- **Not planned:** scrolling capture, cloud storage, sharing links, plug-ins.
+- **Not planned:** cloud storage, sharing links, plug-ins.
 
 ## Technology
 

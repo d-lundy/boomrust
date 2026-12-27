@@ -39,6 +39,66 @@ impl Recording {
             microphone: false,
         }
     }
+
+    /// The area in whole points. It can start between two, so this may be a little larger.
+    pub fn points(&self) -> Area {
+        Area::new(
+            self.left.floor() as i32,
+            self.top.floor() as i32,
+            (self.left + self.width).ceil() as i32,
+            (self.top + self.height).ceil() as i32,
+        )
+    }
+
+    /// Only the display and the area, for another process.
+    pub fn area_line(&self) -> String {
+        let (width, height) = self.pixels;
+        format!(
+            "{} {} {} {} {} {width} {height}",
+            self.display, self.left, self.top, self.width, self.height
+        )
+    }
+
+    pub fn from_area_line(line: &str) -> Option<Self> {
+        let parts: Vec<&str> = line.split(' ').collect();
+        let &[display, left, top, width, height, across, down] = parts.as_slice() else {
+            return None;
+        };
+        let number = |text: &str| text.parse().ok().filter(|n: &f64| n.is_finite());
+        let side = |text: &str| text.parse().ok().filter(|side| *side > 0);
+        Some(Self {
+            display: display.parse().ok()?,
+            left: number(left)?,
+            top: number(top)?,
+            width: number(width).filter(|width| *width > 0.0)?,
+            height: number(height).filter(|height| *height > 0.0)?,
+            pixels: (side(across)?, side(down)?),
+            sound: false,
+            microphone: false,
+        })
+    }
+}
+
+/// Where a hint of this height fits next to the area, so that no picture shows it: below, above, or
+/// beside it. `None` if there is no room.
+pub fn beside(area: Area, display: Area, (width, height): (i32, i32), gap: i32) -> Option<Area> {
+    let middle = (area.left + area.right - width) / 2;
+    let left = middle.min(display.right - width).max(display.left);
+    let center = (area.top + area.bottom - height) / 2;
+    let top = center.min(display.bottom - height).max(display.top);
+    let places = [
+        (left, area.bottom + gap),
+        (left, area.top - gap - height),
+        (area.right + gap, top),
+        (area.left - gap - width, top),
+    ];
+    let places = places.map(|(left, top)| Area::new(left, top, left + width, top + height));
+    places.into_iter().find(|place| {
+        place.left >= display.left
+            && place.top >= display.top
+            && place.right <= display.right
+            && place.bottom <= display.bottom
+    })
 }
 
 /// One of the four thin windows that are the frame. It is white, except for `colored`.
@@ -169,5 +229,69 @@ mod tests {
         assert_eq!(time_text(0), "0:00");
         assert_eq!(time_text(75), "1:15");
         assert_eq!(time_text(3725), "1:02:05");
+    }
+
+    #[test]
+    fn an_area_arrives_as_it_was_given() {
+        let area = PixelRect {
+            x: 7,
+            y: 3,
+            width: 801,
+            height: 600,
+        };
+        let what = Recording::new(3, area, 1.5);
+        assert_eq!(Recording::from_area_line(&what.area_line()), Some(what));
+        for wrong in [
+            "",
+            "1 2 3 4 5 6",
+            "1 0 0 NaN 5 6 7",
+            "1 0 0 0 5 6 7",
+            "1 0 0 5 5 0 7",
+            "1 0 0 5 5 7 7 7",
+        ] {
+            assert_eq!(Recording::from_area_line(wrong), None, "{wrong}");
+        }
+    }
+
+    #[test]
+    fn hints_stand_where_there_is_room() {
+        let display = Area::new(0, 0, 1000, 800);
+        let place = |area| beside(area, display, (300, 50), 10);
+        // Below, above, to the right, to the left.
+        assert_eq!(
+            place(Area::new(100, 100, 500, 400)),
+            Some(Area::new(150, 410, 450, 460))
+        );
+        assert_eq!(
+            place(Area::new(900, 100, 1000, 790)),
+            Some(Area::new(700, 40, 1000, 90))
+        );
+        assert_eq!(
+            place(Area::new(0, 0, 500, 800)),
+            Some(Area::new(510, 375, 810, 425))
+        );
+        assert_eq!(
+            place(Area::new(400, 0, 1000, 800)),
+            Some(Area::new(90, 375, 390, 425))
+        );
+        assert_eq!(place(display), None);
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn hints_never_touch_the_area(
+            left in 0..900i32, top in 0..700i32, width in 1..1000i32, height in 1..800i32,
+            size in (1..1200, 1..900),
+        ) {
+            let display = Area::new(0, 0, 1000, 800);
+            let area = Area::new(left, top, (left + width).min(1000), (top + height).min(800));
+            if let Some(hint) = beside(area, display, size, 12) {
+                let apart = hint.right + 12 <= area.left || hint.left >= area.right + 12
+                    || hint.bottom + 12 <= area.top || hint.top >= area.bottom + 12;
+                proptest::prop_assert!(apart, "{hint:?}");
+                proptest::prop_assert!(hint.left >= 0 && hint.top >= 0);
+                proptest::prop_assert!(hint.right <= 1000 && hint.bottom <= 800);
+            }
+        }
     }
 }

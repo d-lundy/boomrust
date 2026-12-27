@@ -10,6 +10,15 @@ use objc2_app_kit::{
 use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
 use objc2_quartz_core::CATransaction;
 
+use super::capture;
+use crate::core::{
+    geometry::Area,
+    recording::{self, Recording},
+};
+
+/// For sentences.
+const SMALL: f64 = 15.0;
+
 /// Disappears when dropped.
 pub struct Notice {
     panel: Retained<NSPanel>,
@@ -18,6 +27,47 @@ pub struct Notice {
 impl Notice {
     /// Shows `text` near the bottom of the display that has `screen` as its frame.
     pub fn show(mtm: MainThreadMarker, screen: NSRect, text: &str, letters: f64) -> Self {
+        Self::new(mtm, text, letters, |size| {
+            NSPoint::new(
+                (screen.origin.x + (screen.size.width - size.width) / 2.0).round(),
+                (screen.origin.y + screen.size.height * 0.15).round(),
+            )
+        })
+    }
+
+    /// Shows `text` next to an area, where no picture of it has it. `None` if there is no room.
+    pub fn beside(mtm: MainThreadMarker, what: &Recording, text: &str) -> Option<Self> {
+        const GAP: i32 = 12;
+        let screen = capture::frame_of(mtm, what.display)?;
+        let display = Area::of_size(screen.size.width as u32, screen.size.height as u32);
+        let mut has_room = true;
+        let notice = Self::new(mtm, text, SMALL, |size| {
+            let size = (size.width.ceil() as i32, size.height.ceil() as i32);
+            let place = recording::beside(what.points(), display, size, GAP);
+            has_room = place.is_some();
+            let place = place.unwrap_or(display);
+            // AppKit counts from the bottom.
+            NSPoint::new(
+                screen.origin.x + f64::from(place.left),
+                screen.origin.y + screen.size.height - f64::from(place.bottom),
+            )
+        });
+        // It has not been drawn yet.
+        has_room.then_some(notice)
+    }
+
+    /// Shows `text` near the bottom of the display that has the area.
+    pub fn on_display(mtm: MainThreadMarker, what: &Recording, text: &str) -> Option<Self> {
+        let screen = capture::frame_of(mtm, what.display)?;
+        Some(Self::show(mtm, screen, text, SMALL))
+    }
+
+    fn new(
+        mtm: MainThreadMarker,
+        text: &str,
+        letters: f64,
+        place: impl FnOnce(NSSize) -> NSPoint,
+    ) -> Self {
         const SIDE: f64 = 24.0;
         const TOP: f64 = 14.0;
         let label = NSTextField::labelWithString(&NSString::from_str(text), mtm);
@@ -28,10 +78,7 @@ impl Notice {
         label.sizeToFit();
         let words = label.frame().size;
         let size = NSSize::new(words.width + SIDE * 2.0, words.height + TOP * 2.0);
-        let origin = NSPoint::new(
-            (screen.origin.x + (screen.size.width - size.width) / 2.0).round(),
-            (screen.origin.y + screen.size.height * 0.15).round(),
-        );
+        let origin = place(size);
         let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
             NSPanel::alloc(mtm),
             NSRect::new(origin, size),

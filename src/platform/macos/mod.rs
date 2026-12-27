@@ -32,6 +32,8 @@ pub mod recording_frame;
 #[path = "../unix/requests.rs"]
 pub mod requests;
 #[doc(hidden)]
+pub mod scrolled_area;
+#[doc(hidden)]
 pub mod stay_awake;
 pub mod system;
 pub mod text;
