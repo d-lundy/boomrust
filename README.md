@@ -24,9 +24,9 @@
 
 ## Why boomrust
 
-- 🪶 **Small.** The Mac download is 3 MB, the Windows installers under 5 MB, the Linux packages under 7 MB. No web view inside.
+- 🪶 **Small.** The Mac download is 3 MB, the Windows installers under 5 MB, the Linux packages 6 and 8 MB. No web view inside.
 - ⚡ **Fast.** The capture screen opens in about a tenth of a second. [See the numbers](#speed-and-memory).
-- 🔒 **Private.** Pictures stay on your computer. It makes no network requests, unless you let it check for updates.
+- 🔒 **Private.** Pictures, and what you copy, stay on your computer. It makes no network requests, unless you let it check for updates.
 - 💤 **Out of the way.** It lives in the menu bar or the taskbar. Waiting there, it needs 15 MB of memory on a Mac and 2 MB on Windows.
 
 ## What it does
@@ -102,11 +102,28 @@ except the area.
 has no frame. Settings can add the computer's sound and the microphone. Press `Ctrl+Shift+X` again to stop. **Record** in
 the menu starts one directly, and you can give it a shortcut of its own.
 
-**Clipboard history** keeps texts, links and pictures until you quit boomrust, or longer if you turn that on. Type to search, choose with the arrow keys,
-and `Return` copies the entry again. `Shift+Return` leaves the formatting out. Text stays in memory, and pictures are
-encrypted on the disk. A history that you keep is encrypted as a whole, with the key in the Keychain, in Windows' data
-protection or in the desktop's store for passwords. An entry can also be shown as a QR code, for a phone. What a password manager marks as secret is never kept, but not every program marks its secrets.
-On GNOME with Wayland, no program may see what others copy, so it can't work there.
+**Pick a color** with a click anywhere on the screen. It is copied as HEX, RGB or HSL.
+
+**Copy text** from a video, a picture or a window that lets you select nothing: drag over it. If there is a QR code, you get
+what it says.
+
+**Keep the computer awake** for an hour, for two, or until you stop it. The menu shows how much time is left.
+
+### Clipboard history
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/history-dark.webp">
+  <img src="docs/images/history-light.webp" width="420" alt="The clipboard history with texts, a link and pictures">
+</picture>
+
+Type to search, choose with the arrow keys, and `Return` copies the entry again. `Shift+Return` leaves the formatting out. You
+can pin entries, show a text as a QR code for your phone, and copy links without their tracking parts.
+
+- **It forgets everything when you quit boomrust.** Until then, text stays in memory, and pictures are encrypted on the
+  disk.
+- **Or it stays, if you turn that on.** Then all of it is encrypted on the disk. The key is in the Mac's Keychain, in Windows'
+  data protection, or in your Linux desktop's store for passwords. Turning it off deletes what was saved.
+- **What a password manager marks as secret is never kept.** But not every program marks its secrets.
 
 ## Install
 
@@ -184,6 +201,8 @@ What boomrust can do depends on the desktop:
 | `Ctrl+Shift+X` | works at once | from KDE 6, KDE asks you | from GNOME 48, GNOME asks you | set it yourself |
 | Icon in the panel | if the panel shows such icons | yes | only with an extension, which Ubuntu has | if the bar shows such icons |
 | Highlight the window under the pointer | yes | no | no | no |
+| Color Picker, Copy Text, Keep Awake | yes | yes | yes | yes |
+| Clipboard History | yes | yes | no | yes |
 
 - **Set the key yourself:** where boomrust can't have a shortcut, add one for the command `boomrust capture` in your
   desktop's keyboard settings. boomrust's first window says so if you need it.
@@ -192,7 +211,8 @@ What boomrust can do depends on the desktop:
   coarser one are a little soft there, because GNOME gives only one picture of all.
 - **On Wayland, no app can see where other windows are.** So boomrust can't highlight them, and a click captures the whole
   display.
-- **Copying text out of a picture** needs Tesseract: `sudo apt install tesseract-ocr`. Other languages are packages of
+- **On GNOME with Wayland, no program can see what others copy.** So Clipboard History can't work there.
+- **Copying text** from the screen or a picture needs Tesseract: `sudo apt install tesseract-ocr`. Other languages are packages of
   their own, such as `tesseract-ocr-deu`.
 - **Recording** uses your system's own GStreamer and encoder. If a part is missing, boomrust shows the command that installs it.
   On Wayland, your desktop asks the first time which display boomrust may record. Choose the one with your selection:

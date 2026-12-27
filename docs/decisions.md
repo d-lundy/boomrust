@@ -64,7 +64,7 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **No library for the clipboard.** Copying a picture needs only a few lines of the system's own API, and libraries cost size.
 - **Start at login uses macOS's `SMAppService`,** which shows boomrust in System Settings under Login Items.
 - **The licenses Zlib and Unicode-3.0 are allowed too.** GPUI brings libraries with them, and both allow any use, as MIT does. The full list is in `deny.toml`.
-- **`paste` and `ttf-parser` are no longer maintained.** Both come with GPUI and have no known vulnerability. `cargo audit` reports them as warnings.
+- **Some libraries are no longer maintained:** `paste`, `ttf-parser`, and on Linux `zvariant`, `zvariant_derive` and `zbus_names`. All come with GPUI and have no known vulnerability. The last three were merged into `zbus` 6, which boomrust itself already uses. `cargo audit` reports all five as warnings.
 - **The license and the notices come with the app.** `LICENSE` and `NOTICE` are inside the Mac app and the Windows installers. `NOTICE` has the license text of each library, taken from the library itself by `scripts/notice.sh`. Some come without a license file; for those it has the standard text and says so.
 
 ## Capture and output

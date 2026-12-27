@@ -54,6 +54,18 @@ On a Mac, looking twice a second whether something was copied takes 0.16 ms of p
 
 Keeping the history after quitting, measured the same way: with 64 entries, 30 pictures and four long texts, the tray needed 14.0 MB instead of 13.5 MB. Encrypting 2 MB of text takes 18 ms after a copy, on a thread of its own.
 
+All six tools together, measured on 2026-12-27 on the same Mac, against the version with Copy Text but without Keep Awake and the clipboard history:
+
+| | Before | Now | Now, with all tools on |
+| --- | --- | --- | --- |
+| Shortcut to visible capture screen, median | 76 ms | 76 ms | 77 ms |
+| Memory, tray only, just after the start | 13.0 MB | 13.2 MB | 13.3 MB |
+| Processor time at rest, in 3 s | 0.35 ms | 0.36 ms | 0.65 ms |
+
+These are 3 to 13 rounds of 12 to 14 captures each. In some rounds of both versions, 3 to 5 captures in a row took 150 to 370 ms. In those moments, another program on that Mac used almost four processor cores, once every two minutes.
+
+These tools were not measured on a Windows PC.
+
 On the virtual Linux desktops, the capture screen opened in 34 to 67 ms instead of 54 to 84, but GitHub's computers differ from run to run, so that says only that nothing got slower. The tray needed 6.8 to 7.9 MB instead of 7.0 to 8.0. KDE 5.27 is apart, with 0.8 s instead of 1.0. On Windows, speed and memory were not measured again.
 
 Runs: 3 rounds of 6 captures that each opened an editor. Idle CPU is from an earlier build of the same day.

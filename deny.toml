@@ -32,7 +32,7 @@ exceptions = [
 [advisories]
 version = 2
 # Known vulnerabilities always fail. Unmaintained libraries fail only if boomrust itself uses
-# them: GPUI brings `paste` and `ttf-parser`, and there is no replacement yet.
+# them. docs/decisions.md lists those that come with GPUI.
 unmaintained = "workspace"
 
 [bans]
