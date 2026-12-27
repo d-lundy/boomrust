@@ -14,6 +14,8 @@ pub enum Request {
     Edit(PathBuf),
     /// Choose a picture to edit.
     Open,
+    /// Show what was copied before.
+    History,
     Settings,
     /// Edit the picture on the clipboard. On Linux, not every desktop has a place for the icon and
     /// its menu, so the rest of the menu can be reached like this too.
@@ -35,6 +37,7 @@ boomrust capture --save      ... and save it at once (both work together)
 boomrust record              record a part of the screen, or stop recording
 boomrust color               pick a color from the screen and copy it
 boomrust text                copy the text or the QR code in a part of the screen
+boomrust history             find and copy again what you copied before
 boomrust awake               keep the computer awake, or stop it
 boomrust awake 1h            ... for 1 hour, also 2h, on and off
 boomrust open                choose a picture to edit
@@ -55,6 +58,7 @@ boomrust capture --save      ... and save it at once (both work together)
 boomrust record              record a part of the screen, or stop recording
 boomrust color               pick a color from the screen and copy it
 boomrust text                copy the text or the QR code in a part of the screen
+boomrust history             find and copy again what you copied before
 boomrust awake               keep the computer awake, or stop it
 boomrust awake 1h            ... for 1 hour, also 2h, on and off
 boomrust open                choose a picture to edit
@@ -70,6 +74,7 @@ pub fn parse(arguments: &[String], folder: &Path) -> Result<Request, String> {
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
     match words[..] {
         ["open"] => Ok(Request::Open),
+        ["history"] => Ok(Request::History),
         ["settings"] => Ok(Request::Settings),
         ["record"] => Ok(Request::Capture(Then::Record)),
         ["color"] => Ok(Request::Capture(Then::Color)),
@@ -116,6 +121,7 @@ impl Request {
             Self::Edit(_) | Self::Open => Some(Switch::Screenshots),
             #[cfg(target_os = "linux")]
             Self::Clipboard => Some(Switch::Screenshots),
+            Self::History => Some(Switch::ClipboardHistory),
             Self::Settings => None,
             #[cfg(target_os = "linux")]
             Self::Quit => None,
@@ -130,6 +136,7 @@ impl Request {
                 format!("edit {}", super::message::escape(&path.to_string_lossy()))
             }
             Self::Open => "open".into(),
+            Self::History => "history".into(),
             Self::Settings => "settings".into(),
             #[cfg(target_os = "linux")]
             Self::Clipboard => "clipboard".into(),
@@ -150,6 +157,7 @@ impl Request {
                 Self::Edit(path)
             }
             ("open", "") => Self::Open,
+            ("history", "") => Self::History,
             ("settings", "") => Self::Settings,
             #[cfg(target_os = "linux")]
             ("clipboard", "") => Self::Clipboard,

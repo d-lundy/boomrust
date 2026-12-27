@@ -54,7 +54,7 @@ process (`boomrust --window <kind>`) and talks to it over pipes, in `link.rs`.
 
 - The menu bar process must not start GPUI. Once started, it keeps about 35 MB until the process ends.
 - boomrust is a toolbox: `Switch::TOOLS` in `core/settings.rs` lists the tools. `use_tools` in each `app.rs` is the only place that starts and ends what they need. Whatever runs for a tool belongs there, so that nothing is left when it is off. `tests/capture_screen/tools.rs` checks that with the real program.
-- Nothing may poll. The only repeating timer shows the time of a running recording. The check for updates has one timer, for its next look.
+- Nothing may poll. The only repeating timers show the time of a running recording, and look for new copies on a Mac while the clipboard history is on. The check for updates has one timer, for its next look.
 - Before opening a dialog or starting a capture in `app.rs`, look at `run_now`, `say` and `dialog::is_open`. Events keep arriving while a dialog is open.
 - Memory that macOS shares between processes is missing from Activity Monitor. `tools/soak.py` counts it.
 - Updates: `core/update.rs` finds, downloads and checks them, `platform/updates.rs` decides when, and `install.rs` in each platform folder puts them in place. `BOOMRUST_UPDATE_PAGE` and `BOOMRUST_UPDATE_KEY` build in another page and key, to try an update. Without a key in `packaging/update.pub`, all of it is hidden.
@@ -62,6 +62,7 @@ process (`boomrust --window <kind>`) and talks to it over pipes, in `link.rs`.
 - Run a debug build after changing Objective-C calls. It checks argument types; release builds do not.
 - The capture view is flipped and so are its layers: everything counts from the top left.
 - Captures can show private data. Never commit one, and delete test pictures.
+- The menu bar process never reads the clipboard for the history. `boomrust --keep-copy` does, and answers with one entry: `platform/history.rs`. On a Mac, `BOOMRUST_CLIPBOARD` gives tests a clipboard of their own.
 - The log (`log.rs`) holds times and sizes only. Never write anything there that came from the user.
 - The command line reaches the running copy through a socket: `core/request.rs`, `platform/macos/requests.rs`.
 - `scripts/package.sh` signs with the certificate `boomrust` if the keychain has it. Without it, a rebuild loses the Screen Recording permission.

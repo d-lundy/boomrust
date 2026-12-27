@@ -8,15 +8,18 @@ use std::{
     path::{Path, PathBuf},
     pin::Pin,
     rc::Rc,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use crate::{
     core::{
         files::{self, Format, LocalTime},
+        history::Look,
         message::{self, FromWindow},
         picture::Picture,
         settings::SettingsFile,
         shortcut::{Keeper, Shortcut},
+        vault::{self, Key, Part},
     },
     platform::{self, permission::Permission},
 };
@@ -35,6 +38,17 @@ pub trait Outside {
     fn pin(&self, picture: &Picture) -> Result<(), String>;
     fn paste_picture(&self) -> Result<Picture, String>;
     fn copy_text(&self, text: &str) -> Result<(), String>;
+    fn copy_with_look(&self, text: &str, look: Option<&Look>) -> Result<(), String>;
+    /// A whole picture of the clipboard history.
+    fn kept_picture(&self, key: &Key, id: u64) -> Option<Picture>;
+    /// The function that loads a small one. It runs in the background.
+    fn preview(&self) -> fn(&Key, u64) -> Option<Picture>;
+    /// Why a clipboard history is not possible here.
+    fn history_problem(&self) -> Option<&'static str>;
+    /// What the user has to allow for it.
+    fn history_advice(&self) -> Option<&'static str>;
+    /// Seconds since 1970.
+    fn now(&self) -> u64;
     /// The function that reads text in a picture. It runs in the background.
     fn recognize(&self) -> fn(&Picture) -> Result<String, String>;
     /// What the user has to do before text can be read.
@@ -82,6 +96,11 @@ pub trait Outside {
 
 pub struct Computer;
 
+fn kept(key: &Key, id: u64, part: Part) -> Option<Picture> {
+    let png = vault::load(key, &platform::history::folder(), id, part)?;
+    files::decode(&png).ok()
+}
+
 impl Outside for Computer {
     fn settings_file(&self) -> SettingsFile {
         platform::system::settings_file()
@@ -111,6 +130,31 @@ impl Outside for Computer {
 
     fn copy_text(&self, text: &str) -> Result<(), String> {
         platform::clipboard::copy_text(text)
+    }
+
+    fn copy_with_look(&self, text: &str, look: Option<&Look>) -> Result<(), String> {
+        platform::clipboard::copy_with_look(text, look)
+    }
+
+    fn kept_picture(&self, key: &Key, id: u64) -> Option<Picture> {
+        kept(key, id, Part::Picture)
+    }
+
+    fn preview(&self) -> fn(&Key, u64) -> Option<Picture> {
+        |key, id| kept(key, id, Part::Preview)
+    }
+
+    fn history_problem(&self) -> Option<&'static str> {
+        platform::clipboard_watch::problem()
+    }
+
+    fn history_advice(&self) -> Option<&'static str> {
+        platform::clipboard_watch::advice()
+    }
+
+    fn now(&self) -> u64 {
+        let time = SystemTime::now().duration_since(UNIX_EPOCH);
+        time.unwrap_or_default().as_secs()
     }
 
     fn recognize(&self) -> fn(&Picture) -> Result<String, String> {

@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc cadf97ef3d7307c84a2740a128753335a848e694e2beddd3c070dac57487bcab # shrinks to changes = [LastFolder("/")]
+cc df70d0e4e804112f071af20836f1708d17e7098460a080ced4834de4095dd4c6 # shrinks to changes = [Shortcut(History, Some(Shortcut { command: true, control: false, option: false, shift: true, key: Letter('c') }))]

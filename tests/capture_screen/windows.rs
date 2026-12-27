@@ -21,15 +21,23 @@ use boomrust::{
         awake::REASON,
         capture::{Display, Shot},
         capture_screen::{CaptureScreen, Options, Outcome},
-        main_thread,
+        clipboard, main_thread,
         paint::Canvas,
         pin::{Pin, Wish},
     },
 };
 use windows::{
     Win32::{
-        Foundation::{HWND, LPARAM, POINT, RECT, WPARAM},
+        Foundation::{HANDLE, HWND, LPARAM, POINT, RECT, WPARAM},
         Graphics::Gdi::MapWindowPoints,
+        System::{
+            DataExchange::{
+                CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW,
+                SetClipboardData,
+            },
+            Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock},
+            Ole::CF_UNICODETEXT,
+        },
         UI::{
             HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext},
             Input::KeyboardAndMouse::{
@@ -45,7 +53,7 @@ use windows::{
             },
         },
     },
-    core::HSTRING,
+    core::{HSTRING, w},
 };
 
 const SIZE: (i32, i32) = (1400, 840);
@@ -83,6 +91,16 @@ pub fn main() {
     a_pinned_picture_listens(mt);
     println!("ok: a pinned picture listens");
     super::tools::check(env!("CARGO_BIN_EXE_boomrust"), 1, 0);
+    if std::env::var_os("CI").is_some() {
+        super::tools::clipboard_history(
+            env!("CARGO_BIN_EXE_boomrust"),
+            |text| again(|| clipboard::copy_text(text)),
+            |picture| again(|| clipboard::copy_picture(picture)),
+            Some(&|text| again(|| copy_secret(text))),
+        );
+    } else {
+        println!("skipped: the clipboard history, because it needs the clipboard of the user");
+    }
     let requests = || {
         let answer = std::process::Command::new("powercfg")
             .arg("/requests")
@@ -103,6 +121,46 @@ pub fn main() {
         };
         (part("SYSTEM:", "AWAYMODE:"), part("DISPLAY:", "SYSTEM:"))
     });
+}
+
+/// Another program can have the clipboard open just then.
+fn again(copy: impl Fn() -> Result<(), String>) {
+    let mut done = copy();
+    for _ in 0..20 {
+        if done.is_ok() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        done = copy();
+    }
+    done.unwrap();
+}
+
+/// Copies a text the way password managers do.
+fn copy_secret(text: &str) -> Result<(), String> {
+    let text: Vec<u16> = text.encode_utf16().chain([0]).collect();
+    let copy = |kind: u32| {
+        // SAFETY: the memory is as long as the text, and belongs to the clipboard after that.
+        unsafe {
+            let memory = GlobalAlloc(GMEM_MOVEABLE, text.len() * 2)?;
+            let to = GlobalLock(memory).cast::<u16>();
+            std::ptr::copy_nonoverlapping(text.as_ptr(), to, text.len());
+            // It says so with an error when nothing locks the memory any more.
+            let _ = GlobalUnlock(memory);
+            SetClipboardData(kind, Some(HANDLE(memory.0)))
+        }
+    };
+    // SAFETY: plain values.
+    let done = unsafe {
+        OpenClipboard(None).map_err(|error| error.to_string())?;
+        let mark = RegisterClipboardFormatW(w!("ExcludeClipboardContentFromMonitorProcessing"));
+        let done = EmptyClipboard()
+            .and_then(|()| copy(mark))
+            .and_then(|_| copy(CF_UNICODETEXT.0.into()));
+        let _ = CloseClipboard();
+        done
+    };
+    done.map(|_| ()).map_err(|error| error.to_string())
 }
 
 type Test = fn(&Driver);

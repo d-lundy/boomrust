@@ -2,39 +2,103 @@
 //!
 //! Pictures go there as PNG marked as sRGB. macOS offers them to other apps as TIFF too.
 
+use objc2::rc::Retained;
 use objc2_app_kit::{
-    NSBitmapImageFileType, NSBitmapImageRep, NSPasteboard, NSPasteboardTypePNG,
-    NSPasteboardTypeString, NSPasteboardTypeTIFF,
+    NSBitmapImageFileType, NSBitmapImageRep, NSPasteboard, NSPasteboardTypeFileURL,
+    NSPasteboardTypeHTML, NSPasteboardTypePNG, NSPasteboardTypeRTF, NSPasteboardTypeString,
+    NSPasteboardTypeTIFF,
 };
 use objc2_foundation::{NSArray, NSData, NSDictionary, NSString};
 
 use crate::core::{
+    clip::{self, Clip},
     files::{self, Format},
+    history::Look,
     picture::{Picture, byte_size},
 };
 
+/// The clipboard. `BOOMRUST_CLIPBOARD` names another one in tests, which leaves the user's alone.
+pub(super) fn board() -> Retained<NSPasteboard> {
+    match super::timing::for_tests("BOOMRUST_CLIPBOARD").and_then(|name| name.into_string().ok()) {
+        Some(name) => NSPasteboard::pasteboardWithName(&NSString::from_str(&name)),
+        None => NSPasteboard::generalPasteboard(),
+    }
+}
+
 pub fn copy_picture(picture: &Picture) -> Result<(), String> {
-    write_picture(&NSPasteboard::generalPasteboard(), picture)
+    write_picture(&board(), picture)
 }
 
 pub fn picture() -> Result<Picture, String> {
-    read_picture(&NSPasteboard::generalPasteboard())
+    read_picture(&board())
 }
 
 /// The PNG that boomrust has just put on the clipboard.
 pub fn png() -> Option<Vec<u8>> {
     // SAFETY: the type is a constant of the system.
-    let png = NSPasteboard::generalPasteboard().dataForType(unsafe { NSPasteboardTypePNG })?;
+    let png = board().dataForType(unsafe { NSPasteboardTypePNG })?;
     Some(png.to_vec())
 }
 
 pub fn copy_text(text: &str) -> Result<(), String> {
-    let board = NSPasteboard::generalPasteboard();
+    copy_with_look(text, None)
+}
+
+pub fn copy_with_look(text: &str, look: Option<&Look>) -> Result<(), String> {
+    write_text(&board(), text, look)
+}
+
+/// What another app has copied, for the history.
+pub fn copied() -> Clip {
+    read_clip(&board())
+}
+
+fn write_text(board: &NSPasteboard, text: &str, look: Option<&Look>) -> Result<(), String> {
     board.clearContents();
-    // SAFETY: the type is a constant of the system.
-    let done =
-        board.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
+    // SAFETY: the types are constants of the system.
+    let done = unsafe {
+        if let Some(look) = look {
+            let (kind, bytes) = match look {
+                Look::Html(bytes) => (NSPasteboardTypeHTML, bytes),
+                Look::Rtf(bytes) => (NSPasteboardTypeRTF, bytes),
+            };
+            // Without it, the text is still worth having.
+            board.setData_forType(Some(&NSData::with_bytes(bytes)), kind);
+        }
+        board.setString_forType(&NSString::from_str(text), NSPasteboardTypeString)
+    };
     done.then_some(()).ok_or_else(refused)
+}
+
+fn read_clip(board: &NSPasteboard) -> Clip {
+    let before = board.changeCount();
+    let kinds = board.types().unwrap_or_default();
+    // SAFETY: the type is a constant of the system.
+    let file = unsafe { NSPasteboardTypeFileURL };
+    // The text next to a file is only its name.
+    if kinds
+        .iter()
+        .any(|kind| clip::is_secret(&kind.to_string()) || &*kind == file)
+    {
+        return Clip::Nothing;
+    }
+    // SAFETY: the types are constants of the system.
+    let text = unsafe { board.stringForType(NSPasteboardTypeString) };
+    let found = Clip::text(text.map(|text| text.to_string()), || {
+        // SAFETY: as above.
+        let (html, rtf) = unsafe { (NSPasteboardTypeHTML, NSPasteboardTypeRTF) };
+        let bytes = |kind| board.dataForType(kind).map(|data| data.to_vec());
+        clip::look(bytes(html), || bytes(rtf))
+    });
+    let found = found
+        .or_else(|| read_picture(board).ok().map(Clip::Picture))
+        .unwrap_or(Clip::Nothing);
+    // Something else came in between, and that can be a secret.
+    if board.changeCount() == before {
+        found
+    } else {
+        Clip::Nothing
+    }
 }
 
 fn refused() -> String {
@@ -120,6 +184,35 @@ mod tests {
             board.clearContents();
             board.setData_forType(Some(&tiff), unsafe { NSPasteboardTypeTIFF });
             assert_eq!(read_picture(board).unwrap(), sample());
+        });
+    }
+
+    #[test]
+    fn a_text_comes_back_with_its_look() {
+        with_private_board(|board| {
+            assert_eq!(read_clip(board), Clip::Nothing);
+            let look = Look::Html(b"<b>hi</b>".as_slice().into());
+            write_text(board, "hi", Some(&look)).unwrap();
+            assert_eq!(read_clip(board), Clip::Text("hi".into(), Some(look)));
+            write_text(board, "hi", None).unwrap();
+            assert_eq!(read_clip(board), Clip::Text("hi".into(), None));
+            write_picture(board, &sample()).unwrap();
+            assert_eq!(read_clip(board), Clip::Picture(sample()));
+        });
+    }
+
+    #[test]
+    fn secrets_and_files_are_left_alone() {
+        with_private_board(|board| {
+            for kind in [
+                "org.nspasteboard.ConcealedType",
+                "org.nspasteboard.TransientType",
+                "public.file-url",
+            ] {
+                write_text(board, "secret", None).unwrap();
+                board.setString_forType(&NSString::from_str(""), &NSString::from_str(kind));
+                assert_eq!(read_clip(board), Clip::Nothing, "{kind}");
+            }
         });
     }
 

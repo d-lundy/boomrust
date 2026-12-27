@@ -93,6 +93,14 @@ pub fn mark(step: &'static str) {
     }
 }
 
+/// Says how much the clipboard history has, for its test. What it is stays secret.
+pub fn tell_history(entries: usize, pictures: usize) {
+    if enabled() {
+        let line = format!("history: {entries} entries, {pictures} pictures\n");
+        eprint!("{}", line.as_str());
+    }
+}
+
 /// Says what runs for the tools, for the test that turns them on and off.
 pub fn tell_in_use(shortcuts: usize, listeners: usize) {
     if enabled() {

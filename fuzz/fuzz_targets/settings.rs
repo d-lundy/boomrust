@@ -3,14 +3,14 @@
 
 use boomrust_fuzz::core::{
     files::Format,
-    settings::{self, Change, LONGEST_DELAY, Settings, Switch, Tool},
+    settings::{self, Amount, Change, LONGEST_DELAY, Settings, Switch, Tool},
     shortcut::{Purpose, Then},
 };
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|input: (u8, bool, u8, &str)| {
     let (which, on, number, text) = input;
-    let change = match which % 13 {
+    let change = match which % 14 {
         0 => Change::Folder(on.then(|| format!("/{number}/\"quoted\"/ü").into())),
         1 => Change::Format(Format::ALL[usize::from(number) % 3]),
         2 => Change::JpegQuality(number.clamp(1, 100)),
@@ -32,6 +32,11 @@ fuzz_target!(|input: (u8, bool, u8, &str)| {
             let purpose = Purpose::ALL[1 + usize::from(number) % (Purpose::COUNT - 1)];
             Change::Shortcut(purpose, on.then(|| "cmd+shift+c".parse().unwrap()))
         }
+        12 => match number % 3 {
+            0 => Change::Amount(Amount::Entries, 10 + u32::from(number)),
+            1 => Change::Amount(Amount::Days, 1 + u32::from(number)),
+            _ => Change::Amount(Amount::Disk, 10 + u32::from(number)),
+        },
         _ => Change::Shortcut(Purpose::Choose, "ctrl+shift+x".parse().ok()),
     };
     let before = Settings::parse(text);

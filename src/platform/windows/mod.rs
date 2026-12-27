@@ -4,6 +4,7 @@ pub mod capture;
 #[doc(hidden)]
 pub mod capture_screen;
 pub mod clipboard;
+pub mod clipboard_watch;
 pub mod console;
 pub mod delegate;
 pub mod dialog;

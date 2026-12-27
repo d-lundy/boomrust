@@ -332,6 +332,38 @@ fn keeping_awake_needs_no_screen(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_clipboard_history_says_how_much_it_keeps(cx: &mut TestAppContext) {
+    let outside = with_tools((false, false));
+    let on = Change::Switch(Switch::ClipboardHistory, true);
+    outside.settings_file().save(&on).unwrap();
+    let shared: Shared = outside.clone();
+    let (_, cx) = cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
+    cx.simulate_resize(size(px(720.0), px(900.0)));
+    click(cx, "Clipboard History");
+    click(cx, "500 MB");
+    click(cx, "1 day");
+    let settings = saved(&outside);
+    assert_eq!((settings.history_disk, settings.history_days), (500, 1));
+    assert_eq!(settings.history_entries, 200);
+    let told = outside.sent.borrow();
+    assert_eq!(
+        *told,
+        [FromWindow::SettingsChanged, FromWindow::SettingsChanged]
+    );
+}
+
+#[gpui::test]
+fn a_tool_that_can_not_work_here_has_no_switch(cx: &mut TestAppContext) {
+    let (_, outside, cx) = open(cx);
+    *outside.history_problem.borrow_mut() = Some("Not possible here");
+    click(cx, "Tools");
+    let tree = shown(cx);
+    assert!(tree.contains("Not possible here"));
+    assert!(cx.debug_bounds("switch Clipboard History").is_none());
+    assert!(cx.debug_bounds("switch Keep Awake").is_some());
+}
+
+#[gpui::test]
 fn tools_are_turned_on_and_off_at_once(cx: &mut TestAppContext) {
     let (view, outside, cx) = open(cx);
     // Something of each tool, which has to stay.

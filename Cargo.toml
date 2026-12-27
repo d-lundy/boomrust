@@ -12,6 +12,8 @@ description = "A small, fast toolbox: screenshots, recordings, colors and text f
 measure = []
 
 [dependencies]
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
+getrandom = "0.4"
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", features = ["font-kit", "runtime_shaders"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }

@@ -57,10 +57,7 @@ impl Found {
 /// The beginning, on one line and without signs that would show it as something else.
 fn short(code: &str) -> String {
     const MOST: usize = 48;
-    let is_shown = |letter: &char| {
-        // Some signs turn the direction of what follows, or are not seen at all.
-        !matches!(letter, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
-    };
+    let is_shown = |letter: &char| !is_hidden(*letter);
     let letter = |letter: char| if letter.is_control() { ' ' } else { letter };
     let mut letters = code.trim().chars().filter(is_shown).map(letter);
     let mut short: String = letters.by_ref().take(MOST).collect();
@@ -91,6 +88,11 @@ pub fn read_answer(answer: &str) -> Option<Result<Found, String>> {
         "failed" => Some(Err(rest.into())),
         _ => None,
     }
+}
+
+/// Letters that nobody sees, or that turn the ones after them around.
+pub(super) fn is_hidden(letter: char) -> bool {
+    matches!(letter, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
 }
 
 #[cfg(test)]

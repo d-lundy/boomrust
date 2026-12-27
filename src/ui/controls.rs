@@ -463,13 +463,21 @@ pub fn check(name: &'static str, label: &'static str, on: bool, colors: Colors) 
 }
 
 /// What a row is about, with a quiet line of explanation.
-fn labels(label: SharedString, note: Option<&'static str>, colors: Colors) -> Div {
+pub fn labels(label: SharedString, note: Option<&'static str>, colors: Colors) -> Div {
     div().min_w_0().child(label).children(note.map(|note| {
         div()
             .text_size(px(SMALL))
             .text_color(colors.quiet)
             .child(note)
     }))
+}
+
+/// A setting that is not possible here, with the reason in place of its switch.
+pub fn unavailable(name: &'static str, reason: &'static str, colors: Colors) -> Stateful<Div> {
+    labels(name.into(), Some(reason), colors)
+        .id(name)
+        .role(Role::Label)
+        .aria_label(format!("{name}. {reason}"))
 }
 
 /// A panel that floats above the picture.

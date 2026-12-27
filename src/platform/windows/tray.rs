@@ -48,6 +48,9 @@ pub enum Command {
     Record,
     PickColor,
     CopyText,
+    /// Shows what was copied before.
+    History,
+    ClearHistory,
     Awake(Wish),
     OpenImage,
     EditClipboard,
@@ -295,6 +298,7 @@ impl Request {
                 recording,
                 color_picker,
                 copy_text,
+                clipboard_history,
                 keep_awake,
             } = self.tools;
             if screenshots {
@@ -322,6 +326,10 @@ impl Request {
             }
             if copy_text {
                 add(menu, "Copy Te&xt from Screen", MF_STRING, Command::CopyText);
+            }
+            if clipboard_history {
+                add(menu, "Clipboard &History", MF_STRING, Command::History);
+                add(menu, "Clear Histor&y", MF_STRING, Command::ClearHistory);
             }
             if keep_awake && let Ok(lengths) = CreatePopupMenu() {
                 if self.awake.is_some() {

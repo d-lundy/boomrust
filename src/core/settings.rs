@@ -14,6 +14,7 @@ use super::{
     color::ColorFormat,
     document::{Color, Font},
     files::{self, Format},
+    history::Limits,
     shortcut::{Purpose, Shortcut, Then},
     style::{Dash, HIGHLIGHT, Heads, MOST_CORNERS, OPACITIES, Part, Style},
 };
@@ -83,6 +84,7 @@ pub struct Settings {
     pub record_shortcut: Option<Shortcut>,
     pub color_shortcut: Option<Shortcut>,
     pub text_shortcut: Option<Shortcut>,
+    pub history_shortcut: Option<Shortcut>,
     /// What the main shortcut does with a selection.
     pub then: Then,
     /// Seconds to wait after a shortcut.
@@ -114,6 +116,12 @@ pub struct Settings {
     pub keep_awake: bool,
     /// Lets the display turn off while the computer is kept awake.
     pub display_sleeps: bool,
+    pub clipboard_history: bool,
+    /// How much of it is kept.
+    pub history_entries: u32,
+    pub history_days: u32,
+    /// In megabytes, for pictures.
+    pub history_disk: u32,
     /// The user's own shell command, which runs after each copy or save.
     pub command: Option<String>,
     /// Where to save. `None` asks every time.
@@ -144,6 +152,7 @@ impl Default for Settings {
             record_shortcut: None,
             color_shortcut: None,
             text_shortcut: None,
+            history_shortcut: None,
             then: Then::Choose,
             delay: 0,
             highlight_windows: true,
@@ -164,6 +173,10 @@ impl Default for Settings {
             copy_text: false,
             keep_awake: false,
             display_sleeps: false,
+            clipboard_history: false,
+            history_entries: 200,
+            history_days: 7,
+            history_disk: 200,
             command: None,
             folder: None,
             last_folder: None,
@@ -207,6 +220,7 @@ pub enum Change {
     Then(Then),
     Delay(u32),
     Switch(Switch, bool),
+    Amount(Amount, u32),
     Command(Option<String>),
     Folder(Option<PathBuf>),
     LastFolder(PathBuf),
@@ -218,6 +232,28 @@ pub enum Change {
     LastTool(Tool),
     ColorFormat(ColorFormat),
     Font(Font),
+}
+
+/// How much the clipboard history keeps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Amount {
+    Entries,
+    Days,
+    /// In megabytes.
+    Disk,
+}
+
+impl Amount {
+    const ALL: [Self; 3] = [Self::Entries, Self::Days, Self::Disk];
+
+    /// The key in the file, and what the user may write there.
+    fn place(self) -> (&'static str, std::ops::RangeInclusive<u32>) {
+        match self {
+            Self::Entries => ("entries", 10..=1000),
+            Self::Days => ("days", 1..=365),
+            Self::Disk => ("picture_megabytes", 10..=5000),
+        }
+    }
 }
 
 /// Everything that is on or off.
@@ -241,19 +277,21 @@ pub enum Switch {
     ColorPicker,
     CopyText,
     KeepAwake,
+    ClipboardHistory,
 }
 
 impl Switch {
     /// The tools, in the order in which the user sees them.
-    pub const TOOLS: [Self; 5] = [
+    pub const TOOLS: [Self; 6] = [
         Self::Screenshots,
         Self::Recording,
         Self::ColorPicker,
         Self::CopyText,
+        Self::ClipboardHistory,
         Self::KeepAwake,
     ];
 
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::HighlightWindows,
         Self::Magnifier,
         Self::Pointer,
@@ -271,6 +309,7 @@ impl Switch {
         Self::CopyText,
         Self::KeepAwake,
         Self::DisplaySleeps,
+        Self::ClipboardHistory,
     ];
 
     /// What the user reads. Only the tools have a name.
@@ -281,6 +320,7 @@ impl Switch {
             Self::ColorPicker => "Color Picker",
             Self::CopyText => "Copy Text",
             Self::KeepAwake => "Keep Awake",
+            Self::ClipboardHistory => "Clipboard History",
             _ => "",
         }
     }
@@ -306,6 +346,7 @@ impl Switch {
             Self::CopyText => ("toolbox", "copy_text"),
             Self::KeepAwake => ("toolbox", "keep_awake"),
             Self::DisplaySleeps => ("awake", "display_sleeps"),
+            Self::ClipboardHistory => ("toolbox", "clipboard_history"),
         }
     }
 }
@@ -318,14 +359,19 @@ pub struct Tools {
     pub color_picker: bool,
     pub copy_text: bool,
     pub keep_awake: bool,
+    pub clipboard_history: bool,
 }
 
 impl Tools {
     pub fn any(self) -> bool {
-        self.use_screen() || self.keep_awake
+        self.have_shortcuts() || self.keep_awake
     }
 
-    /// Whether one is on that looks at the screen. Only those have shortcuts.
+    pub fn have_shortcuts(self) -> bool {
+        self.use_screen() || self.clipboard_history
+    }
+
+    /// Whether one is on that looks at the screen.
     pub fn use_screen(self) -> bool {
         self.saves() || self.color_picker || self.copy_text
     }
@@ -346,6 +392,7 @@ const SHORTCUT_KEYS: [&str; Purpose::COUNT] = [
     "record_shortcut",
     "color_shortcut",
     "text_shortcut",
+    "history_shortcut",
 ];
 
 impl Settings {
@@ -368,6 +415,7 @@ impl Settings {
             Switch::CopyText => self.copy_text,
             Switch::KeepAwake => self.keep_awake,
             Switch::DisplaySleeps => self.display_sleeps,
+            Switch::ClipboardHistory => self.clipboard_history,
         }
     }
 
@@ -390,6 +438,31 @@ impl Settings {
             Switch::CopyText => &mut self.copy_text,
             Switch::KeepAwake => &mut self.keep_awake,
             Switch::DisplaySleeps => &mut self.display_sleeps,
+            Switch::ClipboardHistory => &mut self.clipboard_history,
+        }
+    }
+
+    pub fn amount(&self, amount: Amount) -> u32 {
+        match amount {
+            Amount::Entries => self.history_entries,
+            Amount::Days => self.history_days,
+            Amount::Disk => self.history_disk,
+        }
+    }
+
+    fn amount_mut(&mut self, amount: Amount) -> &mut u32 {
+        match amount {
+            Amount::Entries => &mut self.history_entries,
+            Amount::Days => &mut self.history_days,
+            Amount::Disk => &mut self.history_disk,
+        }
+    }
+
+    pub fn history_limits(&self) -> Limits {
+        Limits {
+            entries: self.history_entries as usize,
+            days: self.history_days,
+            disk: u64::from(self.history_disk) * 1024 * 1024,
         }
     }
 
@@ -401,6 +474,7 @@ impl Settings {
             Purpose::Record => self.record_shortcut,
             Purpose::Color => self.color_shortcut,
             Purpose::Text => self.text_shortcut,
+            Purpose::History => self.history_shortcut,
         }
     }
 
@@ -410,22 +484,23 @@ impl Settings {
             .filter(|_| self.is_on(purpose.tool()))
     }
 
-    /// What happens with a selection after this shortcut.
-    pub fn then_for(&self, purpose: Purpose) -> Then {
-        match purpose {
+    /// What happens with a selection after this shortcut. `None` if nothing is selected.
+    pub fn then_for(&self, purpose: Purpose) -> Option<Then> {
+        Some(match purpose {
             Purpose::Choose => self.then,
             Purpose::Copy => Then::Copy,
             Purpose::Save => Then::Save,
             Purpose::Record => Then::Record,
             Purpose::Color => Then::Color,
             Purpose::Text => Then::Text,
-        }
+            Purpose::History => return None,
+        })
     }
 
     /// How long to wait after this shortcut, in seconds. The delay is for pictures of open menus.
     pub fn delay_for(&self, purpose: Purpose) -> u32 {
         match purpose {
-            Purpose::Record | Purpose::Color | Purpose::Text => 0,
+            Purpose::Record | Purpose::Color | Purpose::Text | Purpose::History => 0,
             Purpose::Choose | Purpose::Copy | Purpose::Save => self.delay,
         }
     }
@@ -437,6 +512,7 @@ impl Settings {
             color_picker: self.color_picker,
             copy_text: self.copy_text,
             keep_awake: self.keep_awake,
+            clipboard_history: self.clipboard_history,
         }
     }
 
@@ -463,8 +539,10 @@ impl Settings {
             Change::Shortcut(Purpose::Record, shortcut) => self.record_shortcut = *shortcut,
             Change::Shortcut(Purpose::Color, shortcut) => self.color_shortcut = *shortcut,
             Change::Shortcut(Purpose::Text, shortcut) => self.text_shortcut = *shortcut,
+            Change::Shortcut(Purpose::History, shortcut) => self.history_shortcut = *shortcut,
             Change::Then(then) => self.then = *then,
             Change::Delay(seconds) => self.delay = *seconds,
+            Change::Amount(amount, new) => *self.amount_mut(*amount) = *new,
             Change::Switch(switch, on) => *self.switch(*switch) = *on,
             Change::Command(command) => self.command = command.clone(),
             Change::Folder(folder) => self.folder = folder.clone(),
@@ -503,6 +581,7 @@ impl Settings {
             (SHORTCUT_KEYS[3], &mut settings.record_shortcut),
             (SHORTCUT_KEYS[4], &mut settings.color_shortcut),
             (SHORTCUT_KEYS[5], &mut settings.text_shortcut),
+            (SHORTCUT_KEYS[6], &mut settings.history_shortcut),
         ] {
             let get = |item: &Item| match item.as_str()? {
                 "" => Some(None),
@@ -528,6 +607,18 @@ impl Settings {
             },
             &mut settings.delay,
         );
+        for amount in Amount::ALL {
+            let (key, allowed) = amount.place();
+            reader.read(
+                key,
+                "history",
+                |item| {
+                    let amount = u32::try_from(item.as_integer()?).ok()?;
+                    Some(amount).filter(|amount| allowed.contains(amount))
+                },
+                settings.amount_mut(amount),
+            );
+        }
         for switch in Switch::ALL {
             let (table, key) = switch.place();
             reader.read(key, table, Item::as_bool, settings.switch(switch));
@@ -722,6 +813,9 @@ pub fn edit(text: &str, change: &Change) -> Result<String, String> {
             let tables = [table];
             let tables = if table.is_empty() { &[][..] } else { &tables };
             set(root, tables, key, value(*on))
+        }
+        Change::Amount(amount, new) => {
+            set(root, &["history"], amount.place().0, value(i64::from(*new)))
         }
         Change::Command(command) => set(
             root,
@@ -1020,6 +1114,38 @@ mod tests {
     }
 
     #[test]
+    fn the_clipboard_history_has_to_be_turned_on() {
+        let off = "history_shortcut = \"ctrl+alt+v\"\n[history]\nentries = 50\n";
+        let (settings, bad) = Settings::parse(off).unwrap();
+        assert!(bad.is_empty() && !settings.tools().clipboard_history);
+        assert_eq!(settings.active_shortcut(Purpose::History), None);
+        let new = edit(off, &Change::Switch(Switch::ClipboardHistory, true)).unwrap();
+        let (settings, _) = Settings::parse(&new).unwrap();
+        assert!(settings.active_shortcut(Purpose::History).is_some());
+        assert_eq!(settings.then_for(Purpose::History), None);
+        let tools = settings.tools();
+        assert!(tools.have_shortcuts() && tools.any());
+        let limits = settings.history_limits();
+        let megabytes = |number: u64| number * 1024 * 1024;
+        assert_eq!((limits.entries, limits.days), (50, 7));
+        assert!([200_000_000, megabytes(200)].contains(&limits.disk));
+    }
+
+    #[test]
+    fn the_history_never_grows_without_an_end() {
+        for (text, wrong) in [
+            ("entries = 100000", "history.entries"),
+            ("entries = 0", "history.entries"),
+            ("days = -1", "history.days"),
+            ("picture_megabytes = \"all\"", "history.picture_megabytes"),
+        ] {
+            let (settings, bad) = Settings::parse(&format!("[history]\n{text}")).unwrap();
+            assert_eq!(bad, [wrong]);
+            assert_eq!(settings, Settings::default());
+        }
+    }
+
+    #[test]
     fn copying_text_has_to_be_turned_on() {
         let off = "text_shortcut = \"ctrl+alt+t\"\n";
         let (settings, bad) = Settings::parse(off).unwrap();
@@ -1028,7 +1154,7 @@ mod tests {
         let new = edit(off, &Change::Switch(Switch::CopyText, true)).unwrap();
         let (settings, _) = Settings::parse(&new).unwrap();
         assert!(settings.active_shortcut(Purpose::Text).is_some());
-        assert_eq!(settings.then_for(Purpose::Text), Then::Text);
+        assert_eq!(settings.then_for(Purpose::Text), Some(Then::Text));
         assert_eq!(settings.delay_for(Purpose::Text), 0);
     }
 
@@ -1043,7 +1169,7 @@ mod tests {
         let (settings, _) = Settings::parse(&new).unwrap();
         assert!(settings.active_shortcut(Purpose::Color).is_some());
         assert_eq!(settings.copies_colors_as(), ColorFormat::Rgb);
-        assert_eq!(settings.then_for(Purpose::Color), Then::Color);
+        assert_eq!(settings.then_for(Purpose::Color), Some(Then::Color));
         let (_, bad) = Settings::parse("[color_picker]\nformat = \"cmyk\"").unwrap();
         assert_eq!(bad, ["color_picker.format"]);
     }

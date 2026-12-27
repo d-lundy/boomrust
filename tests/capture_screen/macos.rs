@@ -17,14 +17,14 @@ use boomrust::{
         awake::REASON,
         capture::Shot,
         capture_screen::{CaptureScreen, Options, Outcome},
-        permission,
+        clipboard, permission,
         pin::{Pin, Wish},
     },
 };
 use objc2::{MainThreadMarker, MainThreadOnly, rc::Retained};
 use objc2_app_kit::{
     NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSEvent, NSEventModifierFlags,
-    NSEventType, NSView, NSWindow,
+    NSEventType, NSPasteboard, NSView, NSWindow,
 };
 use objc2_core_graphics::{
     CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGImageAlphaInfo,
@@ -65,6 +65,24 @@ pub fn main() {
     // The keys, and the displays if boomrust may see them.
     let listeners = 1 + usize::from(permission::granted());
     super::tools::check(env!("CARGO_BIN_EXE_boomrust"), 1, listeners);
+    // Not the clipboard of the user.
+    let board = NSPasteboard::pasteboardWithUniqueName();
+    // SAFETY: only this thread uses the environment.
+    unsafe { std::env::set_var("BOOMRUST_CLIPBOARD", board.name().to_string()) };
+    let copy_secret = |text: &str| {
+        board.clearContents();
+        let text = NSString::from_str(text);
+        for kind in ["org.nspasteboard.ConcealedType", "public.utf8-plain-text"] {
+            assert!(board.setString_forType(&text, &NSString::from_str(kind)));
+        }
+    };
+    super::tools::clipboard_history(
+        env!("CARGO_BIN_EXE_boomrust"),
+        |text| clipboard::copy_text(text).unwrap(),
+        |picture| clipboard::copy_picture(picture).unwrap(),
+        Some(&copy_secret),
+    );
+    board.clearContents();
     super::tools::keep_awake(env!("CARGO_BIN_EXE_boomrust"), |number| {
         let answer = std::process::Command::new("pmset")
             .args(["-g", "assertions"])

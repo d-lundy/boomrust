@@ -12,8 +12,9 @@ use windows::{
         },
         System::{
             DataExchange::{
-                CloseClipboard, EmptyClipboard, GetClipboardData, IsClipboardFormatAvailable,
-                OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
+                CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData,
+                GetClipboardFormatNameW, IsClipboardFormatAvailable, OpenClipboard,
+                RegisterClipboardFormatW, SetClipboardData,
             },
             Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock},
             Ole::{CF_DIB, CF_UNICODETEXT},
@@ -22,19 +23,29 @@ use windows::{
             CreateWindowExW, DestroyWindow, HWND_MESSAGE, WINDOW_EX_STYLE, WINDOW_STYLE,
         },
     },
-    core::w,
+    core::{PCWSTR, w},
 };
 
 use super::{paint::Canvas, system::reason};
 use crate::core::{
+    clip::{self, Clip},
     files::{self, Format},
+    history::Look,
     picture::{Picture, byte_size},
 };
 
 fn png_format() -> u32 {
-    // SAFETY: a constant name. The same name always gives the same number.
-    unsafe { RegisterClipboardFormatW(w!("PNG")) }
+    format(w!("PNG"))
 }
+
+/// `name` is a constant.
+fn format(name: PCWSTR) -> u32 {
+    // SAFETY: constants end with a zero. The same name always gives the same number.
+    unsafe { RegisterClipboardFormatW(name) }
+}
+
+const HTML: PCWSTR = w!("HTML Format");
+const RTF: PCWSTR = w!("Rich Text Format");
 
 /// The clipboard, for as long as this lives. Nobody else can use it meanwhile.
 struct Open {
@@ -87,6 +98,28 @@ impl Open {
         }
     }
 
+    /// Whether the program that copied this does not want it to be kept.
+    fn is_secret(&self) -> bool {
+        let mut number = 0;
+        loop {
+            // SAFETY: it is open.
+            number = unsafe { EnumClipboardFormats(number) };
+            if number == 0 {
+                break;
+            }
+            let mut name = [0; 128];
+            // SAFETY: the name fits, or is cut. Formats of Windows itself have none.
+            let length = unsafe { GetClipboardFormatNameW(number, &mut name) };
+            let name = String::from_utf16_lossy(&name[..length.max(0) as usize]);
+            if clip::is_secret(&name) {
+                return true;
+            }
+        }
+        // Here only a zero means no.
+        let allowed = self.read(format(w!("CanIncludeInClipboardHistory")));
+        allowed.is_some_and(|bytes| bytes.iter().take(4).all(|byte| *byte == 0))
+    }
+
     fn clear(&self) -> Result<(), String> {
         // SAFETY: it is open.
         unsafe { EmptyClipboard() }.map_err(|_| refused())
@@ -136,6 +169,10 @@ pub fn copy_picture(picture: &Picture) -> Result<(), String> {
 }
 
 pub fn copy_text(text: &str) -> Result<(), String> {
+    copy_with_look(text, None)
+}
+
+pub fn copy_with_look(text: &str, look: Option<&Look>) -> Result<(), String> {
     let text = text.replace("\r\n", "\n").replace('\n', "\r\n");
     let bytes: Vec<u8> = text
         .encode_utf16()
@@ -144,7 +181,54 @@ pub fn copy_text(text: &str) -> Result<(), String> {
         .collect();
     let board = Open::new()?;
     board.clear()?;
-    board.write(CF_UNICODETEXT.0.into(), &bytes)
+    board.write(CF_UNICODETEXT.0.into(), &bytes)?;
+    // Without it, the text is still worth having.
+    let _ = match look {
+        Some(Look::Html(html)) => board.write(format(HTML), &clip::to_windows_html(html)),
+        Some(Look::Rtf(rtf)) => board.write(format(RTF), rtf),
+        None => Ok(()),
+    };
+    Ok(())
+}
+
+/// Text ends with a zero, and the memory behind that can be longer.
+fn from_wide(bytes: &[u8]) -> String {
+    let letters = bytes.as_chunks::<2>().0.iter();
+    let letters: Vec<u16> = letters
+        .map(|two| u16::from_le_bytes(*two))
+        .take_while(|letter| *letter != 0)
+        .collect();
+    String::from_utf16_lossy(&letters).replace("\r\n", "\n")
+}
+
+/// What another program has copied, for the history.
+pub fn copied() -> Clip {
+    // Everything comes from one opening, so that no secret can take its place in between.
+    let raw = {
+        let Ok(board) = Open::new() else {
+            return Clip::Nothing;
+        };
+        if board.is_secret() {
+            return Clip::Nothing;
+        }
+        let text = board.read(CF_UNICODETEXT.0.into());
+        let look = || {
+            let html = board.read(format(HTML));
+            let html = html.and_then(|html| clip::from_windows_html(&html));
+            clip::look(html, || {
+                let mut rtf = board.read(format(RTF))?;
+                // As with text.
+                let end = rtf.iter().position(|byte| *byte == 0);
+                rtf.truncate(end.unwrap_or(rtf.len()));
+                Some(rtf)
+            })
+        };
+        if let Some(text) = Clip::text(text.map(|text| from_wide(&text)), look) {
+            return text;
+        }
+        RawPicture::take(&board)
+    };
+    raw.read().map_or(Clip::Nothing, Clip::Picture)
 }
 
 /// The PNG that boomrust has just put on the clipboard.
@@ -153,21 +237,31 @@ pub fn png() -> Option<Vec<u8>> {
 }
 
 pub fn picture() -> Result<Picture, String> {
-    let (png, plain) = {
-        let board = Open::new()?;
-        let png = board.read(png_format());
-        let plain = match png {
-            Some(_) => None,
-            // Windows makes it from other kinds of pictures.
-            None => board.read(CF_DIB.0.into()),
-        };
-        (png, plain)
-    };
-    let nothing = "There is no picture on the clipboard.";
-    match (png, plain) {
-        (Some(png), _) => files::decode(&png),
-        (None, Some(plain)) => from_plain(&plain),
-        (None, None) => Err(nothing.into()),
+    let raw = RawPicture::take(&Open::new()?);
+    raw.read()
+}
+
+/// As it is on the clipboard. Others can use that again while this is read.
+enum RawPicture {
+    None,
+    Png(Vec<u8>),
+    Plain(Vec<u8>),
+}
+
+impl RawPicture {
+    fn take(board: &Open) -> Self {
+        // Windows makes a plain one from other kinds of pictures.
+        let plain = || board.read(CF_DIB.0.into()).map(Self::Plain);
+        let png = board.read(png_format()).map(Self::Png);
+        png.or_else(plain).unwrap_or(Self::None)
+    }
+
+    fn read(&self) -> Result<Picture, String> {
+        match self {
+            Self::Png(png) => files::decode(png),
+            Self::Plain(plain) => from_plain(plain),
+            Self::None => Err("There is no picture on the clipboard.".into()),
+        }
     }
 }
 
@@ -295,6 +389,16 @@ mod tests {
         let clear = Picture::new(1, 1, vec![9, 9, 9, 0]).unwrap();
         let white = from_plain(&to_plain(&clear).unwrap()).unwrap();
         assert_eq!(white.rgba(), [255; 4]);
+    }
+
+    #[test]
+    fn text_ends_with_its_zero() {
+        let bytes: Vec<u8> = "a\r\nö\0rest"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        assert_eq!(from_wide(&bytes), "a\nö");
+        assert_eq!(from_wide(&[97]), "");
     }
 
     fn header(width: i32, height: i32, bits: u32, compression: u32, colors: u32) -> Vec<u8> {

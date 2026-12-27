@@ -28,10 +28,12 @@ pub enum Purpose {
     Color,
     /// Copy the text or the QR code in an area.
     Text,
+    /// Show what was copied before.
+    History,
 }
 
 impl Purpose {
-    pub const COUNT: usize = 6;
+    pub const COUNT: usize = 7;
     pub const ALL: [Self; Self::COUNT] = [
         Self::Choose,
         Self::Copy,
@@ -39,6 +41,7 @@ impl Purpose {
         Self::Record,
         Self::Color,
         Self::Text,
+        Self::History,
     ];
 
     /// What the user reads.
@@ -50,6 +53,7 @@ impl Purpose {
             Self::Record => "Record",
             Self::Color => "Pick a color",
             Self::Text => "Copy text",
+            Self::History => "Clipboard history",
         }
     }
 
@@ -64,6 +68,7 @@ impl Purpose {
             Self::Record => Switch::Recording,
             Self::Color => Switch::ColorPicker,
             Self::Text => Switch::CopyText,
+            Self::History => Switch::ClipboardHistory,
             Self::Choose | Self::Copy | Self::Save => Switch::Screenshots,
         }
     }
@@ -76,6 +81,7 @@ impl Purpose {
             Self::Record => "record",
             Self::Color => "color",
             Self::Text => "text",
+            Self::History => "history",
         }
     }
 

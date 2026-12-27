@@ -29,6 +29,14 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **boomrust shows what a QR code says and never opens it,** because nobody can see where a code leads. Signs that turn or hide letters are not shown.
 - **On a Mac, Vision reads QR codes. Windows and Linux use `rqrr`.** Neither system has something of its own that is always there.
 - **The first text after an update takes about 13 s on a Mac.** macOS prepares its engine once for each version of a program. After that it takes 0.2 s. boomrust says that it is still reading.
+- **The clipboard history ends with boomrust.** People copy passwords, and not every program marks them. A history that is only in memory can't be found on a disk later.
+- **Pictures of the history are on the disk, encrypted.** A few screenshots would need more memory than all of boomrust. The key is only in memory, so nobody needs to delete the files safely: without it they are noise. It is XChaCha20-Poly1305 from the `chacha20poly1305` library, and the name of each file is part of the check, so that files can't be swapped.
+- **A process of its own reads each copy,** `boomrust --keep-copy`. A copy can be huge or damaged, and the program it comes from can hang. The menu bar only gets one checked entry. If two copies follow each other within a moment, only the later one may be kept.
+- **The window copies, and does not paste.** Pasting would need the permission to control the whole computer.
+- **On a Mac, boomrust looks twice a second whether something was copied.** There is no other way. It compares one number, does not look at the content for that, and does it only while the tool is on.
+- **Copies that a program marks as secret or as passing are left out.** Password managers use these marks. Files are left out too, because the history would keep only their names.
+- **The clipboard history has its own room for pins.** They can use half of it, so that new copies always fit.
+- **An update waits while the clipboard history has entries,** because the restart would lose them.
 - **Keep Awake asks the system once and sets one timer.** The system lists boomrust as the reason, and ends it when boomrust is gone, also after a crash.
 - **Keep Awake has no shortcut.** It is used a few times a day, and `boomrust awake` can be put on any key in the desktop's settings.
 - **The end of Keep Awake is a time of day.** Timers stand still while a computer sleeps, so an hour could take until the next morning.
@@ -238,6 +246,10 @@ This says what the desktops allow, from their source code and protocols: xdg-des
 - **KDE gives pictures without a question only to a program whose `.desktop` file asks for `org.kde.KWin.ScreenShot2`.** That
   is KDE's own way, which its screenshot app uses too. KDE compares the full path in that file with the program, so it works
   for the `.deb`. The `.tar.gz` can be anywhere, so there KDE shows its own dialog.
+- **The clipboard history needs `data-control`.** boomrust first looks for the standard, `ext-data-control`, and then for the
+  older `wlr-data-control`. The KDE of Ubuntu 26.04 has only the first one, and the one of Ubuntu 24.04 only the second. GNOME
+  on Wayland has neither. There, a tool that was turned on in another desktop says why only when somebody opens it, because
+  a message at each start would be in the way.
 - **Desktops were only read, never copied.** GNOME Shell, Mutter and KWin are under the GPL. boomrust has no code from them
   and only uses the published protocols and D-Bus interfaces.
 - **The descriptions of Wayland's protocols** come with the `wayland-protocols` libraries, and `NOTICE` has their notices.

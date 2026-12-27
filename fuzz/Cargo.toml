@@ -16,6 +16,8 @@ arbitrary = { version = "1", features = ["derive"] }
 libfuzzer-sys = "0.4"
 
 # What `src/core` uses. Keep these the same as in ../Cargo.toml.
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
+getrandom = "0.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 minisign-verify = "0.3"
 moxcms = "0.8"
@@ -60,6 +62,13 @@ bench = false
 [[bin]]
 name = "qr"
 path = "fuzz_targets/qr.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "history"
+path = "fuzz_targets/history.rs"
 test = false
 doc = false
 bench = false

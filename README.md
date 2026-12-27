@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/images/icon.png" width="112" alt="">
   <h1>boomrust</h1>
-  <p><b>A small, fast toolbox for macOS, Windows and Linux: screenshots, screen recordings, a color picker, and text from the screen.</b></p>
+  <p><b>A small, fast toolbox for macOS, Windows and Linux: screenshots, screen recordings, a color picker, text from the screen, and a clipboard history.</b></p>
   <p>
     <a href="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
     <a href="https://github.com/d-lundy/boomrust/actions/workflows/release.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/release.yml/badge.svg?branch=main" alt="Release build"></a>
@@ -31,7 +31,7 @@
 
 ## What it does
 
-boomrust has five tools. Turn on only what you need, in Settings under **Tools**. A tool that is off is not in the menu, its
+boomrust has six tools. Turn on only what you need, in Settings under **Tools**. A tool that is off is not in the menu, its
 shortcut is free for other apps, and nothing of it runs.
 
 | Tool | | On at first |
@@ -40,6 +40,7 @@ shortcut is free for other apps, and nothing of it runs.
 | **Recording** | Record a part of the screen as a video | yes |
 | **Color Picker** | Click anywhere on the screen to copy its color | no |
 | **Copy Text** | Copy the text or the QR code in a part of the screen | no |
+| **Clipboard History** | Find, pin and copy again what you copied before | no |
 | **Keep Awake** | Stop the computer from going to sleep, for a while or until you stop it | no |
 
 Press **Ctrl+Shift+X**, then drag an area or click a window. On the Mac, that is Control, not Command. You can choose
@@ -100,6 +101,11 @@ except the area.
 **Recordings** show the selected area. A thin frame marks it while you record, and is not in the video. A whole display
 has no frame. Settings can add the computer's sound and the microphone. Press `Ctrl+Shift+X` again to stop. **Record** in
 the menu starts one directly, and you can give it a shortcut of its own.
+
+**Clipboard history** keeps texts, links and pictures until you quit boomrust. Type to search, choose with the arrow keys,
+and `Return` copies the entry again. `Shift+Return` leaves the formatting out. Text stays in memory, and pictures are
+encrypted on the disk. What a password manager marks as secret is never kept, but not every program marks its secrets.
+On GNOME with Wayland, no program may see what others copy, so it can't work there.
 
 ## Install
 
@@ -208,6 +214,7 @@ boomrust capture --copy    # capture and copy at once; also --save
 boomrust record            # choose an area and record it
 boomrust color             # click a color to copy it
 boomrust text              # select an area to copy its text
+boomrust history           # show what you copied before
 boomrust awake 1h          # keep the computer awake for an hour, "off" stops it
 boomrust --help            # everything else
 ```

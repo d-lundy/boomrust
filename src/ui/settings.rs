@@ -13,6 +13,7 @@ use super::{
         pressable, rows, setting, switch, title_bar, words,
     },
     icons,
+    keys::symbols,
     outside::Shared,
     page::Page,
     permission_field::PermissionField,
@@ -24,7 +25,7 @@ use crate::core::{
     color::ColorFormat,
     files::Format,
     message::{FromWindow, ToWindow},
-    settings::{Change, Settings, Switch, Tools},
+    settings::{Amount, Change, Settings, Switch, Tools},
     shortcut::{Keeper, Then},
     update::{Stage, Wish},
     words,
@@ -46,18 +47,20 @@ enum Tab {
     Recording,
     ColorPicker,
     CopyText,
+    ClipboardHistory,
     KeepAwake,
     Shortcuts,
     Saving,
     General,
 }
 
-const TABS: [(Tab, &str, &str); 9] = [
+const TABS: [(Tab, &str, &str); 10] = [
     (Tab::Tools, "Tools", icons::TOOLS),
     (Tab::Screenshots, "Screenshots", icons::CAPTURE),
     (Tab::Recording, "Recording", icons::RECORD),
     (Tab::ColorPicker, "Color Picker", icons::PIPETTE),
     (Tab::CopyText, "Copy Text", icons::SCAN_TEXT),
+    (Tab::ClipboardHistory, "Clipboard History", icons::CLIPBOARD),
     (Tab::KeepAwake, "Keep Awake", icons::COFFEE),
     (Tab::Shortcuts, "Shortcuts", icons::KEYBOARD),
     (Tab::Saving, "Saving", icons::SAVE),
@@ -73,8 +76,9 @@ impl Tab {
             Self::Recording => tools.recording,
             Self::ColorPicker => tools.color_picker,
             Self::CopyText => tools.copy_text,
+            Self::ClipboardHistory => tools.clipboard_history,
             Self::KeepAwake => tools.keep_awake,
-            Self::Shortcuts => tools.use_screen(),
+            Self::Shortcuts => tools.have_shortcuts(),
             Self::Saving => tools.saves(),
         }
     }
@@ -121,6 +125,8 @@ impl SettingsWindow {
             Tab::ColorPicker
         } else if tools.copy_text {
             Tab::CopyText
+        } else if tools.clipboard_history {
+            Tab::ClipboardHistory
         } else if tools.keep_awake {
             Tab::KeepAwake
         } else {
@@ -247,7 +253,7 @@ impl SettingsWindow {
             Ok(()) => {
                 self.settings.apply(change);
                 // The menu shows switches too, and tools, the Dock icon and the log start at once.
-                if matches!(change, Change::Switch(..)) {
+                if matches!(change, Change::Switch(..) | Change::Amount(..)) {
                     self.outside.send(FromWindow::SettingsChanged);
                 }
                 // A bad value in the file stays bad until the user changes that one.
@@ -636,6 +642,71 @@ impl SettingsWindow {
         sections
     }
 
+    /// How much is kept and for how long, and what never is.
+    fn clipboard_history(&self, colors: Colors, cx: &mut Context<Self>) -> Vec<Div> {
+        let row = |name: &'static str,
+                   note: Option<&'static str>,
+                   amount: Amount,
+                   all: [(u32, &'static str); 3]| {
+            let now = self.settings.amount(amount);
+            let all = all.map(|(new, label)| {
+                Choice::new(
+                    label,
+                    label,
+                    now == new,
+                    cx.listener(move |this, _, _, cx| {
+                        this.change(&Change::Amount(amount, new), cx)
+                    }),
+                )
+            });
+            setting(name, note, choices(name, all.into(), colors), colors).into_any_element()
+        };
+        let all = vec![
+            row(
+                "Keep up to",
+                Some("Pinned entries count, but always stay"),
+                Amount::Entries,
+                [(50, "50 entries"), (200, "200"), (500, "500")],
+            ),
+            row(
+                "Forget after",
+                None,
+                Amount::Days,
+                [(1, "1 day"), (7, "7 days"), (30, "30 days")],
+            ),
+            row(
+                "Space for pictures",
+                None,
+                Amount::Disk,
+                [(100, "100 MB"), (200, "200 MB"), (500, "500 MB")],
+            ),
+        ];
+        let mut sections: Vec<_> = rows(all, colors).collect();
+        sections.extend(
+            self.outside
+                .history_advice()
+                .map(|advice| alert(advice.into(), colors).pt(px(12.0))),
+        );
+        let start = self.how_to_start("Clipboard History", "history");
+        let keys = format!(
+            "{start} {} copies an entry again, and you paste it where you want.",
+            symbols("enter")
+        );
+        let privacy = "Everything is forgotten when you quit boomrust. Until then, text stays in memory, and \
+                       pictures are encrypted on the disk. Nothing leaves this computer.";
+        let secrets = "What a password manager marks as secret is never kept. Not every program does that, so \
+                       remove anything that you do not want here.";
+        for (id, text) in [
+            ("history-help", keys.as_str()),
+            ("history-privacy", privacy),
+            ("history-secrets", secrets),
+        ] {
+            let text = words(id, text.to_owned()).text_color(colors.quiet);
+            sections.push(div().pt(px(12.0)).child(text));
+        }
+        sections
+    }
+
     /// How to keep the computer awake, and what ends it.
     fn keep_awake(&self, colors: Colors, cx: &mut Context<Self>) -> Vec<Div> {
         const NAME: &str = "Let the display turn off";
@@ -741,9 +812,17 @@ impl Render for SettingsWindow {
         sections.extend(self.problem.clone().map(|problem| alert(problem, colors)));
         match self.tab {
             Tab::Tools => {
-                sections.push(tools::list(&self.settings, colors, |tool, on| {
-                    cx.listener(move |this, _, _, cx| this.change(&Change::Switch(tool, on), cx))
-                }));
+                sections.push(tools::list(
+                    &self.settings,
+                    self.outside.history_problem(),
+                    true,
+                    colors,
+                    |tool, on| {
+                        cx.listener(move |this, _, _, cx| {
+                            this.change(&Change::Switch(tool, on), cx)
+                        })
+                    },
+                ));
                 sections.push(
                     div().pt(px(12.0)).child(
                         words(
@@ -875,6 +954,7 @@ impl Render for SettingsWindow {
             }
             Tab::ColorPicker => sections.extend(self.color_picker(colors, cx)),
             Tab::CopyText => sections.extend(self.copy_text(colors, cx)),
+            Tab::ClipboardHistory => sections.extend(self.clipboard_history(colors, cx)),
             Tab::KeepAwake => sections.extend(self.keep_awake(colors, cx)),
             Tab::General => {
                 let mut all = vec![

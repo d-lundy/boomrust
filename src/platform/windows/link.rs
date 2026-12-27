@@ -3,7 +3,7 @@
 //! Each window runs in a process of its own, because GPUI never gives back its memory.
 
 use std::{
-    io::{BufReader, Write},
+    io::{BufReader, BufWriter, Write},
     process::{Child, ChildStdin, Command, Stdio},
     sync::{Arc, Mutex},
     thread,
@@ -14,8 +14,10 @@ use windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
 use super::events::run_soon;
 use crate::core::{
     files,
-    message::{self, FromWindow, ToWindow},
+    history::Entry,
+    message::{self, FromWindow, History, ToWindow},
     picture::Picture,
+    vault::Key,
 };
 
 /// Lets the taskbar process send messages to a window.
@@ -23,6 +25,8 @@ use crate::core::{
 pub struct WindowLink {
     pub id: u32,
     input: Arc<Mutex<ChildStdin>>,
+    /// The newest clipboard history, until it is sent.
+    history: Arc<Mutex<Option<History>>>,
 }
 
 impl WindowLink {
@@ -31,6 +35,23 @@ impl WindowLink {
         if let Ok(mut input) = self.input.lock() {
             let _ = writeln!(input, "{}", message.to_line());
         }
+    }
+
+    /// Sends the clipboard history. If an older one still waits, only this one arrives.
+    pub fn send_history(&self, key: Key, entries: Vec<Entry>) {
+        if let Ok(mut waiting) = self.history.lock() {
+            *waiting = Some((key, entries));
+        }
+        let (input, history) = (self.input.clone(), self.history.clone());
+        thread::spawn(move || {
+            let Ok(input) = input.lock() else {
+                return;
+            };
+            let newest = history.lock().ok().and_then(|mut waiting| waiting.take());
+            if let Some((key, entries)) = newest {
+                let _ = message::write_history(&mut BufWriter::new(&*input), &key, &entries);
+            }
+        });
     }
 
     pub fn send_picture(&self, picture: Picture) {
@@ -83,6 +104,7 @@ pub fn open(kind: &str, handler: Handler) -> Result<WindowLink, String> {
     let link = WindowLink {
         id,
         input: Arc::new(Mutex::new(input)),
+        history: Arc::default(),
     };
     thread::spawn(move || listen(child, handler));
     Ok(link)

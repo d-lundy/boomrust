@@ -27,7 +27,7 @@ use super::{
 use crate::core::{
     command,
     files::{self, Target},
-    message::{FromWindow, ToWindow},
+    message::{Act, FromWindow, ToWindow},
     picture::Picture,
     reading::Found,
     request::Request,
@@ -36,7 +36,7 @@ use crate::core::{
     shortcut::{Keeper, Purpose, Shortcut, Then},
     update,
 };
-use crate::platform::{awake, reader, updates};
+use crate::platform::{awake, history, reader, updates};
 
 enum Capture {
     Idle,
@@ -137,6 +137,7 @@ pub fn run(after_restart: bool, request: Option<Request>) {
 
     use_looks(&loaded.settings);
     awake::start(AWAKE, &loaded.settings);
+    history::start(HISTORY);
     if system::has_wayland() {
         wayland::when_ended(events::quit);
     }
@@ -144,6 +145,7 @@ pub fn run(after_restart: bool, request: Option<Request>) {
     // Dialogs need the event loop, so they wait for it to start.
     run_soon(move || {
         let refused = use_tools(&loaded.settings);
+        history::follow(&loaded.settings);
         report_problem(loaded.problem);
         // The command line is a convenience, so boomrust works without it too.
         if let Err(reason) = requests::listen(|request| run_soon(move || answer(request))) {
@@ -180,6 +182,7 @@ fn use_switches(settings: &Settings) {
     use_looks(settings);
     explain_refused(use_tools(settings));
     awake::follow(settings);
+    history::follow(settings);
 }
 
 fn use_looks(settings: &Settings) {
@@ -267,6 +270,7 @@ fn answer(request: Request) {
         Request::Capture(Then::Choose) => start_capture(),
         Request::Capture(then) => start_capture_for(then),
         Request::Awake(wish) => awake::answer(wish),
+        Request::History => show_history(),
         Request::Edit(path) => {
             if let Some(window) = open_window("file") {
                 window.send(&ToWindow::Open(path));
@@ -289,6 +293,7 @@ fn answer(request: Request) {
 /// Waits for a recording, so that no video is lost.
 fn quit() {
     if !stop_recording(true) {
+        history::end();
         events::quit();
     }
 }
@@ -340,6 +345,10 @@ fn run_command_now(command: Command) {
         Command::PickColor => after(MENU_FADE, || start_capture_for(Then::Color)),
         Command::CopyText => after(MENU_FADE, || start_capture_for(Then::Text)),
         Command::Awake(wish) => awake::answer(wish),
+        Command::History => show_history(),
+        Command::ClearHistory => {
+            history::act(Act::Clear);
+        }
         Command::OpenImage => {
             open_window("open");
         }
@@ -670,7 +679,10 @@ fn capture_for(purpose: Purpose, token: Option<String>) {
         if !settings.is_on(purpose.tool()) {
             return;
         }
-        let (then, delay) = (settings.then_for(purpose), settings.delay_for(purpose));
+        let Some(then) = settings.then_for(purpose) else {
+            return show_history();
+        };
+        let delay = settings.delay_for(purpose);
         let is_idle =
             with_app(|app| matches!(app.capture, Capture::Idle) && app.recording.is_none());
         // The shortcut also stops a recording or a countdown, and that at once.
@@ -699,7 +711,7 @@ fn open_window(kind: &'static str) -> Option<WindowLink> {
         kind => (kind, ToWindow::ComeForward),
     };
     // One settings window is enough.
-    let only_one = matches!(kind, "settings" | "welcome");
+    let only_one = matches!(kind, "settings" | "welcome" | "history");
     let open = with_app(|app| {
         let mut open = app.windows.iter().filter(|_| only_one);
         let window = open.find(|(_, open)| *open == kind);
@@ -807,6 +819,16 @@ fn window_message(id: u32, message: FromWindow) {
         FromWindow::Saved(ref path) => picture_is_out(Some(path.clone())),
         FromWindow::Copied => return picture_is_out(None),
         FromWindow::Update(wish) => return updates::answer(wish),
+        FromWindow::History(act) => {
+            let refused = history::act(act);
+            with_app(|app| {
+                let window = app.windows.iter().find(|(window, _)| window.id == id);
+                if let (Some((window, _)), Some(reason)) = (window, refused) {
+                    window.send(&ToWindow::HistoryRefused(reason));
+                }
+            });
+            return;
+        }
         _ => {}
     }
     with_app(|app| match message {
@@ -824,6 +846,7 @@ fn window_message(id: u32, message: FromWindow) {
         | FromWindow::SettingsChanged
         | FromWindow::Copied
         | FromWindow::Update(_)
+        | FromWindow::History(_)
         | FromWindow::Pin => {}
     });
 }
@@ -865,6 +888,39 @@ fn restart() {
 
 // Updates
 
+/// Shows what was copied before.
+fn show_history() {
+    if with_app(|app| matches!(app.capture, Capture::Selecting(_))) == Some(true) {
+        return;
+    }
+    if let Some(reason) = history::problem() {
+        return (HISTORY.failed)(reason);
+    }
+    if let Some(window) = open_window("history")
+        && let Some((key, entries)) = history::list()
+    {
+        window.send_history(key, entries);
+    }
+}
+
+const HISTORY: history::Host = history::Host {
+    run_soon: |work| run_soon(work),
+    changed: || {
+        let window = with_app(|app| {
+            let mut open = app.windows.iter();
+            let window = open.find(|(_, kind)| *kind == "history");
+            window.map(|(window, _)| window.clone())
+        });
+        if let Some(Some(window)) = window {
+            match history::list() {
+                Some((key, entries)) => window.send_history(key, entries),
+                None => window.send(&ToWindow::Close),
+            }
+        }
+    },
+    failed: |reason| say("The clipboard history can't run", reason),
+};
+
 const AWAKE: awake::Host = awake::Host {
     show: |awake| {
         with_app(|app| app.tray.show_awake(awake));
@@ -892,8 +948,8 @@ const UPDATES: updates::Host = updates::Host {
                 // These two hold nothing of the user's, and close with the icon.
                 || app.windows.iter().any(|(_, kind)| !matches!(*kind, "settings" | "welcome"))
         });
-        // A restart would also let the computer sleep.
-        is_busy != Some(false) || dialog::is_open() || awake::is_running()
+        // A restart would also let the computer sleep, and forget what was copied.
+        is_busy != Some(false) || dialog::is_open() || awake::is_running() || history::has_entries()
     },
     show: |stage| {
         with_app(|app| {

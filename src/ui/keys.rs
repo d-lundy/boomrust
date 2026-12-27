@@ -43,6 +43,12 @@ actions!(
         CopyLetters,
         CutLetters,
         PasteLetters,
+        MarkNext,
+        MarkPrevious,
+        CopyMarked,
+        CopyPlain,
+        PinMarked,
+        RemoveMarked,
     ]
 );
 
@@ -78,6 +84,9 @@ const EDITOR: Option<&str> = Some("Editor");
 const IDLE: Option<&str> = Some("Idle");
 const CANVAS: Option<&str> = Some("Canvas && Resting");
 const TYPING: Option<&str> = Some("Typing");
+/// The window with what was copied, and its search field.
+pub const HISTORY: &str = "History";
+pub const SEARCH: &str = "Search";
 /// These also work while the panel with all keys is open.
 const EDITOR_OR_KEYS: Option<&str> = Some("Editor || Keys");
 const IDLE_OR_KEYS: Option<&str> = Some("Idle || Keys");
@@ -237,46 +246,72 @@ pub fn bind(cx: &mut App) {
         "alt-shift-up" 0 -10 true "alt-shift-down" 0 10 true
     }
 
+    // Escape closes the window from everywhere. The others belong to the field, because Return on a
+    // button presses that.
+    bindings.push(KeyBinding::new("escape", CloseWindow, Some(HISTORY)));
+    macro_rules! searching {
+        ($($key:literal => $action:expr,)*) => {
+            $(bindings.push(KeyBinding::new(native($key), $action, Some(SEARCH)));)*
+        };
+    }
+    searching! {
+        "down" => MarkNext,
+        "up" => MarkPrevious,
+        "enter" => CopyMarked,
+        "shift-enter" => CopyPlain,
+        "cmd-p" => PinMarked,
+        "cmd-backspace" => RemoveMarked,
+    }
+
+    // The same in a text on a picture, which has several lines.
     macro_rules! typing {
         ($($key:literal => $action:expr,)*) => {
             $(bindings.push(KeyBinding::new(native($key), $action, TYPING));)*
         };
     }
+    macro_rules! both {
+        ($($key:literal => $action:expr,)*) => {
+            typing! { $($key => $action,)* }
+            searching! { $($key => $action,)* }
+        };
+    }
     // Later bindings win, so these take ⌘C and ⌘A from the picture while the user types.
     typing! {
-        "backspace" => Backspace,
-        "shift-backspace" => Backspace,
-        "delete" => DeleteForward,
         "enter" => NewLine,
         "shift-enter" => NewLine,
         "cmd-enter" => Cancel,
+        "up" => Go(Move::Up, false),
+        "down" => Go(Move::Down, false),
+        "shift-up" => Go(Move::Up, true),
+        "shift-down" => Go(Move::Down, true),
+        "cmd-up" => Go(Move::Start, false),
+        "cmd-down" => Go(Move::End, false),
+        "cmd-shift-up" => Go(Move::Start, true),
+        "cmd-shift-down" => Go(Move::End, true),
+    }
+    both! {
+        "backspace" => Backspace,
+        "shift-backspace" => Backspace,
+        "delete" => DeleteForward,
         "cmd-a" => SelectAll,
         "cmd-c" => CopyLetters,
         "cmd-x" => CutLetters,
         "cmd-v" => PasteLetters,
         "left" => Go(Move::Left, false),
         "right" => Go(Move::Right, false),
-        "up" => Go(Move::Up, false),
-        "down" => Go(Move::Down, false),
         "shift-left" => Go(Move::Left, true),
         "shift-right" => Go(Move::Right, true),
-        "shift-up" => Go(Move::Up, true),
-        "shift-down" => Go(Move::Down, true),
         "home" => Go(Move::LineStart, false),
         "end" => Go(Move::LineEnd, false),
         "cmd-left" => Go(Move::LineStart, false),
         "cmd-right" => Go(Move::LineEnd, false),
-        "cmd-up" => Go(Move::Start, false),
-        "cmd-down" => Go(Move::End, false),
         "cmd-shift-left" => Go(Move::LineStart, true),
         "cmd-shift-right" => Go(Move::LineEnd, true),
-        "cmd-shift-up" => Go(Move::Start, true),
-        "cmd-shift-down" => Go(Move::End, true),
     }
     if !cfg!(target_os = "macos") {
         // What people expect there on top of that.
         bindings.push(KeyBinding::new("ctrl-y", Redo, EDITOR));
-        typing! {
+        both! {
             "ctrl-left" => Go(Move::WordLeft, false),
             "ctrl-right" => Go(Move::WordRight, false),
             "ctrl-shift-left" => Go(Move::WordLeft, true),
@@ -318,14 +353,23 @@ pub fn symbols(key: &str) -> SharedString {
     words::keys(control, is_held("alt"), is_held("shift"), command, &last).into()
 }
 
+/// The keys of the window with what was copied, for tooltips.
+const HISTORY_HINTS: [(&str, &str); 3] = [
+    ("Pin", "cmd-p"),
+    ("Unpin", "cmd-p"),
+    ("Remove", "cmd-backspace"),
+];
+
 /// A command's name with its key, for a tooltip.
 pub fn hint(name: &'static str) -> SharedString {
     let command = COMMANDS
         .iter()
         .flat_map(|(_, commands)| *commands)
-        .find(|command| command.name == name);
-    match command {
-        Some(command) => format!("{name}  {}", symbols(command.keys[0])).into(),
+        .find(|command| command.name == name)
+        .map(|command| command.keys[0]);
+    let of_history = || HISTORY_HINTS.iter().find(|(other, _)| *other == name);
+    match command.or_else(|| of_history().map(|(_, key)| *key)) {
+        Some(key) => format!("{name}  {}", symbols(key)).into(),
         None => name.into(),
     }
 }

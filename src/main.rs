@@ -26,6 +26,11 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         }
+        ["--keep-copy"] => {
+            if !platform::history::keep() {
+                return ExitCode::FAILURE;
+            }
+        }
         #[cfg(any(target_os = "linux", windows))]
         ["--record", order, path] => {
             if !platform::recorder::run(order, path) {

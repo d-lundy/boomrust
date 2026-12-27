@@ -1,118 +1,51 @@
-//! The clipboard of desktops with `data-control`, which works without a window. GNOME has none of
+//! The clipboard of desktops that have `data-control`, which works without a window. GNOME has none of
 //! that, but passes on what is copied through its X11 support.
 
 use std::{
     fs::File,
-    io::{Read, Write},
+    io::Read,
     os::fd::{AsFd, OwnedFd},
     time::Duration,
 };
 
-use wayland_client::{
-    Connection, Dispatch, EventQueue, QueueHandle, event_created_child,
-    globals::{GlobalListContents, registry_queue_init},
-    protocol::{
-        wl_registry::{self, WlRegistry},
-        wl_seat::{self, WlSeat},
-    },
-};
-use wayland_protocols_wlr::data_control::v1::client::{
-    zwlr_data_control_device_v1::{self, ZwlrDataControlDeviceV1},
-    zwlr_data_control_manager_v1::{self, ZwlrDataControlManagerV1},
-    zwlr_data_control_offer_v1::{self, ZwlrDataControlOfferV1},
-    zwlr_data_control_source_v1::{self, ZwlrDataControlSourceV1},
+use crate::{
+    core::{clip::Clip, files},
+    platform::linux::clipboard::{Get, Offer},
 };
 
-use super::{failed, silent};
-use crate::core::files;
-
-#[derive(Default)]
-struct State {
-    /// What is copied, and in which formats.
-    copied: Option<ZwlrDataControlOfferV1>,
-    offers: Vec<(ZwlrDataControlOfferV1, Vec<String>)>,
-    /// What this process gives to others.
-    bytes: Vec<u8>,
-    /// Something else was copied.
-    is_over: bool,
-}
-
-struct Board {
-    connection: Connection,
-    queue: EventQueue<State>,
-    manager: ZwlrDataControlManagerV1,
-    device: ZwlrDataControlDeviceV1,
-    state: State,
-}
-
-/// `None` if this desktop has no such clipboard.
-fn connect() -> Option<Board> {
-    let connection = Connection::connect_to_env().ok()?;
-    let (globals, queue) = registry_queue_init::<State>(&connection).ok()?;
-    let handle = queue.handle();
-    let manager: ZwlrDataControlManagerV1 = globals.bind(&handle, 1..=2, ()).ok()?;
-    let seat: WlSeat = globals.bind(&handle, 1..=1, ()).ok()?;
-    let device = manager.get_data_device(&seat, &handle, ());
-    Some(Board {
-        connection,
-        queue,
-        manager,
-        device,
-        state: State::default(),
-    })
-}
+mod ext;
+mod wlr;
 
 /// Hands over the bytes until something else is copied. `ready` runs once others can ask.
 /// `None` if this desktop has no such clipboard.
-pub fn serve(kinds: &[&str], bytes: &[u8], ready: impl Fn()) -> Option<Result<(), String>> {
-    let mut board = connect()?;
-    board.state.bytes = bytes.to_vec();
-    let source = board.manager.create_data_source(&board.queue.handle(), ());
-    for kind in kinds {
-        source.offer((*kind).to_owned());
-    }
-    board.device.set_selection(Some(&source));
-    let mut wait = move || {
-        board.queue.roundtrip(&mut board.state).map_err(failed)?;
-        ready();
-        while !board.state.is_over {
-            board
-                .queue
-                .blocking_dispatch(&mut board.state)
-                .map_err(failed)?;
-        }
-        Ok(())
-    };
-    Some(wait())
+pub fn serve(offers: &[Offer], ready: impl Fn()) -> Option<Result<(), String>> {
+    ext::serve(offers, &ready).or_else(|| wlr::serve(offers, &ready))
 }
 
 /// What is copied, in the first of these formats that there is. The outer `None` means that this
 /// desktop has no such clipboard.
 pub fn read(kinds: &[&str]) -> Option<Result<Option<Vec<u8>>, String>> {
-    let mut board = connect()?;
-    if board.queue.roundtrip(&mut board.state).is_err() {
-        return None;
+    ext::read(kinds).or_else(|| wlr::read(kinds))
+}
+
+/// Lets `choose` take what it wants. All of it belongs to one copy, even if something else is copied
+/// meanwhile. `None` if this desktop has no such clipboard.
+pub fn copied(choose: impl Fn(&[String], &mut Get) -> Clip) -> Option<Clip> {
+    ext::copied(&choose).or_else(|| wlr::copied(&choose))
+}
+
+/// Whether this desktop tells a program without a window what is copied.
+pub fn exists() -> bool {
+    ext::exists() || wlr::exists()
+}
+
+/// Calls `work` each time something is copied, until the other end of `stop` is closed. Tells `ready`
+/// whether it listens.
+pub fn watch(stop: &impl AsFd, ready: impl FnOnce(bool), work: impl Fn()) {
+    match ext::exists() {
+        true => ext::watch(stop, ready, work),
+        false => wlr::watch(stop, ready, work),
     }
-    let state = &board.state;
-    let offered = state.copied.as_ref().and_then(|copied| {
-        let mut offers = state.offers.iter();
-        offers.find(|(offer, _)| offer == copied)
-    });
-    let Some((offer, known)) = offered else {
-        return Some(Ok(None));
-    };
-    let Some(kind) = kinds.iter().find(|kind| known.iter().any(|k| k == *kind)) else {
-        return Some(Ok(None));
-    };
-    let read = || {
-        let (reader, writer) = std::io::pipe().map_err(|error| files::reason(&error))?;
-        offer.receive((*kind).to_owned(), writer.as_fd());
-        board.connection.flush().map_err(failed)?;
-        // Only the other program has it open now, so the end comes when it is done.
-        drop(writer);
-        all_of(OwnedFd::from(reader))
-    };
-    Some(read().map(Some))
 }
 
 /// Reads until the end, but does not wait for a program that hangs.
@@ -143,93 +76,4 @@ fn all_of(from: OwnedFd) -> Result<Vec<u8>, String> {
             return Err("What is copied is too large.".into());
         }
     }
-}
-
-impl Dispatch<WlRegistry, GlobalListContents> for State {
-    fn event(
-        _: &mut Self,
-        _: &WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<ZwlrDataControlDeviceV1, ()> for State {
-    fn event(
-        state: &mut Self,
-        _: &ZwlrDataControlDeviceV1,
-        event: zwlr_data_control_device_v1::Event,
-        (): &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        use zwlr_data_control_device_v1::Event;
-        match event {
-            Event::DataOffer { id } => state.offers.push((id, Vec::new())),
-            Event::Selection { id } => {
-                state.copied = id;
-                let copied = state.copied.clone();
-                state.offers.retain(|(offer, _)| {
-                    let is_it = Some(offer) == copied.as_ref();
-                    if !is_it {
-                        offer.destroy();
-                    }
-                    is_it
-                });
-            }
-            Event::Finished => state.is_over = true,
-            _ => {}
-        }
-    }
-
-    event_created_child!(State, ZwlrDataControlDeviceV1, [
-        zwlr_data_control_device_v1::EVT_DATA_OFFER_OPCODE => (ZwlrDataControlOfferV1, ()),
-    ]);
-}
-
-impl Dispatch<ZwlrDataControlOfferV1, ()> for State {
-    fn event(
-        state: &mut Self,
-        offer: &ZwlrDataControlOfferV1,
-        event: zwlr_data_control_offer_v1::Event,
-        (): &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let zwlr_data_control_offer_v1::Event::Offer { mime_type } = event
-            && let Some((_, kinds)) = state.offers.iter_mut().find(|(known, _)| known == offer)
-        {
-            kinds.push(mime_type);
-        }
-    }
-}
-
-impl Dispatch<ZwlrDataControlSourceV1, ()> for State {
-    fn event(
-        state: &mut Self,
-        _: &ZwlrDataControlSourceV1,
-        event: zwlr_data_control_source_v1::Event,
-        (): &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match event {
-            zwlr_data_control_source_v1::Event::Send { fd, .. } => {
-                let bytes = state.bytes.clone();
-                // A program that reads slowly must not keep others waiting.
-                std::thread::spawn(move || File::from(fd).write_all(&bytes));
-            }
-            zwlr_data_control_source_v1::Event::Cancelled => state.is_over = true,
-            _ => {}
-        }
-    }
-}
-
-silent! {
-    State:
-    WlSeat, wl_seat;
-    ZwlrDataControlManagerV1, zwlr_data_control_manager_v1;
 }

@@ -13,10 +13,12 @@ use super::outside::{Answer, Outside};
 use crate::{
     core::{
         files::{Format, LocalTime},
+        history::Look,
         message::FromWindow,
         picture::Picture,
         settings::SettingsFile,
         shortcut::{Keeper, Shortcut},
+        vault::Key,
     },
     platform::permission::Permission,
 };
@@ -27,6 +29,9 @@ pub struct StandIn {
     pub copied: RefCell<Vec<Picture>>,
     pub pinned: RefCell<Vec<Picture>>,
     pub copied_text: RefCell<Vec<String>>,
+    /// The last text was copied with this.
+    pub look: RefCell<Option<Look>>,
+    pub history_problem: RefCell<Option<&'static str>>,
     /// What the user picks in the save dialog.
     pub save_as: RefCell<Option<PathBuf>>,
     /// The folder that the save dialog started in.
@@ -52,6 +57,8 @@ impl StandIn {
             copied: RefCell::default(),
             pinned: RefCell::default(),
             copied_text: RefCell::default(),
+            look: RefCell::default(),
+            history_problem: RefCell::default(),
             save_as: RefCell::default(),
             asked_in: RefCell::default(),
             command: RefCell::default(),
@@ -74,6 +81,13 @@ impl StandIn {
         }
         Ok(())
     }
+}
+
+/// Only even numbers have one.
+fn preview(id: u64) -> Option<Picture> {
+    let rgba = [id as u8, 0, 0, 255].repeat(4);
+    id.is_multiple_of(2)
+        .then(|| Picture::new(2, 2, rgba).ok())?
 }
 
 impl Outside for StandIn {
@@ -108,6 +122,31 @@ impl Outside for StandIn {
     fn copy_text(&self, text: &str) -> Result<(), String> {
         self.copied_text.borrow_mut().push(text.into());
         self.result()
+    }
+
+    fn copy_with_look(&self, text: &str, look: Option<&Look>) -> Result<(), String> {
+        *self.look.borrow_mut() = look.cloned();
+        self.copy_text(text)
+    }
+
+    fn kept_picture(&self, _: &Key, id: u64) -> Option<Picture> {
+        preview(id)
+    }
+
+    fn preview(&self) -> fn(&Key, u64) -> Option<Picture> {
+        |_, id| preview(id)
+    }
+
+    fn history_problem(&self) -> Option<&'static str> {
+        *self.history_problem.borrow()
+    }
+
+    fn history_advice(&self) -> Option<&'static str> {
+        None
+    }
+
+    fn now(&self) -> u64 {
+        1_000_000
     }
 
     fn recognize(&self) -> fn(&Picture) -> Result<String, String> {

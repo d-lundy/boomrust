@@ -3,6 +3,7 @@
 mod controls;
 mod editor;
 mod frame;
+mod history;
 pub(crate) mod icons;
 mod keys;
 mod motion;
@@ -12,6 +13,7 @@ mod permission_field;
 #[cfg(any(target_os = "linux", test))]
 mod question;
 mod scene;
+mod search_field;
 mod settings;
 mod shortcut_field;
 #[cfg(test)]
@@ -21,16 +23,19 @@ mod tests;
 mod tools;
 mod welcome;
 
-use std::{io::stdin, rc::Rc};
+use std::{io::stdin, rc::Rc, sync::Arc};
 
 use gpui::{
-    App, AsyncApp, Bounds, Context, PathPromptOptions, Pixels, QuitMode, Size, Task,
+    App, AsyncApp, Bounds, Context, PathPromptOptions, Pixels, QuitMode, RenderImage, Size, Task,
     TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions, point, prelude::*, px,
     size,
 };
 
+use image::{Frame, RgbaImage};
+
 use self::{
     editor::Editor,
+    history::HistoryWindow,
     outside::{Computer, Shared},
     settings::SettingsWindow,
     welcome::Welcome,
@@ -38,9 +43,11 @@ use self::{
 use crate::{
     core::{
         files,
+        history::Entry,
         message::{self, ToWindow},
         picture::Picture,
         request::Request,
+        vault::Key,
         words,
     },
     platform::{self, dialog},
@@ -91,20 +98,48 @@ pub fn run(kind: &str) {
                     size(px(720.0), px(640.0)),
                     cx,
                     move |window, cx| SettingsWindow::new(outside, kind == "tools", window, cx),
-                    SettingsWindow::hear,
+                    |view, news, cx| {
+                        if let News::Message(message) = news {
+                            view.hear(message, cx);
+                        }
+                    },
+                ),
+                "history" => open_panel(
+                    "Clipboard History",
+                    size(px(history::WIDTH), px(history::HEIGHT)),
+                    cx,
+                    |window, cx| HistoryWindow::new(outside, window, cx),
+                    |view, news, cx| match news {
+                        News::Message(message) => view.hear(message, cx),
+                        News::History(key, entries) => view.show(key, entries, cx),
+                    },
                 ),
                 "welcome" => open_panel(
                     "Welcome to boomrust",
                     size(px(520.0), px(welcome::height(&outside))),
                     cx,
                     |window, cx| Welcome::new(outside, window, cx),
-                    Welcome::hear,
+                    |view, news, cx| {
+                        if let News::Message(message) = news {
+                            view.hear(message, cx);
+                        }
+                    },
                 ),
                 _ => cx.quit(),
             }
         });
     #[cfg(windows)]
     platform::graphics::forget();
+}
+
+/// GPUI takes sRGB, like the picture has, but with blue first.
+fn to_texture(width: u32, height: u32, rgba: &[u8]) -> Arc<RenderImage> {
+    let mut pixels = rgba.to_vec();
+    for pixel in pixels.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
+    }
+    let image = RgbaImage::from_raw(width, height, pixels).expect("tiles have four bytes a pixel");
+    Arc::new(RenderImage::new([Frame::new(image)]))
 }
 
 /// Opens the editor once there is a picture, or quits if there will be none.
@@ -205,13 +240,36 @@ fn come_to_front(cx: &mut App) {
     }
 }
 
+/// What the menu bar process sends to a small window.
+enum News {
+    Message(ToWindow),
+    History(Key, Vec<Entry>),
+}
+
+/// Waits for it. `None` at the end.
+fn next_news() -> Option<News> {
+    let mut input = stdin().lock();
+    loop {
+        let line = message::read_line(&mut input)?;
+        match ToWindow::from_line(&line) {
+            Some(ToWindow::History) => {
+                let (key, entries) = message::read_history(&mut input)?;
+                return Some(News::History(key, entries));
+            }
+            Some(message) => return Some(News::Message(message)),
+            // From another version, perhaps.
+            None => {}
+        }
+    }
+}
+
 /// Opens a small window that listens to the menu bar process.
 fn open_panel<V: Render>(
     title: &'static str,
     size: Size<Pixels>,
     cx: &mut App,
     build: impl FnOnce(&mut Window, &mut Context<V>) -> V + 'static,
-    hear: fn(&mut V, ToWindow, &mut Context<V>),
+    hear: fn(&mut V, News, &mut Context<V>),
 ) {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(place(size, cx))),
@@ -230,25 +288,24 @@ fn open_panel<V: Render>(
         let handle = window.window_handle();
         cx.spawn(async move |cx| {
             loop {
-                let line = cx
-                    .background_executor()
-                    .spawn(async { message::read_line(&mut stdin().lock()) });
-                let Some(line) = line.await else {
+                let news = cx.background_executor().spawn(async { next_news() });
+                let Some(news) = news.await else {
                     // Without the menu bar process this window can do nothing.
                     cx.update(|cx| cx.quit());
                     return;
                 };
-                if let Some(message) = ToWindow::from_line(&line) {
-                    if matches!(message, ToWindow::ComeForward | ToWindow::ShowTools) {
-                        let _ = handle.update(cx, |_, window, cx| {
-                            window.activate_window();
-                            come_to_front(cx);
-                        });
-                        #[cfg(windows)]
-                        dialog::bring_window_forward();
-                    }
-                    let _ = listener.update(cx, |view, cx| hear(view, message, cx));
+                if matches!(
+                    news,
+                    News::Message(ToWindow::ComeForward | ToWindow::ShowTools)
+                ) {
+                    let _ = handle.update(cx, |_, window, cx| {
+                        window.activate_window();
+                        come_to_front(cx);
+                    });
+                    #[cfg(windows)]
+                    dialog::bring_window_forward();
                 }
+                let _ = listener.update(cx, |view, cx| hear(view, news, cx));
             }
         })
         .detach();

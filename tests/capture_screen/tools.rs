@@ -9,6 +9,7 @@ use std::{
 };
 
 use boomrust::core::{
+    picture::Picture,
     settings::{Change, SettingsFile, Switch},
     shortcut::{Purpose, Shortcut},
 };
@@ -18,6 +19,7 @@ const CAPTURE: &str = "cmd+ctrl+alt+shift+f19";
 const RECORD: &str = "cmd+ctrl+alt+shift+f20";
 const COLOR: &str = "cmd+ctrl+alt+shift+f18";
 const TEXT: &str = "cmd+ctrl+alt+shift+f17";
+const HISTORY: &str = "cmd+ctrl+alt+shift+f16";
 
 struct Running(Child);
 
@@ -34,13 +36,35 @@ const WITH_SHORTCUTS: usize = Switch::TOOLS.len() - 1;
 /// Which are on, in the order of `Switch::TOOLS`.
 type Mix = [bool; WITH_SHORTCUTS];
 
+/// It has this folder only while it is on, and looks at the clipboard only then.
+const HISTORY_FOLDER: &str = "clipboard";
+
 fn turn(file: &SettingsFile, mix: Mix) {
     for (tool, on) in Switch::TOOLS.into_iter().zip(mix) {
         file.save(&Change::Switch(tool, on)).unwrap();
     }
 }
 
+fn wait_until(what: &str, mut is_done: impl FnMut() -> bool) {
+    for _ in 0..200 {
+        if is_done() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    panic!("waited too long for {what}");
+}
+
 fn start(program: &str, folder: &Path) -> (Running, Receiver<String>) {
+    start_and_hear(program, folder, "in use: ")
+}
+
+/// Hears what it says after `topic`.
+fn start_and_hear(
+    program: &str,
+    folder: &Path,
+    topic: &'static str,
+) -> (Running, Receiver<String>) {
     let mut child = Command::new(program)
         .env("BOOMRUST_DATA", folder)
         .env("BOOMRUST_TIMING", "1")
@@ -51,7 +75,7 @@ fn start(program: &str, folder: &Path) -> (Running, Receiver<String>) {
     let (sender, said) = channel();
     std::thread::spawn(move || {
         for line in lines.map_while(Result::ok) {
-            if let Some((_, rest)) = line.split_once("in use: ") {
+            if let Some((_, rest)) = line.split_once(topic) {
                 let _ = sender.send(rest.to_owned());
             }
         }
@@ -70,6 +94,7 @@ pub fn check(program: &str, each: usize, listeners: usize) {
         (Purpose::Record, RECORD),
         (Purpose::Color, COLOR),
         (Purpose::Text, TEXT),
+        (Purpose::History, HISTORY),
     ] {
         let keys = keys.parse::<Shortcut>().unwrap();
         file.save(&Change::Shortcut(purpose, Some(keys))).unwrap();
@@ -78,9 +103,16 @@ pub fn check(program: &str, each: usize, listeners: usize) {
         let line = said.recv_timeout(Duration::from_secs(30));
         // Each of them has one.
         let count = mix.into_iter().filter(|on| *on).count();
-        let listeners = if count > 0 { listeners } else { 0 };
+        // The clipboard history is the last one. It needs no screen.
+        let listeners = match mix {
+            [false, false, false, false, false] => 0,
+            [false, false, false, false, true] => listeners.min(1),
+            _ => listeners,
+        };
         let right = format!("{} shortcuts, {listeners} listeners", each * count);
         assert_eq!(line, Ok(right), "{mix:?}");
+        let has_folder = || folder.path().join(HISTORY_FOLDER).exists();
+        wait_until("the clipboard history", || has_folder() == mix[4]);
     };
     file.save(&Change::Switch(Switch::KeepAwake, true)).unwrap();
     // From the start.
@@ -104,6 +136,89 @@ pub fn check(program: &str, each: usize, listeners: usize) {
     println!(
         "ok: tools are turned on and off while it runs, and nothing listens for one that is off"
     );
+}
+
+/// Copies things while the real program keeps a history. `copy_secret` copies a text the way a password
+/// manager does, where the test can.
+pub fn clipboard_history(
+    program: &str,
+    copy_text: impl Fn(&str),
+    copy_picture: impl Fn(&Picture),
+    copy_secret: Option<&dyn Fn(&str)>,
+) {
+    let folder = tempfile::tempdir().unwrap();
+    let kept = folder.path().join(HISTORY_FOLDER);
+    let files = || std::fs::read_dir(&kept).map_or(0, |files| files.count());
+    let file = SettingsFile::new(folder.path().join("settings.toml"));
+    file.create().unwrap();
+    turn(&file, [false, false, false, false, true]);
+    file.save(&Change::Switch(Switch::Updates, false)).unwrap();
+    // What a crash left behind goes away.
+    std::fs::create_dir(&kept).unwrap();
+    std::fs::write(kept.join("7.picture"), "old").unwrap();
+    copy_text("from before");
+    let topic = "history: ";
+    let (running, said) = start_and_hear(program, folder.path(), topic);
+    let next = |said: &Receiver<String>| said.recv_timeout(Duration::from_secs(30));
+    let is = |entries: u32, pictures: u32| Ok(format!("{entries} entries, {pictures} pictures"));
+    assert_eq!(next(&said), is(0, 0), "what was there before is not kept");
+    assert_eq!(files(), 0);
+    copy_text("one");
+    assert_eq!(next(&said), is(1, 0));
+    if let Some(copy_secret) = copy_secret {
+        copy_secret("a password");
+        let more = said.recv_timeout(Duration::from_secs(3));
+        assert!(more.is_err(), "a secret is not kept: {more:?}");
+    }
+    copy_text("two");
+    assert_eq!(next(&said), is(2, 0));
+    copy_text("one");
+    assert_eq!(next(&said), is(2, 0), "the same text is there only once");
+
+    let picture = Picture::new(400, 300, [200, 40, 20, 255].repeat(400 * 300)).unwrap();
+    copy_picture(&picture);
+    assert_eq!(next(&said), is(3, 1));
+    assert_eq!(files(), 2, "the picture and a small one");
+    for file in std::fs::read_dir(&kept).unwrap() {
+        let bytes = std::fs::read(file.unwrap().path()).unwrap();
+        let shows = bytes
+            .windows(4)
+            .any(|part| part == b"\x89PNG" || part == b"IHDR");
+        assert!(!shows, "pictures are encrypted");
+    }
+
+    // Off means that nothing is left, and nothing new is kept.
+    let ask = |word: &str| {
+        let mut command = Command::new(program);
+        let command = command.arg(word).env("BOOMRUST_DATA", folder.path());
+        assert!(command.status().unwrap().success());
+    };
+    file.save(&Change::Switch(Switch::ClipboardHistory, false))
+        .unwrap();
+    ask("settings");
+    assert_eq!(next(&said), is(0, 0));
+    assert!(!kept.exists());
+    copy_text("three");
+    let more = said.recv_timeout(Duration::from_secs(2));
+    assert!(more.is_err(), "nothing is kept while it is off: {more:?}");
+
+    file.save(&Change::Switch(Switch::ClipboardHistory, true))
+        .unwrap();
+    ask("settings");
+    assert_eq!(next(&said), is(0, 0));
+    copy_picture(&picture);
+    assert_eq!(next(&said), is(1, 1));
+    // Quitting forgets everything too. After a crash, the next start does.
+    if cfg!(target_os = "linux") {
+        ask("quit");
+        wait_until("the files to be deleted", || !kept.exists());
+    }
+    drop(running);
+    let (running, said) = start_and_hear(program, folder.path(), topic);
+    assert_eq!(next(&said), is(0, 0));
+    assert_eq!(files(), 0);
+    drop(running);
+    println!("ok: what is copied is kept until the end, encrypted, and secrets never are");
 }
 
 /// Keeps the computer awake with the real program. `list` asks the system what the process with this

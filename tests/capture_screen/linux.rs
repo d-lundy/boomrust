@@ -37,7 +37,7 @@ use x11rb::protocol::xproto::{
 };
 use x11rb::{connection::Connection as _, wrapper::ConnectionExt as _};
 
-use super::hands::{C, CONTROL, E, ENTER, ESCAPE, Hands, P, R, RIGHT, S, SHIFT, TAB, W, X};
+use super::hands::{C, CONTROL, DOWN, E, ENTER, ESCAPE, Hands, P, R, RIGHT, S, SHIFT, TAB, W, X};
 
 #[path = "recording.rs"]
 mod recording;
@@ -1107,6 +1107,93 @@ fn keep_awake(program: &mut Program) {
     println!("ok: the system knows that boomrust keeps the computer awake, and when it is over");
 }
 
+/// Copies something, like another program would.
+fn copy(kind: &str, bytes: &[u8]) {
+    use std::io::{BufRead, Write};
+    let mut child = Command::new(program())
+        .args(["--serve-clipboard", kind])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(bytes).unwrap();
+    let mut line = String::new();
+    let mut output = std::io::BufReader::new(child.stdout.take().unwrap());
+    output.read_line(&mut line).unwrap();
+    assert_eq!(line, "ready\n");
+    // It ends when something else is copied.
+    std::thread::spawn(move || child.wait());
+}
+
+/// Finds an old copy in the window and copies it again, with the keyboard only.
+fn clipboard_history(desktop: &Desktop) {
+    if let Some(problem) = boomrust::platform::clipboard_watch::problem() {
+        println!("skipped: the clipboard history, because: {problem}");
+        return;
+    }
+    let text = |text: &str| copy("text", text.as_bytes());
+    let picture = |picture: &Picture| {
+        copy("picture", &files::encode(picture, Format::Png, 0).unwrap());
+    };
+    super::tools::clipboard_history(&program(), text, picture, None);
+
+    let folder = tempfile::tempdir().unwrap();
+    let file = SettingsFile::new(folder.path().join("settings.toml"));
+    file.create().unwrap();
+    for tool in Switch::TOOLS {
+        let on = tool == Switch::ClipboardHistory;
+        file.save(&Change::Switch(tool, on)).unwrap();
+    }
+    let program = Program {
+        child: Program::spawn(folder.path()),
+        folder,
+    };
+    let kept = program.folder.path().join("clipboard");
+    wait_until("the clipboard history", || kept.exists());
+    sleep(Duration::from_millis(500));
+    let colors = [40, 90, 200, 255].repeat(300 * 200);
+    for one in ["first of all", "second", "third"] {
+        text(one);
+        sleep(Duration::from_millis(700));
+    }
+    picture(&Picture::new(300, 200, colors).unwrap());
+    wait_until("the picture", || {
+        std::fs::read_dir(&kept).is_ok_and(|files| files.count() == 2)
+    });
+    let see = |name: &str| {
+        program.run(&["history"]);
+        wait_until("the window", || {
+            program.helper("--window history").is_some() && has_window(desktop)
+        });
+        sleep(Duration::from_secs(3));
+        desktop.keep(name);
+    };
+    let gone = || {
+        wait_until("the window to close", || {
+            program.helper("--window history").is_none()
+        });
+        wait_until("the end of the window", || desktop.is_free());
+    };
+    see("6-history");
+    desktop.keys(&[DOWN]);
+    desktop.keys(&[DOWN]);
+    desktop.keys(&[ENTER]);
+    gone();
+    wait_until("the older text", || {
+        clipboard::text().is_some_and(|text| text == "second")
+    });
+    // It is the newest one now, and the picture comes after it.
+    sleep(Duration::from_secs(1));
+    see("6-history-again");
+    desktop.keys(&[DOWN]);
+    desktop.keys(&[ENTER]);
+    gone();
+    wait_until("the picture", || {
+        clipboard::picture().is_ok_and(|picture| picture.size() == (300, 200))
+    });
+    println!("ok: old copies are found and copied again");
+}
+
 fn tray(program: &mut Program) {
     use zbus::connection::Builder;
     let (sender, names) = mpsc::channel();
@@ -1125,10 +1212,10 @@ fn tray(program: &mut Program) {
     };
     let answer = call("GetLayout", (0, -1, Vec::new()));
     let (_, (_, _, lines)): (u32, panel::Layout) = answer.body().deserialize().unwrap();
-    assert_eq!(lines.len(), 17);
+    assert_eq!(lines.len(), 19);
     println!("ok: a panel gets the icon and its menu");
     // The last line is "Quit".
-    let body = (18, "clicked", zbus::Variant::from(0), 0u32);
+    let body = (20, "clicked", zbus::Variant::from(0), 0u32);
     let to = Some(name.as_str());
     let on = Some("com.canonical.dbusmenu");
     // It may be gone before it has answered.
@@ -1244,6 +1331,7 @@ pub fn main() {
     if desktop_keys::keeper() == Keeper::Boomrust {
         super::tools::check(&self::program(), 1, 0);
     }
+    clipboard_history(&desktop);
     if !has_wayland() {
         without_drivers();
     }

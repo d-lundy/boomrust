@@ -29,6 +29,8 @@ pub struct Welcome {
     pub permission: Entity<PermissionField>,
     problem: Option<String>,
     has_tray: bool,
+    /// Why the clipboard history can't work here.
+    no_history: Option<&'static str>,
     settings: Settings,
     /// Whether this boomrust can look for updates.
     has_updates: bool,
@@ -53,6 +55,7 @@ impl Welcome {
         let file = outside.settings_file();
         let problem = file.create().err();
         let has_tray = outside.has_tray();
+        let no_history = outside.history_problem();
         let settings = file.load().settings;
         let field = cx.new(|cx| ShortcutField::new(outside.clone(), true, window, cx));
         // The large keys follow it.
@@ -64,6 +67,7 @@ impl Welcome {
             permission,
             problem: problem.map(|reason| format!("Settings could not be saved: {reason}")),
             has_tray,
+            no_history,
             settings,
             has_updates: outside.has_updates(),
             outside,
@@ -180,6 +184,7 @@ impl Render for Welcome {
             None if tools.recording => "Record a part of the screen",
             None if tools.color_picker => "Pick a color from the screen",
             None if tools.copy_text => "Copy text from the screen",
+            None if tools.clipboard_history => "Find what you copied before",
             None if tools.keep_awake => "Keep the computer awake",
             None => "Turn on what you want to use",
         };
@@ -190,6 +195,10 @@ impl Render for Welcome {
         };
         let text = match sees_windows {
             _ if !tools.any() => "While all tools are off, nothing of them runs.".into(),
+            _ if !tools.use_screen() && tools.clipboard_history => format!(
+                "Copy as usual. Choose Clipboard History in the {menu} to find it again. Everything \
+                 stays on this {computer}, and is forgotten when you quit boomrust."
+            ),
             _ if !tools.use_screen() => {
                 format!("Choose Keep Awake in the {menu}, and for how long.")
             }
@@ -240,9 +249,13 @@ impl Render for Welcome {
                 .clone()
                 .map(|problem| alert(problem, colors).pt(px(12.0))),
         );
-        let list = tools::list(&self.settings, colors, |tool, on| {
-            cx.listener(move |this, _, _, cx| this.set(tool, on, cx))
-        });
+        let list = tools::list(
+            &self.settings,
+            self.no_history,
+            false,
+            colors,
+            |tool, on| cx.listener(move |this, _, _, cx| this.set(tool, on, cx)),
+        );
         sections.push(step("Tools", list));
         if needs_permission || tools.use_screen() && permission::is_needed() {
             sections.push(step("Let boomrust see the screen", self.permission.clone()));

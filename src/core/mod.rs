@@ -2,12 +2,14 @@
 //! `curl` for updates. Tested and fuzzed on its own.
 
 pub mod awake;
+pub mod clip;
 pub mod color;
 pub mod command;
 pub mod document;
 pub mod files;
 pub mod frame;
 pub mod geometry;
+pub mod history;
 pub mod last_areas;
 pub mod mark;
 pub mod message;
@@ -25,6 +27,7 @@ pub mod style;
 pub mod text_edit;
 pub mod tiles;
 pub mod update;
+pub mod vault;
 pub mod view;
 pub mod words;
 

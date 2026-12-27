@@ -212,6 +212,25 @@ pub const SCAN_TEXT: &str = lines!(
     r#"<path d="M7 12h10"/>"#
     r#"<path d="M7 16h6"/>"#
 );
+/// `search`
+pub const SEARCH: &str = lines!(
+    r#"<path d="m21 21-4.34-4.34"/>"#
+    r#"<circle cx="11" cy="11" r="8"/>"#
+);
+/// `link`
+pub const LINK: &str = lines!(
+    r#"<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>"#
+    r#"<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>"#
+);
+/// `clipboard-list`
+pub const CLIPBOARD: &str = lines!(
+    r#"<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/>"#
+    r#"<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>"#
+    r#"<path d="M12 11h4"/>"#
+    r#"<path d="M12 16h4"/>"#
+    r#"<path d="M8 11h.01"/>"#
+    r#"<path d="M8 16h.01"/>"#
+);
 /// `coffee`
 pub const COFFEE: &str = lines!(
     r#"<path d="M10 2v2"/>"#

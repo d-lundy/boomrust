@@ -4,6 +4,7 @@ pub mod capture;
 #[doc(hidden)]
 pub mod capture_screen;
 pub mod clipboard;
+pub mod clipboard_watch;
 pub mod delegate;
 pub mod dialog;
 pub mod install;
@@ -33,7 +34,7 @@ pub mod requests;
 pub mod stay_awake;
 pub mod system;
 pub mod text;
-mod timing;
+pub(super) mod timing;
 mod tray;
 
 use app::on_main_thread;

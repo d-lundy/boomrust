@@ -8,7 +8,6 @@ use gpui::{
     MouseUpEvent, PinchEvent, Pixels, RenderImage, Role, ScrollDelta, ScrollEvent, Stateful,
     Window, canvas, div, fill, outline, prelude::*, px, quad, white,
 };
-use image::{Frame, RgbaImage};
 
 use super::{Backdrop, Drag, Editor, Grab, Tool, panels::COVERED};
 use crate::{
@@ -18,20 +17,13 @@ use crate::{
         settings,
     },
     platform::text::SystemText,
-    ui::controls::{Colors, shade},
+    ui::{
+        controls::{Colors, shade},
+        to_texture,
+    },
 };
 
 const HANDLE: f32 = 10.0;
-
-/// GPUI takes sRGB, like the picture has, but with blue first.
-fn to_texture(width: u32, height: u32, rgba: &[u8]) -> Arc<RenderImage> {
-    let mut pixels = rgba.to_vec();
-    for pixel in pixels.as_chunks_mut::<4>().0 {
-        pixel.swap(0, 2);
-    }
-    let image = RgbaImage::from_raw(width, height, pixels).expect("tiles have four bytes a pixel");
-    Arc::new(RenderImage::new([Frame::new(image)]))
-}
 
 struct Scene {
     /// The frame, with a hole for the picture.

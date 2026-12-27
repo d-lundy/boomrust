@@ -9,9 +9,11 @@ use std::{
 };
 
 use super::{
+    history::{self, Entry},
     picture::{Picture, byte_size},
     shortcut::{Purpose, Shortcut},
     update::{Stage, Wish},
+    vault::Key,
 };
 
 /// From a window to the menu bar.
@@ -38,6 +40,17 @@ pub enum FromWindow {
     Restart,
     /// Do this about a newer version.
     Update(Wish),
+    History(Act),
+}
+
+/// What the user does with the clipboard history. The number is the one of an entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Act {
+    Pin(u64),
+    Unpin(u64),
+    Remove(u64),
+    /// Everything that is not pinned.
+    Clear,
 }
 
 /// From the menu bar to a window.
@@ -60,6 +73,12 @@ pub enum ToWindow {
     ComeForward,
     /// The same, with the page of the tools.
     ShowTools,
+    /// After this line come the key and the list, see `history`.
+    History,
+    /// The tool of this window was turned off.
+    Close,
+    /// Why something could not be done with an entry.
+    HistoryRefused(String),
 }
 
 const LONGEST_LINE: u64 = 16 * 1024;
@@ -108,6 +127,10 @@ impl FromWindow {
             Self::ResumeShortcut => "resume-shortcut".into(),
             Self::Restart => "restart".into(),
             Self::Update(wish) => format!("update {}", wish.key()),
+            Self::History(Act::Pin(id)) => format!("history-pin {id}"),
+            Self::History(Act::Unpin(id)) => format!("history-unpin {id}"),
+            Self::History(Act::Remove(id)) => format!("history-remove {id}"),
+            Self::History(Act::Clear) => "history-clear".into(),
         }
     }
 
@@ -127,6 +150,10 @@ impl FromWindow {
             ("resume-shortcut", "") => Self::ResumeShortcut,
             ("restart", "") => Self::Restart,
             ("update", wish) => Self::Update(Wish::from_key(wish)?),
+            ("history-pin", id) => Self::History(Act::Pin(id.parse().ok()?)),
+            ("history-unpin", id) => Self::History(Act::Unpin(id.parse().ok()?)),
+            ("history-remove", id) => Self::History(Act::Remove(id.parse().ok()?)),
+            ("history-clear", "") => Self::History(Act::Clear),
             _ => return None,
         })
     }
@@ -147,6 +174,9 @@ impl ToWindow {
             Self::Open(path) => format!("open {}", escape(&path.to_string_lossy())),
             Self::ComeForward => "come-forward".into(),
             Self::ShowTools => "show-tools".into(),
+            Self::History => "history".into(),
+            Self::Close => "close".into(),
+            Self::HistoryRefused(reason) => format!("history-refused {}", escape(reason)),
             Self::ShortcutFailed(purpose, reason) => {
                 format!("shortcut-failed {} {}", purpose.key(), escape(reason))
             }
@@ -168,6 +198,9 @@ impl ToWindow {
             ("open", path) if !path.is_empty() => Self::Open(unescape(path).into()),
             ("come-forward", "") => Self::ComeForward,
             ("show-tools", "") => Self::ShowTools,
+            ("history", "") => Self::History,
+            ("close", "") => Self::Close,
+            ("history-refused", reason) => Self::HistoryRefused(unescape(reason)),
             ("shortcut-failed", rest) => {
                 let (purpose, reason) = split(rest);
                 Self::ShortcutFailed(Purpose::from_key(purpose)?, unescape(reason))
@@ -187,6 +220,21 @@ pub fn read_line(from: &mut impl BufRead) -> Option<String> {
         .filter(|_| line.ends_with('\n'))?;
     line.pop();
     Some(line)
+}
+
+/// The key of the pictures, and all entries.
+pub type History = (Key, Vec<Entry>);
+
+/// `ToWindow::History` with all that belongs to it.
+pub fn write_history(to: &mut impl Write, key: &Key, entries: &[Entry]) -> io::Result<()> {
+    writeln!(to, "{}", ToWindow::History.to_line())?;
+    to.write_all(key.bytes())?;
+    history::write(to, entries)
+}
+
+/// What follows after that line. `None` if it is broken.
+pub fn read_history(from: &mut impl Read) -> Option<History> {
+    Some((Key::read(from)?, history::read(from)?))
 }
 
 pub fn write_picture(to: &mut impl Write, picture: &Picture) -> io::Result<()> {
@@ -272,6 +320,10 @@ mod tests {
             FromWindow::ResumeShortcut,
             FromWindow::Restart,
             FromWindow::Update(Wish::Look),
+            FromWindow::History(Act::Pin(7)),
+            FromWindow::History(Act::Unpin(u64::MAX)),
+            FromWindow::History(Act::Remove(0)),
+            FromWindow::History(Act::Clear),
         ] {
             assert_eq!(FromWindow::from_line(&message.to_line()), Some(message));
         }
@@ -285,6 +337,9 @@ mod tests {
             ToWindow::ShortcutFailed(Purpose::Record, "Taken.".into()),
             ToWindow::ComeForward,
             ToWindow::ShowTools,
+            ToWindow::History,
+            ToWindow::Close,
+            ToWindow::HistoryRefused("No\nroom.".into()),
             ToWindow::Open("/a \\n\nb.png".into()),
         ] {
             assert_eq!(ToWindow::from_line(&message.to_line()), Some(message));

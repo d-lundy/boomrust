@@ -7,6 +7,7 @@ pub mod capture;
 #[doc(hidden)]
 pub mod capture_screen;
 pub mod clipboard;
+pub mod clipboard_watch;
 pub mod delegate;
 pub mod desktop_keys;
 pub mod dialog;
@@ -42,7 +43,7 @@ mod shortcuts;
 pub mod stay_awake;
 pub mod system;
 pub mod text;
-mod timing;
+pub(super) mod timing;
 mod tray;
 #[doc(hidden)]
 pub mod wayland;

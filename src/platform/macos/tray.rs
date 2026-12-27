@@ -36,6 +36,9 @@ pub enum Command {
     Record,
     PickColor,
     CopyText,
+    /// Shows what was copied before.
+    History,
+    ClearHistory,
     Awake(Wish),
     OpenImage,
     EditClipboard,
@@ -68,6 +71,8 @@ pub struct Tray {
     record: MenuItem,
     pick_color: MenuItem,
     copy_text: MenuItem,
+    history: MenuItem,
+    clear_history: MenuItem,
     keep_awake: Submenu,
     stop_awake: MenuItem,
     /// Between stopping and the lengths.
@@ -102,6 +107,8 @@ impl Tray {
         let record = item("Record");
         let pick_color = item("Pick a Color");
         let copy_text = item("Copy Text from Screen");
+        let history = item("Clipboard History");
+        let clear_history = item("Clear History");
         let stop_awake = item("Stop");
         let lengths = [
             (item("1 Hour"), Length::Hour),
@@ -119,6 +126,8 @@ impl Tray {
             (record.id().clone(), Command::Record),
             (pick_color.id().clone(), Command::PickColor),
             (copy_text.id().clone(), Command::CopyText),
+            (history.id().clone(), Command::History),
+            (clear_history.id().clone(), Command::ClearHistory),
             (stop_awake.id().clone(), Command::Awake(Wish::Stop)),
             (open.id().clone(), Command::OpenImage),
             (clipboard.id().clone(), Command::EditClipboard),
@@ -183,6 +192,8 @@ impl Tray {
             record,
             pick_color,
             copy_text,
+            history,
+            clear_history,
             keep_awake,
             stop_awake,
             awake_line: PredefinedMenuItem::separator(),
@@ -265,6 +276,9 @@ impl Tray {
         }
         if tools.copy_text {
             items.push(&self.copy_text);
+        }
+        if tools.clipboard_history {
+            items.extend([&self.history as &dyn IsMenuItem, &self.clear_history]);
         }
         if tools.keep_awake {
             items.push(&self.keep_awake);
