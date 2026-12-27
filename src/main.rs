@@ -6,7 +6,10 @@ compile_error!("boomrust runs only on Linux, macOS and Windows");
 use std::{io::Write, path::Path, process::ExitCode};
 
 use boomrust::{
-    core::request::{self, Request},
+    core::{
+        history::Source,
+        request::{self, Request},
+    },
     platform, ui,
 };
 
@@ -26,8 +29,12 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         }
-        ["--keep-copy"] => {
-            if !platform::history::keep() {
+        [order @ ("--keep-copy" | "--keep-capture")] => {
+            let source = match order {
+                "--keep-copy" => Source::Copied,
+                _ => Source::Recent,
+            };
+            if !platform::history::keep(source) {
                 return ExitCode::FAILURE;
             }
         }

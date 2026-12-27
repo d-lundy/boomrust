@@ -18,6 +18,7 @@ These need a person at the Mac. It takes about ten minutes. Open `dist/boomrust.
 - [ ] Turn off Screenshots too. The menu has only Tools, Settings and Quit. `Ctrl+Shift+X` does nothing in boomrust, and works in other apps.
 - [ ] Turn on only Recording, and give it a shortcut. Press it and drag: the recording starts at once. Press it again: it stops.
 - [ ] Turn both on again. Everything is as before, also the shortcuts.
+- [ ] Turn on **Keep recent captures** in Settings under Screenshots. Copy one capture, save one, and edit one. Choose **Recent Captures** in the menu: all three are there, the newest first. Edit the oldest, and it is as you captured it. Quit boomrust and open it again: the list is empty.
 - [ ] Turn on Color Picker, and choose **Pick a Color** in the menu. The screen does not get darker. Click a color whose code you know, for example in the editor, and paste: it is the same code.
 - [ ] Set it to **RGB**, and give it a shortcut. Pick a color with the arrow keys and Return. Do it on a second display with another scale, too.
 - [ ] Pick a color while a recording runs. The recording goes on.

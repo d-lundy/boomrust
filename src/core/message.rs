@@ -49,6 +49,8 @@ pub enum Act {
     Pin(u64),
     Unpin(u64),
     Remove(u64),
+    /// Opens its picture in the editor.
+    Edit(u64),
     /// Everything that is not pinned.
     Clear,
 }
@@ -130,6 +132,7 @@ impl FromWindow {
             Self::History(Act::Pin(id)) => format!("history-pin {id}"),
             Self::History(Act::Unpin(id)) => format!("history-unpin {id}"),
             Self::History(Act::Remove(id)) => format!("history-remove {id}"),
+            Self::History(Act::Edit(id)) => format!("history-edit {id}"),
             Self::History(Act::Clear) => "history-clear".into(),
         }
     }
@@ -153,6 +156,7 @@ impl FromWindow {
             ("history-pin", id) => Self::History(Act::Pin(id.parse().ok()?)),
             ("history-unpin", id) => Self::History(Act::Unpin(id.parse().ok()?)),
             ("history-remove", id) => Self::History(Act::Remove(id.parse().ok()?)),
+            ("history-edit", id) => Self::History(Act::Edit(id.parse().ok()?)),
             ("history-clear", "") => Self::History(Act::Clear),
             _ => return None,
         })
@@ -323,6 +327,7 @@ mod tests {
             FromWindow::History(Act::Pin(7)),
             FromWindow::History(Act::Unpin(u64::MAX)),
             FromWindow::History(Act::Remove(0)),
+            FromWindow::History(Act::Edit(3)),
             FromWindow::History(Act::Clear),
         ] {
             assert_eq!(FromWindow::from_line(&message.to_line()), Some(message));

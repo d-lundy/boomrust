@@ -38,11 +38,13 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **Clean links takes out only names that are known to follow people.** Everything else stays letter by letter, because a missing part can break a link. The formatted text goes too, because it would still have the whole link.
 - **Pictures of the history are on the disk, encrypted.** A few screenshots would need more memory than all of boomrust. The key is only in memory, so nobody needs to delete the files safely: without it they are noise. It is XChaCha20-Poly1305 from the `chacha20poly1305` library, and the name of each file is part of the check, so that files can't be swapped.
 - **A process of its own reads each copy,** `boomrust --keep-copy`. A copy can be huge or damaged, and the program it comes from can hang. The menu bar only gets one checked entry. If two copies follow each other within a moment, only the later one may be kept.
+- **Recent captures are off at first, and end with boomrust.** A capture can show anything, and many people take one, use it once and never want to see it again. They have their own list, because the clipboard history does not work on every desktop, and does not see what was only edited or saved.
+- **A process of its own encodes each recent capture,** `boomrust --keep-capture`. The menu bar would otherwise need several times the memory of the picture for that.
 - **The window copies, and does not paste.** Pasting would need the permission to control the whole computer.
 - **On a Mac, boomrust looks twice a second whether something was copied.** There is no other way. It compares one number, does not look at the content for that, and does it only while the tool is on.
 - **Copies that a program marks as secret or as passing are left out.** Password managers use these marks. Files are left out too, because the history would keep only their names.
 - **The clipboard history has its own room for pins.** They can use half of it, so that new copies always fit.
-- **An update waits while the clipboard history has entries,** because the restart would lose them.
+- **An update waits while there are recent captures, or a clipboard history that is not saved,** because the restart would lose them.
 - **Keep Awake asks the system once and sets one timer.** The system lists boomrust as the reason, and ends it when boomrust is gone, also after a crash.
 - **Keep Awake has no shortcut.** It is used a few times a day, and `boomrust awake` can be put on any key in the desktop's settings.
 - **The end of Keep Awake is a time of day.** Timers stand still while a computer sleeps, so an hour could take until the next morning.

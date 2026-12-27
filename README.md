@@ -98,6 +98,9 @@ except the area.
 
 **Pinned pictures** stay above all windows. Drag one, scroll to resize it, double-click to edit it, right-click for more.
 
+**Recent captures** can come back, if you turn that on: choose one of the last 20 to copy it or to edit it. They are
+encrypted on the disk, and gone when you quit boomrust.
+
 **Recordings** show the selected area. A thin frame marks it while you record, and is not in the video. A whole display
 has no frame. Settings can add the computer's sound and the microphone. Press `Ctrl+Shift+X` again to stop. **Record** in
 the menu starts one directly, and you can give it a shortcut of its own.
@@ -232,6 +235,7 @@ What boomrust can do depends on the desktop:
 alias boomrust=/Applications/boomrust.app/Contents/MacOS/boomrust
 boomrust picture.png       # edit a picture
 boomrust capture --copy    # capture and copy at once; also --save
+boomrust recent            # find a recent capture, if they are kept
 boomrust record            # choose an area and record it
 boomrust color             # click a color to copy it
 boomrust text              # select an area to copy its text

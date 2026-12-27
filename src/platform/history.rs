@@ -23,15 +23,16 @@ use std::{
 use super::{
     clipboard,
     clipboard_watch::{self, Watch},
-    helper, key_store,
+    helper, key_store, recent,
     stay_awake::call_at,
     system, timing,
 };
 use crate::core::{
     clip::Clip,
     files,
-    history::{self, Content, Entry, Gone, History, Limits},
-    message::Act,
+    history::{self, Content, Entry, Gone, History, Limits, Source},
+    message::{self, Act},
+    picture::Picture,
     settings::Settings,
     vault::{self, Key},
 };
@@ -42,8 +43,8 @@ pub struct Host {
     /// Can be called from any thread.
     pub run_soon: fn(Box<dyn FnOnce() + Send>),
     /// An open window needs the new list.
-    pub changed: fn(),
-    pub failed: fn(String),
+    pub changed: fn(Source),
+    pub failed: fn(Source, String),
 }
 
 struct Running {
@@ -91,13 +92,22 @@ pub fn folder() -> PathBuf {
     system::data_folder().join("clipboard")
 }
 
-fn now() -> u64 {
+/// Where the pictures of this list are.
+pub fn folder_of(source: Source) -> PathBuf {
+    match source {
+        Source::Copied => folder(),
+        Source::Recent => recent::folder(),
+    }
+}
+
+pub(super) fn now() -> u64 {
     let time = SystemTime::now().duration_since(UNIX_EPOCH);
     time.unwrap_or_default().as_secs()
 }
 
 /// Call this only in the one process with the icon.
 pub fn start(host: Host) {
+    recent::start(host);
     STATE.set(Some(State {
         host,
         running: None,
@@ -114,6 +124,7 @@ pub fn follow(settings: &Settings) {
     if system::settings_file().load().history_is_unclear {
         return;
     }
+    recent::follow(settings.tools().recent_captures);
     if !settings.clipboard_history {
         with(|state| state.problem = None);
         return end();
@@ -176,7 +187,7 @@ fn begin(limits: Limits, saved: Option<(Key, Vec<Entry>)>) {
     });
     if let Some(Err((host, reason))) = begun {
         with(|state| state.problem = Some(reason.clone()));
-        return (host.failed)(reason);
+        return (host.failed)(Source::Copied, reason);
     }
     // Some of it may be too old by now.
     if let Some(gone) = with_running(|running| running.history.tidy(now())) {
@@ -251,6 +262,7 @@ fn was_opened(number: u32, opened: Opened) {
             begin(limits, Some((key, Vec::new())));
             if was_damaged {
                 (host.failed)(
+                    Source::Copied,
                     "The saved clipboard history was damaged, so it starts empty.".into(),
                 );
             }
@@ -258,7 +270,7 @@ fn was_opened(number: u32, opened: Opened) {
         Opened::NoStore(reason) => {
             forget_files();
             begin(limits, None);
-            (host.failed)(not_kept(&reason));
+            (host.failed)(Source::Copied, not_kept(&reason));
         }
         Opened::Closed(reason) => {
             let reason = format!(
@@ -266,7 +278,7 @@ fn was_opened(number: u32, opened: Opened) {
                  turn off Keep after quitting in Settings to begin a new one."
             );
             with(|state| state.problem = Some(reason.clone()));
-            (host.failed)(reason);
+            (host.failed)(Source::Copied, reason);
         }
     }
 }
@@ -299,7 +311,7 @@ fn keep_after_quitting(on: bool) {
                 });
                 if was_saved == Some(true) {
                     forget_list();
-                    (host.failed)(not_kept(&reason));
+                    (host.failed)(Source::Copied, not_kept(&reason));
                 }
             }));
         });
@@ -339,11 +351,12 @@ fn end() {
         use_store(|_| key_store::forget());
     }
     tell();
-    (host.changed)();
+    (host.changed)(Source::Copied);
 }
 
 /// boomrust quits. Only a history that the user wants to keep stays, as an encrypted file.
 pub fn quit() {
+    recent::quit();
     let running = with(|state| {
         state.opening = None;
         state.running.take()
@@ -422,9 +435,10 @@ fn could_not_save(host: Host, number: u32, reason: &str) {
         running.number == number && !std::mem::replace(&mut running.told, true)
     });
     if is_news == Some(true) {
-        (host.failed)(format!(
-            "The clipboard history could not be saved. {reason}"
-        ));
+        (host.failed)(
+            Source::Copied,
+            format!("The clipboard history could not be saved. {reason}"),
+        );
     }
 }
 
@@ -441,23 +455,42 @@ fn tell() {
 
 /// Whether a restart would lose something.
 pub fn has_unsaved() -> bool {
-    with_running(|running| {
+    let has_copies = with_running(|running| {
         (!running.is_saved || running.told) && !running.history.entries().is_empty()
-    }) == Some(true)
+    });
+    has_copies == Some(true) || recent::has_any()
 }
 
 /// Why there is no list to show.
-pub fn problem() -> Option<String> {
+pub fn problem(source: Source) -> Option<String> {
+    if source == Source::Recent {
+        let off = "Turn on Keep recent captures in Settings, under Screenshots.";
+        return recent::list().is_none().then(|| off.into());
+    }
     with(|state| state.problem.clone()).flatten()
 }
 
 /// For a window: the key for the pictures, and the list.
-pub fn list() -> Option<(Key, Vec<Entry>)> {
+pub fn list(source: Source) -> Option<(Key, Vec<Entry>)> {
+    if source == Source::Recent {
+        return recent::list();
+    }
     with_running(|running| (running.key.clone(), running.history.entries().to_vec()))
 }
 
+/// The key and a single entry, for an editor.
+pub fn only(source: Source, id: u64) -> Option<(Key, Vec<Entry>)> {
+    let (key, mut entries) = list(source)?;
+    entries.retain(|entry| entry.id == id);
+    (!entries.is_empty()).then_some((key, entries))
+}
+
 /// Returns why something could not be done.
-pub fn act(act: Act) -> Option<String> {
+pub fn act(source: Source, act: Act) -> Option<String> {
+    if source == Source::Recent {
+        recent::act(act);
+        return None;
+    }
     let mut refused = None;
     let gone = with_running(|running| {
         let history = &mut running.history;
@@ -478,6 +511,8 @@ pub fn act(act: Act) -> Option<String> {
             }
             Act::Remove(id) => history.remove(id),
             Act::Clear => history.clear(),
+            // That is for the app.
+            Act::Edit(_) => Gone::new(),
         }
     });
     if let Some(gone) = gone {
@@ -495,7 +530,7 @@ fn after_change(gone: Gone) {
     wait_for_end();
     tell();
     if let Some(host) = with(|state| state.host) {
-        (host.changed)();
+        (host.changed)(Source::Copied);
     }
 }
 
@@ -544,7 +579,7 @@ fn copied() {
     });
     if let Some(Some((host, key, id, number))) = job {
         thread::spawn(move || {
-            let content = ask(&key, id);
+            let content = ask(&key, id, None);
             (host.run_soon)(Box::new(move || arrived(number, id, content)));
         });
     }
@@ -575,19 +610,26 @@ fn arrived(number: u32, id: u64, content: Option<Content>) {
     }
 }
 
-fn ask(key: &Key, id: u64) -> Option<Content> {
+/// Has a helper keep what was copied, or this picture.
+pub(super) fn ask(key: &Key, id: u64, picture: Option<&Picture>) -> Option<Content> {
     /// The largest pictures need some seconds.
     const LONGEST: Duration = Duration::from_secs(30);
-    let answer = helper::ask("--keep-copy", LONGEST, |input| {
+    let order = match picture {
+        Some(_) => "--keep-capture",
+        None => "--keep-copy",
+    };
+    let answer = helper::ask(order, LONGEST, |input| {
         input.write_all(key.bytes())?;
-        input.write_all(&id.to_le_bytes())
+        input.write_all(&id.to_le_bytes())?;
+        picture.map_or(Ok(()), |picture| message::write_picture(input, picture))
     });
     let entries = history::read(&mut answer.ok()??.as_slice())?;
     Some(entries.into_iter().next()?.content)
 }
 
-/// The helper: `boomrust --keep-copy`. It answers with one entry, or with none.
-pub fn keep() -> bool {
+/// The helper: `boomrust --keep-copy`, or `--keep-capture` with a picture. It answers with one entry, or
+/// with none.
+pub fn keep(source: Source) -> bool {
     helper::end_quietly();
     let mut input = std::io::stdin().lock();
     let mut id = [0; 8];
@@ -598,11 +640,18 @@ pub fn keep() -> bool {
         return false;
     }
     let id = u64::from_le_bytes(id);
-    let content = match clipboard::copied() {
+    let clip = match source {
+        Source::Copied => clipboard::copied(),
+        Source::Recent => match message::read_picture(&mut input) {
+            Ok(Some(picture)) => Clip::Picture(picture),
+            _ => Clip::Nothing,
+        },
+    };
+    let content = match clip {
         Clip::Nothing => None,
         Clip::Text(text, look) => Some(Content::Text(text.into(), look)),
         Clip::Picture(picture) => {
-            let kept = vault::keep(&key, &folder(), id, &picture);
+            let kept = vault::keep(&key, &folder_of(source), id, &picture);
             kept.ok().flatten().map(Content::Picture)
         }
     };

@@ -13,7 +13,7 @@ use super::outside::{Answer, Outside};
 use crate::{
     core::{
         files::{Format, LocalTime},
-        history::Look,
+        history::{Look, Source},
         message::FromWindow,
         picture::Picture,
         settings::SettingsFile,
@@ -131,12 +131,12 @@ impl Outside for StandIn {
         self.copy_text(text)
     }
 
-    fn kept_picture(&self, _: &Key, id: u64) -> Option<Picture> {
+    fn kept_picture(&self, _: Source, _: &Key, id: u64) -> Option<Picture> {
         preview(id)
     }
 
-    fn preview(&self) -> fn(&Key, u64) -> Option<Picture> {
-        |_, id| preview(id)
+    fn preview(&self) -> fn(Source, &Key, u64) -> Option<Picture> {
+        |_, _, id| preview(id)
     }
 
     fn history_problem(&self) -> Option<&'static str> {

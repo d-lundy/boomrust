@@ -90,6 +90,58 @@ pub struct Limits {
     pub disk: u64,
 }
 
+/// Which list a window shows. Both use the same kind of files, in folders of their own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// What was copied.
+    Copied,
+    /// The last captures.
+    Recent,
+}
+
+impl Source {
+    const ALL: [Self; 2] = [Self::Copied, Self::Recent];
+
+    /// The kind of its window.
+    pub fn window(self) -> &'static str {
+        match self {
+            Self::Copied => "history",
+            Self::Recent => "recent",
+        }
+    }
+
+    /// The kind of an editor for one of its pictures.
+    pub fn editor(self) -> &'static str {
+        match self {
+            Self::Copied => "edit-history",
+            Self::Recent => "edit-recent",
+        }
+    }
+
+    pub fn of_window(kind: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|one| one.window() == kind)
+    }
+
+    pub fn of_editor(kind: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|one| one.editor() == kind)
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Copied => "Clipboard History",
+            Self::Recent => "Recent Captures",
+        }
+    }
+
+    /// The title of a message when something went wrong.
+    pub fn trouble(self) -> &'static str {
+        match self {
+            Self::Copied => "The clipboard history can't run",
+            Self::Recent => "Recent captures can't be kept",
+        }
+    }
+}
+
 /// Numbers of pictures that nobody needs any more.
 pub type Gone = Vec<u64>;
 

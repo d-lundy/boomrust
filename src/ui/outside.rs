@@ -14,7 +14,7 @@ use std::{
 use crate::{
     core::{
         files::{self, Format, LocalTime},
-        history::Look,
+        history::{Look, Source},
         message::{self, FromWindow},
         picture::Picture,
         settings::SettingsFile,
@@ -39,10 +39,10 @@ pub trait Outside {
     fn paste_picture(&self) -> Result<Picture, String>;
     fn copy_text(&self, text: &str) -> Result<(), String>;
     fn copy_with_look(&self, text: &str, look: Option<&Look>) -> Result<(), String>;
-    /// A whole picture of the clipboard history.
-    fn kept_picture(&self, key: &Key, id: u64) -> Option<Picture>;
+    /// A whole picture that was copied or captured.
+    fn kept_picture(&self, source: Source, key: &Key, id: u64) -> Option<Picture>;
     /// The function that loads a small one. It runs in the background.
-    fn preview(&self) -> fn(&Key, u64) -> Option<Picture>;
+    fn preview(&self) -> fn(Source, &Key, u64) -> Option<Picture>;
     /// Why a clipboard history is not possible here.
     fn history_problem(&self) -> Option<&'static str>;
     /// Why it can't be kept after boomrust quits.
@@ -98,8 +98,8 @@ pub trait Outside {
 
 pub struct Computer;
 
-fn kept(key: &Key, id: u64, part: Part) -> Option<Picture> {
-    let png = vault::load(key, &platform::history::folder(), id, part)?;
+pub(super) fn kept(source: Source, key: &Key, id: u64, part: Part) -> Option<Picture> {
+    let png = vault::load(key, &platform::history::folder_of(source), id, part)?;
     files::decode(&png).ok()
 }
 
@@ -138,12 +138,12 @@ impl Outside for Computer {
         platform::clipboard::copy_with_look(text, look)
     }
 
-    fn kept_picture(&self, key: &Key, id: u64) -> Option<Picture> {
-        kept(key, id, Part::Picture)
+    fn kept_picture(&self, source: Source, key: &Key, id: u64) -> Option<Picture> {
+        kept(source, key, id, Part::Picture)
     }
 
-    fn preview(&self) -> fn(&Key, u64) -> Option<Picture> {
-        |key, id| kept(key, id, Part::Preview)
+    fn preview(&self) -> fn(Source, &Key, u64) -> Option<Picture> {
+        |source, key, id| kept(source, key, id, Part::Preview)
     }
 
     fn history_problem(&self) -> Option<&'static str> {

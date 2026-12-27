@@ -50,6 +50,8 @@ pub enum Command {
     CopyText,
     /// Shows what was copied before.
     History,
+    /// Shows the last captures.
+    Recent,
     ClearHistory,
     Awake(Wish),
     OpenImage,
@@ -295,6 +297,7 @@ impl Request {
             }
             let Tools {
                 screenshots,
+                recent_captures,
                 recording,
                 color_picker,
                 copy_text,
@@ -312,6 +315,9 @@ impl Request {
                 }
                 let state = MF_POPUP | usable(!self.is_recording);
                 let _ = AppendMenuW(menu, state, later.0 as usize, w!("Capture &After"));
+            }
+            if recent_captures {
+                add(menu, "Rece&nt Captures", MF_STRING, Command::Recent);
             }
             if recording {
                 let record = if self.is_recording {

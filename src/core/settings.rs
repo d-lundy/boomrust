@@ -108,6 +108,8 @@ pub struct Settings {
     pub record_microphone: bool,
     /// The tools that are on.
     pub screenshots: bool,
+    /// Keeps the last captures until boomrust quits.
+    pub recent_captures: bool,
     pub recording: bool,
     pub color_picker: bool,
     /// How the color picker writes a color.
@@ -171,6 +173,7 @@ impl Default for Settings {
             record_sound: false,
             record_microphone: false,
             screenshots: true,
+            recent_captures: false,
             recording: true,
             color_picker: false,
             color_format: ColorFormat::Hex,
@@ -279,6 +282,7 @@ pub enum Switch {
     DisplaySleeps,
     SaveHistory,
     CleanLinks,
+    RecentCaptures,
     /// These are whole tools. While one is off, nothing of it runs.
     Screenshots,
     Recording,
@@ -299,7 +303,7 @@ impl Switch {
         Self::KeepAwake,
     ];
 
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::HighlightWindows,
         Self::Magnifier,
         Self::Pointer,
@@ -320,6 +324,7 @@ impl Switch {
         Self::ClipboardHistory,
         Self::SaveHistory,
         Self::CleanLinks,
+        Self::RecentCaptures,
     ];
 
     /// What the user reads. Only the tools have a name.
@@ -359,6 +364,7 @@ impl Switch {
             Self::ClipboardHistory => ("toolbox", "clipboard_history"),
             Self::SaveHistory => ("history", "save"),
             Self::CleanLinks => ("history", "clean_links"),
+            Self::RecentCaptures => ("", "recent_captures"),
         }
     }
 }
@@ -367,6 +373,8 @@ impl Switch {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Tools {
     pub screenshots: bool,
+    /// Not a tool of its own, but it has a place in the menu.
+    pub recent_captures: bool,
     pub recording: bool,
     pub color_picker: bool,
     pub copy_text: bool,
@@ -430,6 +438,7 @@ impl Settings {
             Switch::ClipboardHistory => self.clipboard_history,
             Switch::SaveHistory => self.save_history,
             Switch::CleanLinks => self.clean_links,
+            Switch::RecentCaptures => self.recent_captures,
         }
     }
 
@@ -455,6 +464,7 @@ impl Settings {
             Switch::ClipboardHistory => &mut self.clipboard_history,
             Switch::SaveHistory => &mut self.save_history,
             Switch::CleanLinks => &mut self.clean_links,
+            Switch::RecentCaptures => &mut self.recent_captures,
         }
     }
 
@@ -524,6 +534,7 @@ impl Settings {
     pub fn tools(&self) -> Tools {
         Tools {
             screenshots: self.screenshots,
+            recent_captures: self.screenshots && self.recent_captures,
             recording: self.recording,
             color_picker: self.color_picker,
             copy_text: self.copy_text,
@@ -983,10 +994,16 @@ impl SettingsFile {
         match self.read().and_then(|text| Settings::parse(&text)) {
             Ok((settings, bad)) => Loaded {
                 settings,
-                history_is_unclear: [Switch::ClipboardHistory, Switch::SaveHistory]
-                    .map(|switch| switch.place())
-                    .iter()
-                    .any(|(table, key)| bad.contains(&format!("{table}.{key}"))),
+                history_is_unclear: [
+                    Switch::ClipboardHistory,
+                    Switch::SaveHistory,
+                    Switch::RecentCaptures,
+                ]
+                .map(|switch| switch.place())
+                .iter()
+                .any(|(table, key)| {
+                    bad.contains(&format!("{table}.{key}").trim_start_matches('.').to_owned())
+                }),
                 problem: (!bad.is_empty()).then(|| {
                     format!(
                         "These settings have a value boomrust can't use, so it uses the default: {}.",
@@ -1335,6 +1352,7 @@ mod tests {
             ("[history]\nsave = false\ndays = true", false),
             ("[history]\nsave = \"yes\"", true),
             ("[toolbox]\nclipboard_history = 1", true),
+            ("recent_captures = 3", true),
             ("magnifier = = true", true),
         ] {
             fs::write(file.path(), text).unwrap();

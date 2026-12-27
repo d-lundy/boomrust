@@ -50,6 +50,7 @@ actions!(
         PinMarked,
         RemoveMarked,
         ShowCode,
+        EditMarked,
     ]
 );
 
@@ -263,6 +264,7 @@ pub fn bind(cx: &mut App) {
         "cmd-p" => PinMarked,
         "cmd-backspace" => RemoveMarked,
         "cmd-k" => ShowCode,
+        "cmd-e" => EditMarked,
     }
 
     // The same in a text on a picture, which has several lines.
@@ -356,7 +358,8 @@ pub fn symbols(key: &str) -> SharedString {
 }
 
 /// The keys of the window with what was copied, for tooltips.
-const HISTORY_HINTS: [(&str, &str); 4] = [
+const HISTORY_HINTS: [(&str, &str); 5] = [
+    ("Edit", "cmd-e"),
     ("Show as QR Code", "cmd-k"),
     ("Pin", "cmd-p"),
     ("Unpin", "cmd-p"),

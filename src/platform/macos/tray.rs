@@ -38,6 +38,8 @@ pub enum Command {
     CopyText,
     /// Shows what was copied before.
     History,
+    /// Shows the last captures.
+    Recent,
     ClearHistory,
     Awake(Wish),
     OpenImage,
@@ -72,6 +74,7 @@ pub struct Tray {
     pick_color: MenuItem,
     copy_text: MenuItem,
     history: MenuItem,
+    recent: MenuItem,
     clear_history: MenuItem,
     keep_awake: Submenu,
     stop_awake: MenuItem,
@@ -108,6 +111,7 @@ impl Tray {
         let pick_color = item("Pick a Color");
         let copy_text = item("Copy Text from Screen");
         let history = item("Clipboard History");
+        let recent = item("Recent Captures");
         let clear_history = item("Clear History");
         let stop_awake = item("Stop");
         let lengths = [
@@ -127,6 +131,7 @@ impl Tray {
             (pick_color.id().clone(), Command::PickColor),
             (copy_text.id().clone(), Command::CopyText),
             (history.id().clone(), Command::History),
+            (recent.id().clone(), Command::Recent),
             (clear_history.id().clone(), Command::ClearHistory),
             (stop_awake.id().clone(), Command::Awake(Wish::Stop)),
             (open.id().clone(), Command::OpenImage),
@@ -193,6 +198,7 @@ impl Tray {
             pick_color,
             copy_text,
             history,
+            recent,
             clear_history,
             keep_awake,
             stop_awake,
@@ -267,6 +273,9 @@ impl Tray {
         }
         if tools.screenshots {
             items.extend([&self.capture as &dyn IsMenuItem, &self.later]);
+        }
+        if tools.recent_captures {
+            items.push(&self.recent);
         }
         if tools.recording {
             items.push(&self.record);

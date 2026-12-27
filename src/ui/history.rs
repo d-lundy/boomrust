@@ -1,10 +1,10 @@
-//! The window with what was copied before. The menu bar process keeps the list and sends it here, again
+//! The window with what was copied before, and the one with the last captures. The menu bar process keeps the list and sends it here, again
 //! each time it changes. This one copies an entry and closes.
 
 use std::{collections::HashMap, ops::Range, sync::Arc};
 
 use gpui::{
-    AnyElement, Context, Div, Entity, RenderImage, Role, ScrollStrategy, SharedString,
+    AnyElement, Context, Div, Entity, FontWeight, RenderImage, Role, ScrollStrategy, SharedString,
     UniformListScrollHandle, Window, div, img, prelude::*, px, uniform_list,
 };
 
@@ -15,14 +15,14 @@ use super::{
     },
     frame, icons,
     keys::{
-        CloseWindow, CopyMarked, CopyPlain, HISTORY, MarkNext, MarkPrevious, PinMarked,
-        RemoveMarked, ShowCode, symbols,
+        CloseWindow, CopyMarked, CopyPlain, EditMarked, HISTORY, MarkNext, MarkPrevious, PinMarked,
+        RemoveMarked, SEARCH, ShowCode, symbols,
     },
     outside::Shared,
     search_field::{Changed, SearchField},
 };
 use crate::core::{
-    history::{self, Content, Entry, Search},
+    history::{self, Content, Entry, Search, Source},
     link,
     message::{Act, FromWindow, ToWindow},
     qr,
@@ -31,8 +31,11 @@ use crate::core::{
 
 pub const WIDTH: f32 = 560.0;
 pub const HEIGHT: f32 = 560.0;
+/// The height of a row, and the size of its preview. Captures are told apart by how they look.
 const ROW: f32 = 56.0;
-const PREVIEW: f32 = 40.0;
+const PREVIEW: (f32, f32) = (40.0, 40.0);
+const TALL_ROW: f32 = 88.0;
+const WIDE_PREVIEW: (f32, f32) = (112.0, 72.0);
 /// More than a window shows at once.
 const MOST_PREVIEWS: usize = 60;
 /// Longer lines are cut anyway.
@@ -54,6 +57,8 @@ type Preview = Option<Arc<RenderImage>>;
 
 pub struct HistoryWindow {
     outside: Shared,
+    source: Source,
+    /// With the last captures it is not shown, but the list uses its keys.
     pub(super) search: Entity<SearchField>,
     /// `None` until the list has arrived.
     entries: Option<Vec<Entry>>,
@@ -62,6 +67,8 @@ pub struct HistoryWindow {
     shown: Vec<usize>,
     /// The number of the entry that Return copies.
     marked: Option<u64>,
+    /// Where the pointer was seen last, on an entry.
+    pointer: Option<gpui::Point<gpui::Pixels>>,
     previews: HashMap<u64, Preview>,
     problem: Option<String>,
     code: Option<Code>,
@@ -69,7 +76,12 @@ pub struct HistoryWindow {
 }
 
 impl HistoryWindow {
-    pub fn new(outside: Shared, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        outside: Shared,
+        source: Source,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let search = cx.new(|cx| SearchField::new("Search what you copied", window, cx));
         cx.subscribe(&search, |this, _, _: &Changed, cx| {
             this.marked = None;
@@ -78,11 +90,13 @@ impl HistoryWindow {
         .detach();
         Self {
             outside,
+            source,
             search,
             entries: None,
             key: None,
             shown: Vec::new(),
             marked: None,
+            pointer: None,
             previews: HashMap::new(),
             problem: None,
             code: None,
@@ -183,8 +197,8 @@ impl HistoryWindow {
                 let picture = self
                     .key
                     .as_ref()
-                    .and_then(|key| self.outside.kept_picture(key, id));
-                let gone = || "This picture is no longer there.".to_string();
+                    .and_then(|key| self.outside.kept_picture(self.source, key, id));
+                let gone = || super::GONE.to_string();
                 picture
                     .ok_or_else(gone)
                     .and_then(|picture| self.outside.copy_picture(&picture))
@@ -198,6 +212,12 @@ impl HistoryWindow {
                 cx.notify();
             }
         }
+    }
+
+    /// Opens a picture in the editor, and closes the window.
+    fn edit(&mut self, id: u64, window: &mut Window) {
+        self.outside.send(FromWindow::History(Act::Edit(id)));
+        window.remove_window();
     }
 
     fn act(&mut self, act: Act, cx: &mut Context<Self>) {
@@ -305,10 +325,10 @@ impl HistoryWindow {
                 return;
             };
             self.previews.insert(id, None);
-            let load = self.outside.preview();
+            let (load, source) = (self.outside.preview(), self.source);
             let loading = cx
                 .background_executor()
-                .spawn(async move { load(&key, id) });
+                .spawn(async move { load(source, &key, id) });
             cx.spawn(async move |this, cx| {
                 let Some(picture) = loading.await else {
                     return;
@@ -328,11 +348,17 @@ impl HistoryWindow {
         let entry = self.entry(position)?;
         let (id, is_pinned) = (entry.id, entry.is_pinned);
         let is_marked = self.marked == Some(id);
+        let is_capture = self.source == Source::Recent;
+        let (height, (wide, high)) = match is_capture {
+            true => (TALL_ROW, WIDE_PREVIEW),
+            false => (ROW, PREVIEW),
+        };
         let sign = |shape| {
             div()
                 .flex()
                 .flex_none()
-                .size(px(PREVIEW))
+                .w(px(wide))
+                .h(px(high))
                 .items_center()
                 .justify_center()
                 .rounded(px(INNER_CORNER))
@@ -342,7 +368,8 @@ impl HistoryWindow {
         let sign = match (&entry.content, self.previews.get(&id)) {
             (Content::Picture(_), Some(Some(preview))) => div()
                 .flex_none()
-                .size(px(PREVIEW))
+                .w(px(wide))
+                .h(px(high))
                 .rounded(px(INNER_CORNER))
                 .overflow_hidden()
                 .bg(colors.control)
@@ -350,7 +377,7 @@ impl HistoryWindow {
                     img(preview.clone())
                         .size_full()
                         // Otherwise a tall picture makes itself taller than its place.
-                        .aspect_square()
+                        .aspect_ratio(wide / high)
                         .object_fit(gpui::ObjectFit::Contain),
                 ),
             (Content::Picture(_), _) => sign(icons::IMAGE),
@@ -384,14 +411,24 @@ impl HistoryWindow {
                         )),
                     )
                 })
-                .child(
-                    icon_button("pin", icons::PIN, pin, look, colors).on_click(cx.listener(
-                        move |this, _, _, cx| {
+                .when(!is_text, |buttons| {
+                    buttons.child(
+                        icon_button("edit", icons::PEN, "Edit", Look::Bare, colors).on_click(
+                            cx.listener(move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.edit(id, window);
+                            }),
+                        ),
+                    )
+                })
+                .when(!is_capture, |buttons| {
+                    buttons.child(icon_button("pin", icons::PIN, pin, look, colors).on_click(
+                        cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             this.pin(id, is_pinned, cx);
-                        },
-                    )),
-                )
+                        }),
+                    ))
+                })
                 .child(
                     icon_button("remove", icons::DELETE, "Remove", Look::Bare, colors).on_click(
                         cx.listener(move |this, _, _, cx| {
@@ -418,17 +455,22 @@ impl HistoryWindow {
             .items_center()
             .gap(px(12.0))
             .w_full()
-            .h(px(ROW))
+            .h(px(height))
             .px(px(8.0))
             .rounded(px(CORNER))
             .when(is_marked, |row| row.bg(colors.control))
             .when(!is_marked, |row| row.hover(|row| row.bg(colors.hover)))
-            // Not when the list moves below a pointer that rests.
-            .on_mouse_move(cx.listener(move |this, _, _, cx| {
-                if this.marked != Some(id) {
-                    this.set_mark(position, cx);
-                }
-            }))
+            // Not when the list moves below a pointer that rests, or the window opens there. Then the
+            // system tells where the pointer is, as if it had moved.
+            .on_mouse_move(
+                cx.listener(move |this, event: &gpui::MouseMoveEvent, _, cx| {
+                    let before = this.pointer.replace(event.position);
+                    let has_moved = before.is_some_and(|before| before != event.position);
+                    if has_moved && this.marked != Some(id) {
+                        this.set_mark(position, cx);
+                    }
+                }),
+            )
             .on_click(cx.listener(move |this, _, window, cx| this.copy(id, false, window, cx)))
             .child(sign)
             .child(
@@ -457,10 +499,18 @@ impl HistoryWindow {
         let area = div().flex().flex_col().flex_1().min_h_0().px(px(8.0));
         if self.shown.is_empty() {
             // Until the list has arrived there is nothing to say.
-            let text = self.entries.as_ref().map(|all| match all.is_empty() {
-                true => "Nothing yet. What you copy from now on appears here.",
-                false => "Nothing found",
+            let text = self.entries.as_ref().map(|all| match self.source {
+                Source::Recent => "Nothing yet. What you capture from now on appears here.",
+                Source::Copied if all.is_empty() => {
+                    "Nothing yet. What you copy from now on appears here."
+                }
+                Source::Copied => "Nothing found",
             });
+            let mut area = area;
+            if self.source == Source::Recent {
+                // Escape still has to arrive somewhere.
+                area = area.track_focus(&self.search.read(cx).focus);
+            }
             return area
                 .items_center()
                 .justify_center()
@@ -474,7 +524,18 @@ impl HistoryWindow {
             div()
                 .id("entries")
                 .role(Role::ListBox)
-                .aria_label("What you copied")
+                .aria_label(match self.source {
+                    Source::Copied => "What you copied",
+                    Source::Recent => self.source.title(),
+                })
+                .when(self.source == Source::Recent, |list| {
+                    let search = self.search.read(cx);
+                    // It has no search field, so the keys belong to the list.
+                    list.key_context(SEARCH)
+                        .track_focus(&search.focus)
+                        .tab_stop(true)
+                        .aria_description(search.description.clone())
+                })
                 .size_full()
                 .child(
                     uniform_list("rows", self.shown.len(), rows)
@@ -489,6 +550,12 @@ impl HistoryWindow {
         let is_code = self.code.is_some();
         let hint = if is_code {
             format!("Point a camera at it. {} goes back.", symbols("escape"))
+        } else if self.source == Source::Recent {
+            format!(
+                "{} copies, {} edits. Gone when boomrust quits.",
+                symbols("enter"),
+                symbols("cmd-e")
+            )
         } else {
             format!(
                 "{} copies, {} without formatting",
@@ -499,7 +566,11 @@ impl HistoryWindow {
         let back = button("back", "Back", colors)
             .px(px(12.0))
             .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)));
-        let clear = button("clear", "Clear History", colors)
+        let clear = match self.source {
+            Source::Copied => "Clear History",
+            Source::Recent => "Clear All",
+        };
+        let clear = button("clear", clear, colors)
             .px(px(12.0))
             .on_click(cx.listener(|this, _, _, cx| this.act(Act::Clear, cx)));
         div()
@@ -533,13 +604,13 @@ impl HistoryWindow {
 fn title(entry: &Entry) -> SharedString {
     match &entry.content {
         Content::Text(text, _) => history::line(text, LONGEST_LINE).into(),
-        Content::Picture(_) => "Picture".into(),
+        Content::Picture(kept) => format!("Picture, {} x {}", kept.width, kept.height).into(),
     }
 }
 
 fn note(entry: &Entry, ago: &str) -> String {
     let size = match &entry.content {
-        Content::Picture(kept) => format!("{} x {}, ", kept.width, kept.height),
+        Content::Picture(_) => String::new(),
         Content::Text(text, _) => match text.trim().lines().count() {
             0 | 1 => String::new(),
             lines => format!("{lines} lines, "),
@@ -564,7 +635,12 @@ impl Render for HistoryWindow {
             .h(px(BAR))
             .pl(px(left))
             .pr(px(right))
-            .child(div().flex().flex_1().occlude().child(self.search.clone()));
+            .child(match self.source {
+                Source::Copied => div().flex().flex_1().occlude().child(self.search.clone()),
+                Source::Recent => div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(self.source.title()),
+            });
         let page = root(colors)
             .key_context(HISTORY)
             .on_action(cx.listener(|this, _: &CloseWindow, window, cx| this.close(window, cx)))
@@ -586,8 +662,16 @@ impl Render for HistoryWindow {
             .on_action(cx.listener(|this, _: &PinMarked, _, cx| {
                 if let Some((id, is_pinned)) =
                     this.marked().map(|entry| (entry.id, entry.is_pinned))
+                    && this.source == Source::Copied
                 {
                     this.pin(id, is_pinned, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &EditMarked, window, _| {
+                let marked = this.marked();
+                let picture = marked.filter(|entry| matches!(entry.content, Content::Picture(_)));
+                if let Some(id) = picture.map(|entry| entry.id) {
+                    this.edit(id, window);
                 }
             }))
             .on_action(cx.listener(|this, _: &RemoveMarked, _, cx| {
@@ -673,14 +757,26 @@ mod tests {
         ]
     }
 
-    fn open(
+    type Opened<'a> = (
+        Entity<HistoryWindow>,
+        Rc<StandIn>,
+        &'a mut VisualTestContext,
+    );
+
+    fn open(cx: &mut TestAppContext, entries: Option<Vec<Entry>>) -> Opened<'_> {
+        open_from(Source::Copied, cx, entries)
+    }
+
+    fn open_from(
+        source: Source,
         cx: &mut TestAppContext,
         entries: Option<Vec<Entry>>,
-    ) -> (Entity<HistoryWindow>, Rc<StandIn>, &mut VisualTestContext) {
+    ) -> Opened<'_> {
         cx.update(bind);
         let outside = StandIn::new();
         let shared: Shared = outside.clone();
-        let (view, cx) = cx.add_window_view(|window, cx| HistoryWindow::new(shared, window, cx));
+        let (view, cx) =
+            cx.add_window_view(|window, cx| HistoryWindow::new(shared, source, window, cx));
         cx.simulate_resize(size(px(WIDTH), px(HEIGHT)));
         if let Some(entries) = entries {
             view.update(cx, |view, cx| view.show(Key::new().unwrap(), entries, cx));
@@ -738,7 +834,7 @@ mod tests {
     #[gpui::test]
     fn an_entry_can_be_shown_as_a_code(cx: &mut TestAppContext) {
         let long = text(3, &"long ".repeat(2000));
-        let (view, _, cx) = open(cx, Some(vec![text(1, "Bread"), picture(4), long]));
+        let (view, outside, cx) = open(cx, Some(vec![text(1, "Bread"), picture(4), long]));
         let is_shown = |cx: &mut VisualTestContext| cx.debug_bounds("code").is_some();
         let click = |cx: &mut VisualTestContext, name| {
             let at = cx.debug_bounds(name).unwrap().center();
@@ -761,6 +857,8 @@ mod tests {
         assert!(!is_shown(cx));
         keys(cx, "backspace");
 
+        keys(cx, "cmd-e");
+        assert!(outside.sent.borrow().is_empty(), "a text is not edited");
         keys(cx, "down cmd-k");
         assert!(!is_shown(cx), "a picture has no code");
         keys(cx, "down cmd-k");
@@ -777,11 +875,47 @@ mod tests {
             assert!(matches!(view.previews.get(&5), Some(None)));
         });
         let at = cx.debug_bounds("entry 3").unwrap().center();
-        cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+        // The window may have opened below it.
+        for _ in 0..2 {
+            cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+            assert_ne!(shown(&view, cx).1, Some(4));
+        }
+        let near = at + gpui::point(px(1.0), px(0.0));
+        cx.simulate_mouse_move(near, None, gpui::Modifiers::default());
         assert_eq!(shown(&view, cx).1, Some(4));
         cx.simulate_click(at, gpui::Modifiers::default());
         assert_eq!(outside.copied.borrow().len(), 1);
         assert!(cx.windows().is_empty());
+    }
+
+    #[gpui::test]
+    fn recent_captures_are_copied_and_edited(cx: &mut TestAppContext) {
+        let some = || Some(vec![picture(4), picture(5), picture(6)]);
+        let (view, outside, cx) = open_from(Source::Recent, cx, some());
+        assert!(cx.debug_bounds("search").is_none());
+        // Letters search nothing, and there are no pins.
+        keys(cx, "x cmd-p down down cmd-backspace");
+        assert_eq!(shown(&view, cx), (vec![4, 5, 6], Some(6)));
+        // Edit, Remove and Clear All.
+        check_controls(cx, 3);
+        let tree = cx
+            .update(|window, _| window.debug_a11y_tree_json())
+            .unwrap();
+        assert!(tree.contains("Recent Captures") && tree.contains("Picture, 30 x 20"));
+        keys(cx, "cmd-e");
+        let sent = [Act::Remove(6), Act::Edit(6)].map(FromWindow::History);
+        assert_eq!(*outside.sent.borrow(), sent);
+        assert!(cx.windows().is_empty());
+
+        let (_, outside, cx) = open_from(Source::Recent, cx, some());
+        keys(cx, "enter");
+        assert_eq!(outside.copied.borrow().len(), 1);
+        assert!(cx.windows().is_empty());
+        for entries in [None, Some(Vec::new())] {
+            let (_, _, cx) = open_from(Source::Recent, cx, entries);
+            keys(cx, "enter cmd-e escape");
+            assert!(cx.windows().is_empty());
+        }
     }
 
     #[gpui::test]

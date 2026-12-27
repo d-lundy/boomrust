@@ -16,6 +16,8 @@ pub enum Request {
     Open,
     /// Show what was copied before.
     History,
+    /// Show the last captures.
+    Recent,
     Settings,
     /// Edit the picture on the clipboard. On Linux, not every desktop has a place for the icon and
     /// its menu, so the rest of the menu can be reached like this too.
@@ -34,6 +36,7 @@ boomrust PICTURE             edit a PNG, JPEG or WebP picture
 boomrust capture             capture a part of the screen
 boomrust capture --copy      ... and copy it at once
 boomrust capture --save      ... and save it at once (both work together)
+boomrust recent              find a recent capture, if they are kept
 boomrust record              record a part of the screen, or stop recording
 boomrust color               pick a color from the screen and copy it
 boomrust text                copy the text or the QR code in a part of the screen
@@ -55,6 +58,7 @@ boomrust PICTURE             edit a PNG, JPEG or WebP picture
 boomrust capture             capture a part of the screen
 boomrust capture --copy      ... and copy it at once
 boomrust capture --save      ... and save it at once (both work together)
+boomrust recent              find a recent capture, if they are kept
 boomrust record              record a part of the screen, or stop recording
 boomrust color               pick a color from the screen and copy it
 boomrust text                copy the text or the QR code in a part of the screen
@@ -75,6 +79,7 @@ pub fn parse(arguments: &[String], folder: &Path) -> Result<Request, String> {
     match words[..] {
         ["open"] => Ok(Request::Open),
         ["history"] => Ok(Request::History),
+        ["recent"] => Ok(Request::Recent),
         ["settings"] => Ok(Request::Settings),
         ["record"] => Ok(Request::Capture(Then::Record)),
         ["color"] => Ok(Request::Capture(Then::Color)),
@@ -118,7 +123,7 @@ impl Request {
         match self {
             Self::Capture(then) => Some(then.tool()),
             Self::Awake(_) => Some(Switch::KeepAwake),
-            Self::Edit(_) | Self::Open => Some(Switch::Screenshots),
+            Self::Edit(_) | Self::Open | Self::Recent => Some(Switch::Screenshots),
             #[cfg(target_os = "linux")]
             Self::Clipboard => Some(Switch::Screenshots),
             Self::History => Some(Switch::ClipboardHistory),
@@ -137,6 +142,7 @@ impl Request {
             }
             Self::Open => "open".into(),
             Self::History => "history".into(),
+            Self::Recent => "recent".into(),
             Self::Settings => "settings".into(),
             #[cfg(target_os = "linux")]
             Self::Clipboard => "clipboard".into(),
@@ -158,6 +164,7 @@ impl Request {
             }
             ("open", "") => Self::Open,
             ("history", "") => Self::History,
+            ("recent", "") => Self::Recent,
             ("settings", "") => Self::Settings,
             #[cfg(target_os = "linux")]
             ("clipboard", "") => Self::Clipboard,
@@ -194,6 +201,8 @@ mod tests {
         assert_eq!(ask("awake"), Ok(Request::Awake(Wish::Toggle)));
         assert_eq!(ask("awake off"), Ok(Request::Awake(Wish::Stop)));
         assert_eq!(ask("open"), Ok(Request::Open));
+        assert_eq!(ask("recent"), Ok(Request::Recent));
+        assert_eq!(Request::from_line("recent"), Some(Request::Recent));
         assert_eq!(ask("settings"), Ok(Request::Settings));
         assert_eq!(ask("a.png"), Ok(Request::Edit("/here/a.png".into())));
         assert_eq!(ask("/b/a.png"), Ok(Request::Edit("/b/a.png".into())));

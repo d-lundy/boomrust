@@ -35,6 +35,7 @@ use super::{
 use crate::core::{
     command,
     files::{self, Target},
+    history::Source,
     last_areas::LastAreas,
     message::{Act, FromWindow, ToWindow},
     picture::Picture,
@@ -46,7 +47,7 @@ use crate::core::{
     shortcut::{Purpose, Shortcut, Then},
     update,
 };
-use crate::platform::{awake, history, reader, updates};
+use crate::platform::{awake, history, reader, recent, updates};
 
 enum Capture {
     Idle,
@@ -330,7 +331,8 @@ fn answer(request: Request) {
         Request::Capture(Then::Choose) => start_capture(),
         Request::Capture(then) => start_capture_for(then),
         Request::Awake(wish) => awake::answer(wish),
-        Request::History => show_history(),
+        Request::History => show_history(Source::Copied),
+        Request::Recent => show_history(Source::Recent),
         Request::Edit(path) => {
             if let Some(window) = open_window("file") {
                 window.send(&ToWindow::Open(path));
@@ -414,9 +416,10 @@ fn run_command_now(command: Command) {
         Command::PickColor => after(MENU_FADE, || start_capture_for(Then::Color)),
         Command::CopyText => after(MENU_FADE, || start_capture_for(Then::Text)),
         Command::Awake(wish) => awake::answer(wish),
-        Command::History => show_history(),
+        Command::History => show_history(Source::Copied),
+        Command::Recent => show_history(Source::Recent),
         Command::ClearHistory => {
-            history::act(Act::Clear);
+            history::act(Source::Copied, Act::Clear);
         }
         Command::OpenImage => {
             open_window("open");
@@ -686,7 +689,7 @@ fn shortcut_pressed(id: u32) {
         run_soon(move || {
             let settings = settings();
             let Some(then) = settings.then_for(purpose) else {
-                return show_history();
+                return show_history(Source::Copied);
             };
             let delay = settings.delay_for(purpose);
             let is_idle =
@@ -722,7 +725,7 @@ fn open_window(kind: &'static str) -> Option<WindowLink> {
         kind => (kind, ToWindow::ComeForward),
     };
     // One settings window is enough.
-    let only_one = matches!(kind, "settings" | "welcome" | "history");
+    let only_one = matches!(kind, "settings" | "welcome" | "history" | "recent");
     let open = with_app(|app| {
         let mut open = app.windows.iter().filter(|_| only_one);
         let window = open.find(|(_, open)| *open == kind);
@@ -843,7 +846,17 @@ fn window_message(id: u32, message: FromWindow) {
         FromWindow::Copied => return picture_is_out(None),
         FromWindow::Update(wish) => return updates::answer(wish),
         FromWindow::History(act) => {
-            let refused = history::act(act);
+            let source = with_app(|app| {
+                let window = app.windows.iter().find(|(window, _)| window.id == id);
+                window.and_then(|(_, kind)| Source::of_window(kind))
+            });
+            let Some(Some(source)) = source else {
+                return;
+            };
+            if let Act::Edit(id) = act {
+                return edit_kept(source, id);
+            }
+            let refused = history::act(source, act);
             with_app(|app| {
                 let window = app.windows.iter().find(|(window, _)| window.id == id);
                 if let (Some((window, _)), Some(reason)) = (window, refused) {
@@ -919,16 +932,25 @@ fn restart() {
 
 // Updates
 
-/// Shows what was copied before.
-fn show_history() {
+/// Shows what was copied before, or the last captures.
+fn show_history(source: Source) {
     if with_app(|app| matches!(app.capture, Capture::Selecting(_))) == Some(true) {
         return;
     }
-    if let Some(reason) = history::problem() {
-        return (HISTORY.failed)(reason);
+    if let Some(reason) = history::problem(source) {
+        return (HISTORY.failed)(source, reason);
     }
-    if let Some(window) = open_window("history")
-        && let Some((key, entries)) = history::list()
+    if let Some(window) = open_window(source.window())
+        && let Some((key, entries)) = history::list(source)
+    {
+        window.send_history(key, entries);
+    }
+}
+
+/// Opens a picture of the history in the editor. The new process reads the file, not this one.
+fn edit_kept(source: Source, id: u64) {
+    if let Some((key, entries)) = history::only(source, id)
+        && let Some(window) = open_window(source.editor())
     {
         window.send_history(key, entries);
     }
@@ -936,20 +958,20 @@ fn show_history() {
 
 const HISTORY: history::Host = history::Host {
     run_soon: |work| run_soon(work),
-    changed: || {
+    changed: |source| {
         let window = with_app(|app| {
             let mut open = app.windows.iter();
-            let window = open.find(|(_, kind)| *kind == "history");
+            let window = open.find(|(_, kind)| *kind == source.window());
             window.map(|(window, _)| window.clone())
         });
         if let Some(Some(window)) = window {
-            match history::list() {
+            match history::list(source) {
                 Some((key, entries)) => window.send_history(key, entries),
                 None => window.send(&ToWindow::Close),
             }
         }
     },
-    failed: |reason| say("The clipboard history can't run", reason),
+    failed: |source, reason| say(source.trouble(), reason),
 };
 
 const AWAKE: awake::Host = awake::Host {
@@ -1263,6 +1285,7 @@ fn finish_now(outcome: Outcome) {
     let result = match outcome {
         Outcome::Edit(_) => {
             drop(screen);
+            recent::keep(&picture);
             return open_editor(next_editor, picture);
         }
         Outcome::Text(_) => {
@@ -1273,6 +1296,7 @@ fn finish_now(outcome: Outcome) {
             // It stays where it was on the screen.
             let place = screen.shot().place_of(area);
             drop((screen, next_editor));
+            recent::keep(&picture);
             return pin_picture(picture, place);
         }
         Outcome::Copy(_) => clipboard::copy_picture(&picture)
@@ -1296,6 +1320,7 @@ fn finish_now(outcome: Outcome) {
         Ok(Some((done, path))) => {
             drop(screen);
             timing::mark("done");
+            recent::keep(&picture);
             if let Some(path) = &path {
                 with_app(|app| app.saved(path.clone()));
             }

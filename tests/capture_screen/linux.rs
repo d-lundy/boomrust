@@ -611,6 +611,74 @@ fn save(desktop: &Desktop, program: &Program) {
 }
 
 /// The command line, for desktops where boomrust cannot have a shortcut of its own.
+/// Finds the last capture again, opens it in the editor, and lets boomrust forget it.
+fn recent_captures(desktop: &Desktop, program: &Program) {
+    let kept = program.folder.path().join("recent");
+    let is_kept = |count| super::tools::kept_pictures(&kept) == Some(count);
+    assert!(!kept.exists(), "nothing is kept unless the user wants it");
+    let file = SettingsFile::new(program.folder.path().join("settings.toml"));
+    let set = |on| {
+        file.save(&Change::Switch(Switch::RecentCaptures, on))
+            .unwrap();
+    };
+    set(true);
+    // The settings are read before each capture.
+    for (count, end) in [(1, (420, 330)), (2, (300, 250))] {
+        start_capture(desktop, program);
+        desktop.drag((100, 120), end);
+        sleep(Duration::from_millis(100));
+        desktop.keys(&[ENTER]);
+        wait_until("the end of the capture", || desktop.is_free());
+        wait_until("the capture to be kept", || is_kept(count));
+    }
+    super::tools::check_encrypted(&kept);
+    let open = || {
+        program.run(&["recent"]);
+        wait_until("the window", || {
+            program.helper("--window recent").is_some() && has_window(desktop)
+        });
+        sleep(Duration::from_secs(3));
+    };
+    let gone = |window| {
+        wait_until("the window to close", || program.helper(window).is_none());
+        wait_until("the end of the window", || desktop.is_free());
+    };
+    open();
+    desktop.keep("5-recent");
+    desktop.keys(&[DOWN]);
+    desktop.keys(&[ENTER]);
+    gone("--window recent");
+    wait_until("the older capture", || copied().size() == (321, 211));
+    check(&copied(), (100, 120), (420, 330));
+    open();
+    desktop.keys(&[CONTROL, E]);
+    wait_until("the editor", || {
+        program.helper("--window edit-recent").is_some()
+            && program.helper("--window recent").is_none()
+            && has_window(desktop)
+    });
+    sleep(Duration::from_secs(6));
+    desktop.keep("5-recent-editor");
+    desktop.keys(&[CONTROL, C]);
+    wait_until("the copy from the editor", || copied().size() == (201, 131));
+    check(&copied(), (100, 120), (300, 250));
+    desktop.keys(&[CONTROL, W]);
+    gone("--window edit-recent");
+    set(false);
+    program.run(&["capture"]);
+    // Looking too early would disturb the capture on some desktops.
+    if is_slow_to_look() {
+        sleep(Duration::from_millis(1500));
+    }
+    wait_until("everything to be forgotten", || !kept.exists());
+    wait_until("the capture screen", || !desktop.is_free());
+    desktop.keys(&[ESCAPE]);
+    wait_until("the end of the capture", || desktop.is_free());
+    println!(
+        "ok: a recent capture is copied and edited again, and forgotten when that is turned off"
+    );
+}
+
 fn command_line(desktop: &Desktop, program: &Program) {
     program.run(&["capture", "--copy"]);
     if is_slow_to_look() {
@@ -1279,7 +1347,7 @@ fn tray(program: &mut Program) {
     assert_eq!(lines.len(), 19);
     println!("ok: a panel gets the icon and its menu");
     // The last line is "Quit".
-    let body = (20, "clicked", zbus::Variant::from(0), 0u32);
+    let body = (21, "clicked", zbus::Variant::from(0), 0u32);
     let to = Some(name.as_str());
     let on = Some("com.canonical.dbusmenu");
     // It may be gone before it has answered.
@@ -1372,6 +1440,7 @@ pub fn main() {
     allow_shortcuts(&desktop, &program, "1-question");
     capture_and_copy(&desktop, &program);
     save(&desktop, &program);
+    recent_captures(&desktop, &program);
     command_line(&desktop, &program);
     pick_colors(&desktop, &program);
     copy_text(&desktop, &program);

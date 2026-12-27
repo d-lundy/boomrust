@@ -46,7 +46,7 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 ### Menu bar or taskbar
 
 - One copy runs at a time. Starting boomrust again does not add a second icon.
-- The menu can capture, also after 3, 5 or 10 seconds, record, pick a color, copy text, show and clear what was copied, keep the computer awake, open an image, edit the image on the clipboard, turn common
+- The menu can capture, also after 3, 5 or 10 seconds, record, show recent captures, pick a color, copy text, show and clear what was copied, keep the computer awake, open an image, edit the image on the clipboard, turn common
   options on and off, open Tools and Settings, and quit. It has only what the tools that are on can do. It can show the last saved file in Finder or Explorer, also after a restart.
 - On Linux, some desktops have no place for the icon. There, opening boomrust again shows Settings, and the command line
   does everything else.
@@ -135,6 +135,15 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 - Text is read with the system's own engine. boomrust downloads nothing. Linux has no engine of its own, so boomrust uses
   Tesseract there if it is installed, and else says how to install it. QR codes need no engine.
 
+### Recent captures
+
+- **Keep recent captures**, in Settings under Screenshots, is off at first. With it, boomrust keeps the last 20 captures that
+  were copied, saved, pinned or edited, and at most 200 MB of them. The menu and `boomrust recent` show them.
+- It keeps what was captured, not what the editor made of it. The same capture is there only once.
+- `Return` copies one, and `Cmd+E` opens it in the editor. One or all can be removed.
+- They are encrypted on the disk, with a key that is only in memory. All are gone when boomrust quits or the setting is
+  turned off. What a crash leaves behind can't be read, and the next start deletes it.
+
 ### Clipboard history
 
 - It is off at first. While it is on, boomrust keeps texts with their formatting, links and pictures that any program copies.
@@ -154,6 +163,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
   available and says why. Turning it off deletes that file and the key at once.
 - **Clean links** is off at first. With it, a link that is copied from the history has no parts that only follow people,
   such as `utm_source`. The entry itself stays as it was.
+- A picture can be opened in the editor.
 - A text can be shown as a QR code, up to 2,953 bytes.
 - What a program marks as secret is never kept. Settings say that not every program does that. The log never says what was
   copied.
@@ -299,7 +309,7 @@ themes of Windows are followed.
   for any visit.
 - Every update is signed with a key that only the owner and the release workflow have. boomrust checks the signature, the
   size and the SHA-256 before it opens anything ([details](docs/decisions.md#updates)).
-- Captures stay in memory unless the user copies or saves them. A recording is written to disk while it runs, because it is
+- Captures stay in memory unless the user copies or saves them, or keeps [recent ones](#recent-captures). A recording is written to disk while it runs, because it is
   too big for memory, and deleted if the user does not save it. Temporary files are deleted after use.
 - The log never holds images, recognized text, file paths or commands.
 - Only the user's own command goes through a shell.

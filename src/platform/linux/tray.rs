@@ -34,6 +34,8 @@ pub enum Command {
     CopyText,
     /// Shows what was copied before.
     History,
+    /// Shows the last captures.
+    Recent,
     ClearHistory,
     Awake(Wish),
     OpenImage,
@@ -181,6 +183,7 @@ fn entries(state: &State) -> Vec<Entry> {
     let is_free = state.recorded.is_none();
     let Tools {
         screenshots,
+        recent_captures,
         recording,
         color_picker,
         copy_text,
@@ -199,6 +202,7 @@ fn entries(state: &State) -> Vec<Entry> {
         Entry::menu("Capture _After", later.into())
             .usable(is_free)
             .shown(screenshots),
+        Entry::new("Rece_nt Captures", Command::Recent).shown(recent_captures),
         Entry::new(record, Command::Record).shown(recording),
         Entry::new("Pic_k a Color", Command::PickColor).shown(color_picker),
         Entry::new("Copy Te_xt from Screen", Command::CopyText).shown(copy_text),
@@ -623,6 +627,7 @@ mod tests {
 
     const ALL: Tools = Tools {
         screenshots: true,
+        recent_captures: true,
         recording: true,
         color_picker: true,
         copy_text: true,
@@ -644,6 +649,7 @@ mod tests {
             let state = State {
                 tools: Tools {
                     screenshots,
+                    recent_captures: screenshots,
                     recording,
                     color_picker,
                     copy_text,
@@ -693,7 +699,7 @@ mod tests {
             ]
         );
         assert!(!shown([true, false, false, false, false, false]).contains(&"Record".into()));
-        assert_eq!(shown([true; 6]).len(), 19);
+        assert_eq!(shown([true; 6]).len(), 20);
     }
 
     #[test]
@@ -706,18 +712,19 @@ mod tests {
         let title = |number| find(entries(&state), number).map(|entry| entry.title.into_owned());
         assert_eq!(title(1), Some("_Capture".into()));
         assert_eq!(title(203), Some("_10 Seconds".into()));
-        assert_eq!(title(3), Some("_Record".into()));
-        assert_eq!(title(4), Some("Pic_k a Color".into()));
-        assert_eq!(title(1505), Some("Play Sound".into()));
+        assert_eq!(title(3), Some("Rece_nt Captures".into()));
+        assert_eq!(title(4), Some("_Record".into()));
+        assert_eq!(title(5), Some("Pic_k a Color".into()));
+        assert_eq!(title(1605), Some("Play Sound".into()));
         for wrong in [
             0,
             -1,
-            18,
-            21,
+            19,
+            22,
             101,
-            801,
-            802,
-            806,
+            901,
+            902,
+            906,
             200,
             204,
             i32::MIN,
@@ -729,23 +736,23 @@ mod tests {
             recorded: Some(3),
             ..state.clone()
         };
-        assert_eq!(entries(&recording)[2].title, "Stop _Recording");
+        assert_eq!(entries(&recording)[3].title, "Stop _Recording");
         assert!(!entries(&recording)[0].is_usable);
         let all = Entry::menu("boomrust", entries(&state));
         let (_, _, lines) = layout(0, &all, -1);
-        assert_eq!(lines.len(), 19);
+        assert_eq!(lines.len(), 20);
         let (_, _, lines) = layout(0, &all, 0);
         assert!(lines.is_empty());
-        assert_eq!(title(8), Some("Keep A_wake".into()));
+        assert_eq!(title(9), Some("Keep A_wake".into()));
         let awake = State {
             awake: Some(Awake::new(Length::TwoHours, SystemTime::now())),
             ..state.clone()
         };
         let entry = |number| find(entries(&awake), number).unwrap();
-        assert_eq!(entry(8).title, "A_wake: 2 h left");
-        assert_eq!(entry(801).command, Some(Command::Awake(Wish::Stop)));
+        assert_eq!(entry(9).title, "A_wake: 2 h left");
+        assert_eq!(entry(901).command, Some(Command::Awake(Wish::Stop)));
         let one = Command::Awake(Wish::Start(Length::Hour));
-        assert_eq!(entry(803).command, Some(one));
+        assert_eq!(entry(903).command, Some(one));
         let menu = Menu {
             state: Arc::new(Mutex::new(awake)),
             run: |_| {},
@@ -758,9 +765,9 @@ mod tests {
             ..state.clone()
         };
         let command = |number| find(entries(&update), number).and_then(|entry| entry.command);
-        assert_eq!(command(18), Some(Command::Update));
-        assert_eq!(command(20), Some(Command::Quit));
-        let look = find(entries(&state), 12).unwrap().look();
+        assert_eq!(command(19), Some(Command::Update));
+        assert_eq!(command(21), Some(Command::Quit));
+        let look = find(entries(&state), 13).unwrap().look();
         assert_eq!(look.get("enabled"), Some(&OwnedVariant::from(false)));
     }
 }

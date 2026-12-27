@@ -43,11 +43,11 @@ use self::{
 use crate::{
     core::{
         files,
-        history::Entry,
+        history::{Entry, Source},
         message::{self, ToWindow},
         picture::Picture,
         request::Request,
-        vault::Key,
+        vault::{Key, Part},
         words,
     },
     platform::{self, dialog},
@@ -104,11 +104,17 @@ pub fn run(kind: &str) {
                         }
                     },
                 ),
-                "history" => open_panel(
-                    "Clipboard History",
+                kind if let Some(source) = Source::of_editor(kind) => {
+                    let picture = cx
+                        .background_executor()
+                        .spawn(async move { kept_picture(source) });
+                    edit_when_ready(picture, outside, cx);
+                }
+                kind if let Some(source) = Source::of_window(kind) => open_panel(
+                    source.title(),
                     size(px(history::WIDTH), px(history::HEIGHT)),
                     cx,
-                    |window, cx| HistoryWindow::new(outside, window, cx),
+                    move |window, cx| HistoryWindow::new(outside, source, window, cx),
                     |view, news, cx| match news {
                         News::Message(message) => view.hear(message, cx),
                         News::History(key, entries) => view.show(key, entries, cx),
@@ -171,6 +177,19 @@ fn named_file() -> Result<Option<Picture>, String> {
         _ => Ok(None),
     }
 }
+
+/// Opens the picture that the menu bar process names, from the files of its history.
+fn kept_picture(source: Source) -> Result<Option<Picture>, String> {
+    let Some(News::History(key, entries)) = next_news() else {
+        return Ok(None);
+    };
+    let picture = entries
+        .first()
+        .and_then(|entry| outside::kept(source, &key, entry.id, Part::Picture));
+    picture.map(Some).ok_or_else(|| GONE.into())
+}
+
+const GONE: &str = "This picture is no longer there.";
 
 fn choose_file(cx: &mut App) -> Task<Result<Option<Picture>, String>> {
     cx.activate(true);

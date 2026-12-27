@@ -877,6 +877,11 @@ impl Render for SettingsWindow {
                     row(Switch::Magnifier, MAGNIFIER, Some(MAGNIFIER_NOTE)),
                     row(Switch::Pointer, "Include the mouse pointer", None),
                     row(Switch::IconButtons, "Show the buttons as icons", None),
+                    row(
+                        Switch::RecentCaptures,
+                        "Keep recent captures",
+                        Some("The last 20, encrypted, until boomrust quits"),
+                    ),
                 ]);
                 sections.extend(rows(all, colors));
                 sections.extend((!sees_windows).then(|| {

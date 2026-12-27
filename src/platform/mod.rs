@@ -8,6 +8,7 @@ pub mod awake;
 mod helper;
 pub mod history;
 pub mod reader;
+pub mod recent;
 mod updates;
 
 pub use updates::exist as updates_exist;

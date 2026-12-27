@@ -92,6 +92,7 @@ pub fn main() {
     println!("ok: a pinned picture listens");
     super::tools::check(env!("CARGO_BIN_EXE_boomrust"), 1, 0);
     if std::env::var_os("CI").is_some() {
+        super::tools::recent_captures(env!("CARGO_BIN_EXE_boomrust"));
         super::tools::clipboard_history(
             env!("CARGO_BIN_EXE_boomrust"),
             |text| again(|| clipboard::copy_text(text)),

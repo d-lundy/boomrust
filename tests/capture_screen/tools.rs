@@ -138,6 +138,64 @@ pub fn check(program: &str, each: usize, listeners: usize) {
     );
 }
 
+/// The pictures in this folder, if all of them have their preview.
+#[cfg(not(target_os = "macos"))]
+pub fn kept_pictures(folder: &Path) -> Option<usize> {
+    let count = std::fs::read_dir(folder).map_or(0, |files| files.count());
+    count.is_multiple_of(2).then_some(count / 2)
+}
+
+/// Nobody can see in these files what they are.
+pub fn check_encrypted(folder: &Path) {
+    for file in std::fs::read_dir(folder).unwrap() {
+        let bytes = std::fs::read(file.unwrap().path()).unwrap();
+        let shows = bytes
+            .windows(4)
+            .any(|part| part == b"\x89PNG" || part == b"IHDR");
+        assert!(!shows, "pictures are encrypted");
+    }
+}
+
+/// Captures with the real program, which keeps that until the user turns it off.
+#[cfg(windows)]
+pub fn recent_captures(program: &str) {
+    let folder = tempfile::tempdir().unwrap();
+    let kept = folder.path().join("recent");
+    let file = SettingsFile::new(folder.path().join("settings.toml"));
+    file.create().unwrap();
+    let set = |switch, on| file.save(&Change::Switch(switch, on)).unwrap();
+    turn(&file, [true, false, false, false, false]);
+    set(Switch::Updates, false);
+    // What a crash left behind goes away.
+    std::fs::create_dir(&kept).unwrap();
+    std::fs::write(kept.join("7.picture"), "old").unwrap();
+    let start = |then| {
+        let mut command = Command::new(program);
+        command
+            .env("BOOMRUST_DATA", folder.path())
+            .env("BOOMRUST_BENCH", "1")
+            .env("BOOMRUST_THEN", then);
+        Running(command.spawn().unwrap())
+    };
+    let running = start("edit");
+    wait_until("the old files to go", || !kept.exists());
+    std::thread::sleep(Duration::from_secs(5));
+    assert!(!kept.exists(), "nothing is kept unless the user wants it");
+    drop(running);
+
+    set(Switch::RecentCaptures, true);
+    let running = start("edit");
+    wait_until("a capture", || kept_pictures(&kept) == Some(1));
+    check_encrypted(&kept);
+    set(Switch::RecentCaptures, false);
+    let mut command = Command::new(program);
+    let command = command.arg("settings").env("BOOMRUST_DATA", folder.path());
+    assert!(command.status().unwrap().success());
+    wait_until("everything to be forgotten", || !kept.exists());
+    drop(running);
+    println!("ok: recent captures are kept if the user wants that, encrypted");
+}
+
 /// Copies things while the real program keeps a history. `copy_secret` copies a text the way a password
 /// manager does, where the test can.
 pub fn clipboard_history(
@@ -179,13 +237,7 @@ pub fn clipboard_history(
     copy_picture(&picture);
     assert_eq!(next(&said), is(3, 1));
     assert_eq!(files(), 2, "the picture and a small one");
-    for file in std::fs::read_dir(&kept).unwrap() {
-        let bytes = std::fs::read(file.unwrap().path()).unwrap();
-        let shows = bytes
-            .windows(4)
-            .any(|part| part == b"\x89PNG" || part == b"IHDR");
-        assert!(!shows, "pictures are encrypted");
-    }
+    check_encrypted(&kept);
 
     // Off means that nothing is left, and nothing new is kept.
     let ask = |word: &str| {
