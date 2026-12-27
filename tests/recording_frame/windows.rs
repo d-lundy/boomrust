@@ -31,10 +31,11 @@ use windows::{
             HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext},
             WindowsAndMessaging::{
                 CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GWL_EXSTYLE,
-                GetForegroundWindow, GetWindowLongW, GetWindowRect, IsWindow, IsWindowVisible, MSG,
-                PM_REMOVE, PeekMessageW, RegisterClassW, SW_SHOWNA, SetCursorPos,
-                SetWindowDisplayAffinity, ShowWindow, TranslateMessage, WDA_NONE, WNDCLASSW,
-                WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WindowFromPoint,
+                GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect, IsWindow,
+                IsWindowVisible, MSG, PM_REMOVE, PeekMessageW, RegisterClassW, SW_SHOWNA,
+                SetCursorPos, SetWindowDisplayAffinity, ShowWindow, TranslateMessage, WDA_NONE,
+                WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+                WindowFromPoint,
             },
         },
     },
@@ -72,11 +73,18 @@ pub fn main() {
     let whole = RecordingFrame::show(mt, &order(at(0, 0, across, down)));
     assert!(whole.expect("the display is there").windows().is_empty());
     println!("ok: a whole display has no frame");
-    if !green.is_on_top(across as i32, down as i32) {
+    // Windows shows messages of its own for some seconds, mostly soon after its start.
+    for _ in 0..30 {
+        if green.above(across as i32, down as i32).is_none() {
+            break;
+        }
+        wait(Duration::from_secs(1));
+    }
+    if let Some(above) = green.above(across as i32, down as i32) {
         // Fine on a PC in use, but GitHub's must run everything.
         assert!(
             std::env::var_os("CI").is_none(),
-            "something is above the test"
+            "{above} is above the test"
         );
         println!("SKIPPED: the rest, because Windows shows something else above this test");
         return;
@@ -323,16 +331,22 @@ impl Green {
 
 impl Green {
     /// Windows shows some of its own pages above everything.
-    fn is_on_top(&self, across: i32, down: i32) -> bool {
+    /// The kind of a window that covers this one, if there is one.
+    fn above(&self, across: i32, down: i32) -> Option<String> {
         let places = [
             (5, 5),
             (470, 310),
             (across / 2, down / 2),
             (across - 5, down - 5),
         ];
-        places.into_iter().all(|(x, y)| {
-            // SAFETY: plain values.
-            unsafe { WindowFromPoint(POINT { x, y }) == self.0 }
+        places.into_iter().find_map(|(x, y)| {
+            let mut name = [0; 256];
+            // SAFETY: plain values, and a buffer that knows its length.
+            unsafe {
+                let window = WindowFromPoint(POINT { x, y });
+                let length = GetClassNameW(window, &mut name) as usize;
+                (window != self.0).then(|| String::from_utf16_lossy(&name[..length]))
+            }
         })
     }
 }
