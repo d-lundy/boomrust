@@ -7,9 +7,11 @@
 name: CI
 
 on:
+  # The pull request already tested what is merged. After that, only new caches need a run: their names
+  # come from these two files.
   push:
     branches: [main]
-    paths-ignore: ["**.md", "docs/**"]
+    paths: [Cargo.lock, .github/workflows/ci.yml]
   pull_request:
   workflow_dispatch:
 
