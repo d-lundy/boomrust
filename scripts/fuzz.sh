@@ -5,7 +5,8 @@ set -eu
 cd "$(dirname "$0")/.."
 seconds=${1:-60}
 cargo +nightly fuzz build
-for target in decode message settings editor qr history; do
+for file in fuzz/fuzz_targets/*.rs; do
+	target=$(basename "$file" .rs)
 	mkdir -p "fuzz/corpus/$target" "fuzz/seeds/$target"
 	(
 		if cargo +nightly fuzz run "$target" "fuzz/corpus/$target" "fuzz/seeds/$target" -- \
