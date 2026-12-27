@@ -22,6 +22,8 @@ pub enum Request {
     Change,
     /// Show which programs have a port open.
     Ports,
+    /// Show the window that saves pictures in another format.
+    Convert,
     /// Show the last captures.
     Recent,
     Settings,
@@ -51,6 +53,7 @@ boomrust text                copy the text or the QR code in a part of the scree
 boomrust history             find and copy again what you copied before
 boomrust change              change the text that you copied
 boomrust ports               see which programs have a port open
+boomrust convert             save pictures in another format or size
 boomrust awake               keep the computer awake, or stop it
 boomrust awake 1h            ... for 1 hour, also 2h, on and off
 boomrust open                choose a picture to edit
@@ -77,6 +80,7 @@ boomrust text                copy the text or the QR code in a part of the scree
 boomrust history             find and copy again what you copied before
 boomrust change              change the text that you copied
 boomrust ports               see which programs have a port open
+boomrust convert             save pictures in another format or size
 boomrust awake               keep the computer awake, or stop it
 boomrust awake 1h            ... for 1 hour, also 2h, on and off
 boomrust open                choose a picture to edit
@@ -95,6 +99,7 @@ pub fn parse(arguments: &[String], folder: &Path) -> Result<Request, String> {
         ["history"] => Ok(Request::History),
         ["change"] => Ok(Request::Change),
         ["ports"] => Ok(Request::Ports),
+        ["convert"] => Ok(Request::Convert),
         ["recent"] => Ok(Request::Recent),
         ["settings"] => Ok(Request::Settings),
         ["record"] => Ok(Request::Capture(Then::Record)),
@@ -148,6 +153,7 @@ impl Request {
             Self::History => Some(Switch::ClipboardHistory),
             Self::Change => Some(Switch::ChangeText),
             Self::Ports => Some(Switch::PortFinder),
+            Self::Convert => Some(Switch::ConvertPictures),
             Self::Settings => None,
             #[cfg(target_os = "linux")]
             Self::Quit => None,
@@ -169,6 +175,7 @@ impl Request {
             Self::History => "history".into(),
             Self::Change => "change".into(),
             Self::Ports => "ports".into(),
+            Self::Convert => "convert".into(),
             Self::Recent => "recent".into(),
             Self::Settings => "settings".into(),
             #[cfg(target_os = "linux")]
@@ -189,6 +196,7 @@ impl Request {
             ("history", "") => Self::History,
             ("change", "") => Self::Change,
             ("ports", "") => Self::Ports,
+            ("convert", "") => Self::Convert,
             ("recent", "") => Self::Recent,
             ("settings", "") => Self::Settings,
             #[cfg(target_os = "linux")]

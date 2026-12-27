@@ -12,30 +12,20 @@ use crate::core::settings::{Settings, Switch};
 fn describe(tool: Switch) -> (&'static str, &'static str) {
     match tool {
         Switch::Recording => ("Record a part of the screen as a video", icons::RECORD),
-        Switch::ColorPicker => (
-            "Click anywhere on the screen to copy its color",
-            icons::PIPETTE,
-        ),
-        Switch::CopyText => ("Copy text or a QR code from the screen", icons::SCAN_TEXT),
-        Switch::ChangeText => (
-            "Tidy up what you copied: letters, lines, JSON and more",
-            icons::LETTERS,
-        ),
-        Switch::PortFinder => ("See which program has a port open, and end it", icons::PORT),
-        Switch::ClipboardHistory => (
-            "Find what you copied before, and copy it again",
-            icons::CLIPBOARD,
-        ),
+        Switch::ColorPicker => ("Copy any color on the screen", icons::PIPETTE),
+        Switch::CopyText => ("Copy text from the screen", icons::SCAN_TEXT),
+        Switch::ChangeText => ("Sort lines, format JSON and more", icons::LETTERS),
+        Switch::ConvertPictures => ("Save as PNG, JPEG or WebP", icons::CONVERT),
+        Switch::PortFinder => ("See which program uses a port", icons::PORT),
+        Switch::ClipboardHistory => ("Find what you copied before", icons::CLIPBOARD),
         Switch::KeepAwake => ("Stop the computer from going to sleep", icons::COFFEE),
-        _ => (
-            "Capture a part of the screen and draw on it",
-            icons::CAPTURE,
-        ),
+        _ => ("Capture a part of the screen", icons::CAPTURE),
     }
 }
 
-/// With `is_wide`, two tools are next to each other. `no_history` says why the clipboard history can't work here. `keys` are those of a tool, if it has
-/// some, and `set` gets the tool and whether it should be on.
+/// With `is_wide`, two tools are next to each other. `no_history` says why the clipboard history
+/// can't work here. `keys` are those of a tool, if it has some, and `set` gets the tool and whether it
+/// should be on.
 pub fn list<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static>(
     settings: &Settings,
     no_history: Option<&'static str>,

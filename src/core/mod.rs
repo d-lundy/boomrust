@@ -6,6 +6,7 @@ pub mod change;
 pub mod clip;
 pub mod color;
 pub mod command;
+pub mod convert;
 pub mod document;
 pub mod files;
 pub mod frame;

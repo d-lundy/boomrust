@@ -2,6 +2,7 @@
 
 mod change;
 mod controls;
+mod convert;
 mod editor;
 mod frame;
 mod history;
@@ -38,6 +39,7 @@ use image::{Frame, RgbaImage};
 
 use self::{
     change::ChangeWindow,
+    convert::ConvertWindow,
     editor::Editor,
     history::HistoryWindow,
     outside::{Computer, Shared},
@@ -134,6 +136,17 @@ pub fn run(kind: &str) {
                     |view, news, cx| {
                         if let News::Message(message) = news {
                             view.hear(&message, cx);
+                        }
+                    },
+                ),
+                "convert" => open_panel(
+                    "Convert Pictures",
+                    size(px(convert::WIDTH), px(convert::HEIGHT)),
+                    cx,
+                    |window, cx| ConvertWindow::new(outside, window, cx),
+                    |_, news, cx| {
+                        if let News::Message(ToWindow::Close) = news {
+                            cx.quit();
                         }
                     },
                 ),

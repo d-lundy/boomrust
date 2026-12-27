@@ -40,6 +40,8 @@ pub enum Command {
     ChangeText,
     /// Shows which programs have a port open.
     Ports,
+    /// Saves pictures in another format or size.
+    Convert,
     /// Shows what was copied before.
     History,
     /// Shows the last captures.
@@ -80,6 +82,7 @@ pub struct Tray {
     copy_text: MenuItem,
     change_text: MenuItem,
     ports: MenuItem,
+    convert: MenuItem,
     history: MenuItem,
     recent: MenuItem,
     clear_history: MenuItem,
@@ -121,6 +124,7 @@ impl Tray {
         let copy_text = item("Copy Text from Screen");
         let change_text = item("Change Copied Text");
         let ports = item("Open Ports");
+        let convert = item("Convert Pictures…");
         let history = item("Clipboard History");
         let recent = item("Recent Captures");
         let clear_history = item("Clear Clipboard History");
@@ -143,6 +147,7 @@ impl Tray {
             (copy_text.id().clone(), Command::CopyText),
             (change_text.id().clone(), Command::ChangeText),
             (ports.id().clone(), Command::Ports),
+            (convert.id().clone(), Command::Convert),
             (history.id().clone(), Command::History),
             (trim.id().clone(), Command::Trim),
             (recent.id().clone(), Command::Recent),
@@ -214,6 +219,7 @@ impl Tray {
             copy_text,
             change_text,
             ports,
+            convert,
             history,
             recent,
             clear_history,
@@ -308,6 +314,7 @@ impl Tray {
             (tools.change_text, &self.change_text as &dyn IsMenuItem),
             (tools.clipboard_history, &self.history),
             (tools.color_picker, &self.pick_color),
+            (tools.convert_pictures, &self.convert),
             (tools.copy_text, &self.copy_text),
             (tools.keep_awake, &self.keep_awake),
             (tools.port_finder, &self.ports),

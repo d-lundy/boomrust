@@ -52,6 +52,8 @@ pub enum Command {
     ChangeText,
     /// Shows which programs have a port open.
     Ports,
+    /// Saves pictures in another format or size.
+    Convert,
     /// Shows what was copied before.
     History,
     /// Shows the last captures.
@@ -328,6 +330,7 @@ impl Request {
                 clipboard_history,
                 change_text,
                 port_finder,
+                convert_pictures,
                 keep_awake,
             } = self.tools;
             // One line for each tool, in the same order as in Settings.
@@ -339,6 +342,9 @@ impl Request {
             }
             if color_picker {
                 add(menu, "Pic&k a Color", MF_STRING, Command::PickColor);
+            }
+            if convert_pictures {
+                add(menu, "Con&vert Pictures…", MF_STRING, Command::Convert);
             }
             if copy_text {
                 add(menu, "Copy Te&xt from Screen", MF_STRING, Command::CopyText);

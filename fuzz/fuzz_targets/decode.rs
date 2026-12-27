@@ -1,7 +1,10 @@
 //! Opens any bytes as a picture, the way image files and clipboard pictures arrive.
 #![no_main]
 
-use boomrust_fuzz::core::files::{self, Format};
+use boomrust_fuzz::core::{
+    convert,
+    files::{self, Format},
+};
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|bytes: &[u8]| {
@@ -11,6 +14,8 @@ fuzz_target!(|bytes: &[u8]| {
     };
     let (width, height) = picture.size();
     assert_eq!(picture.rgba().len(), width as usize * height as usize * 4);
+    let small = convert::resized(&picture, 50).expect("any picture can be smaller").size();
+    assert_eq!(small.0.max(small.1), width.max(height).min(50));
     // Saving big pictures is slow and finds nothing more.
     if u64::from(width) * u64::from(height) < 10_000 {
         for format in Format::ALL {

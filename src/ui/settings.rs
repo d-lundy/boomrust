@@ -57,6 +57,7 @@ enum Tab {
     CopyText,
     KeepAwake,
     PortFinder,
+    ConvertPictures,
     Recording,
     Screenshots,
     Shortcuts,
@@ -65,11 +66,12 @@ enum Tab {
 }
 
 /// In the order of the list on the side: all tools together, each tool, and what is for several.
-const TABS: [(Tab, &str, &str); 12] = [
+const TABS: [(Tab, &str, &str); 13] = [
     (Tab::Tools, "Tools", icons::TOOLS),
     (Tab::ChangeText, "Change Text", icons::LETTERS),
     (Tab::ClipboardHistory, "Clipboard History", icons::CLIPBOARD),
     (Tab::ColorPicker, "Color Picker", icons::PIPETTE),
+    (Tab::ConvertPictures, "Convert Pictures", icons::CONVERT),
     (Tab::CopyText, "Copy Text", icons::SCAN_TEXT),
     (Tab::KeepAwake, "Keep Awake", icons::COFFEE),
     (Tab::PortFinder, "Port Finder", icons::PORT),
@@ -100,6 +102,7 @@ impl Tab {
             Self::CopyText => tools.copy_text,
             Self::ChangeText => tools.change_text,
             Self::PortFinder => tools.port_finder,
+            Self::ConvertPictures => tools.convert_pictures,
             Self::ClipboardHistory => tools.clipboard_history,
             Self::KeepAwake => tools.keep_awake,
             Self::Shortcuts => tools.have_shortcuts(),
@@ -670,6 +673,21 @@ impl SettingsWindow {
         )
     }
 
+    /// Its window has what can be set.
+    fn convert_pictures(&self, colors: Colors) -> Div {
+        let start = self.how_to_start("Convert Pictures", "convert");
+        let help = format!(
+            "{start} Drop pictures on the window, and choose a format and a size. The new files are next to \
+             the old ones, which stay as they are."
+        );
+        let private =
+            "Nothing leaves this computer. The new files don't say where a photo was taken.";
+        explain(
+            [("convert-help", help), ("convert-private", private.into())],
+            colors,
+        )
+    }
+
     /// It has nothing to set either.
     fn port_finder(&self, colors: Colors) -> Div {
         let start = self.how_to_start("Open Ports", "ports");
@@ -1039,6 +1057,7 @@ impl Render for SettingsWindow {
             Tab::ColorPicker => sections.extend(self.color_picker(colors, cx)),
             Tab::ChangeText => sections.push(self.change_text(colors)),
             Tab::PortFinder => sections.push(self.port_finder(colors)),
+            Tab::ConvertPictures => sections.push(self.convert_pictures(colors)),
             Tab::CopyText => sections.extend(self.copy_text(colors, cx)),
             Tab::ClipboardHistory => sections.extend(self.clipboard_history(colors, cx)),
             Tab::KeepAwake => sections.extend(self.keep_awake(colors, cx)),

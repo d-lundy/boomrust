@@ -5,13 +5,14 @@ shows how to use it, [AGENTS.md](AGENTS.md) how to work on it, and [docs/design.
 
 ## Goal
 
-A small toolbox for everyday use on macOS, Windows and Linux. It has eight tools, and each can be turned on and off:
+A small toolbox for everyday use on macOS, Windows and Linux. It has nine tools, and each can be turned on and off:
 
 - **Screenshots:** capture a part of the screen, draw on it, copy, save or pin it.
 - **Recording:** record a part of the screen as a video.
 - **Color Picker:** click anywhere on the screen to copy its color.
 - **Copy Text:** copy the text or the QR code in a part of the screen.
 - **Change Text:** tidy up copied text: letters, lines, JSON and more.
+- **Convert Pictures:** save pictures as PNG, JPEG or WebP, also smaller.
 - **Port Finder:** see which program has a port open, and end it.
 - **Clipboard History:** find, pin and copy again what was copied before.
 - **Keep Awake:** stop the computer from going to sleep, for a while or until the user stops it.
@@ -50,7 +51,7 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 ### Menu bar or taskbar
 
 - One copy runs at a time. Starting boomrust again does not add a second icon.
-- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, copy text, change copied text, show the open ports, show and clear what was copied, keep the computer awake, open an image, edit the image on the clipboard, turn common
+- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, copy text, change copied text, convert pictures, show the open ports, show and clear what was copied, keep the computer awake, open an image, edit the image on the clipboard, turn common
   options on and off, open Tools and Settings, and quit. What there is only for screenshots is in a menu of its own,
   **Screenshots**. It has only what the tools that are on can do. It can show the last saved file in Finder or Explorer, also after a restart.
 - On Linux, some desktops have no place for the icon. There, opening boomrust again shows Settings, and the command line
@@ -151,6 +152,17 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 - What can't be changed stays as it is, and the window says why.
 - It takes text up to 1 MB. What a program marks as secret is left alone, because the new text would not have that mark.
 - It reads the clipboard only when the window opens or comes to the front. If something else was copied then, it takes that.
+
+### Convert pictures
+
+- It is off at first. The menu, a shortcut of its own or the command line opens its window.
+- Pictures are dropped on the window or chosen in a dialog, several at once. boomrust reads PNG, JPEG and WebP, and writes the same.
+  WebP keeps every pixel, as PNG does. JPEG has the quality from Settings, and shows clear parts on white.
+- The longest side can be 2560, 1920 or 1280 pixels. The proportions stay, and smaller pictures are not enlarged.
+- Each new file is next to the old one, with the same name and the ending of its format. If there is one already, it gets a number.
+  boomrust never replaces or deletes a file here.
+- The new file has the colors as sRGB, and nothing about the camera, the time or the place.
+- What can't be converted says why, and the others go on.
 
 ### Port finder
 
@@ -272,7 +284,7 @@ boomrust is written in Rust. `Cargo.toml` has the versions.
 
 | Job | macOS | Windows | Linux |
 | --- | --- | --- | --- |
-| Editor, Settings, clipboard history, changing text, open ports, first window | `gpui` | `gpui` | `gpui` |
+| Editor, Settings, clipboard history, changing text, converting, open ports, first window | `gpui` | `gpui` | `gpui` |
 | Capture screen and pinned pictures | AppKit | GDI | X11 with `x11rb`, Wayland with `wayland-client` |
 | Screen capture | ScreenCaptureKit | GDI | X11, `wlr-screencopy`, KWin or the desktop portal |
 | Recording | ScreenCaptureKit | Windows.Graphics.Capture and Media Foundation | the system's GStreamer, with the desktop portal and PipeWire on Wayland |

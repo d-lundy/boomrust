@@ -87,6 +87,7 @@ pub struct Settings {
     pub history_shortcut: Option<Shortcut>,
     pub change_shortcut: Option<Shortcut>,
     pub ports_shortcut: Option<Shortcut>,
+    pub convert_shortcut: Option<Shortcut>,
     /// What the main shortcut does with a selection.
     pub then: Then,
     /// Seconds to wait after a shortcut.
@@ -120,6 +121,7 @@ pub struct Settings {
     pub copy_text: bool,
     pub change_text: bool,
     pub port_finder: bool,
+    pub convert_pictures: bool,
     pub keep_awake: bool,
     /// Lets the display turn off while the computer is kept awake.
     pub display_sleeps: bool,
@@ -166,6 +168,7 @@ impl Default for Settings {
             history_shortcut: None,
             change_shortcut: None,
             ports_shortcut: None,
+            convert_shortcut: None,
             then: Then::Choose,
             delay: 0,
             highlight_windows: true,
@@ -188,6 +191,7 @@ impl Default for Settings {
             copy_text: false,
             change_text: false,
             port_finder: false,
+            convert_pictures: false,
             keep_awake: false,
             display_sleeps: false,
             clipboard_history: false,
@@ -304,15 +308,17 @@ pub enum Switch {
     ClipboardHistory,
     ChangeText,
     PortFinder,
+    ConvertPictures,
 }
 
 impl Switch {
     /// The tools, in the order in which the user sees them: by name, so that none comes first for being
     /// more important.
-    pub const TOOLS: [Self; 8] = [
+    pub const TOOLS: [Self; 9] = [
         Self::ChangeText,
         Self::ClipboardHistory,
         Self::ColorPicker,
+        Self::ConvertPictures,
         Self::CopyText,
         Self::KeepAwake,
         Self::PortFinder,
@@ -320,7 +326,7 @@ impl Switch {
         Self::Screenshots,
     ];
 
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::HighlightWindows,
         Self::Magnifier,
         Self::Pointer,
@@ -345,6 +351,7 @@ impl Switch {
         Self::Scrolling,
         Self::ChangeText,
         Self::PortFinder,
+        Self::ConvertPictures,
     ];
 
     /// What the user reads. Only the tools have a name.
@@ -358,6 +365,7 @@ impl Switch {
             Self::ClipboardHistory => "Clipboard History",
             Self::ChangeText => "Change Text",
             Self::PortFinder => "Port Finder",
+            Self::ConvertPictures => "Convert Pictures",
             _ => "",
         }
     }
@@ -383,6 +391,7 @@ impl Switch {
             Self::CopyText => ("toolbox", "copy_text"),
             Self::ChangeText => ("toolbox", "change_text"),
             Self::PortFinder => ("toolbox", "port_finder"),
+            Self::ConvertPictures => ("toolbox", "convert_pictures"),
             Self::KeepAwake => ("toolbox", "keep_awake"),
             Self::DisplaySleeps => ("awake", "display_sleeps"),
             Self::ClipboardHistory => ("toolbox", "clipboard_history"),
@@ -407,6 +416,7 @@ pub struct Tools {
     pub clipboard_history: bool,
     pub change_text: bool,
     pub port_finder: bool,
+    pub convert_pictures: bool,
 }
 
 impl Tools {
@@ -415,7 +425,11 @@ impl Tools {
     }
 
     pub fn have_shortcuts(self) -> bool {
-        self.use_screen() || self.clipboard_history || self.change_text || self.port_finder
+        self.use_screen()
+            || self.clipboard_history
+            || self.change_text
+            || self.port_finder
+            || self.convert_pictures
     }
 
     /// Whether one is on that looks at the screen.
@@ -442,6 +456,7 @@ const SHORTCUT_KEYS: [&str; Purpose::COUNT] = [
     "history_shortcut",
     "change_shortcut",
     "ports_shortcut",
+    "convert_shortcut",
 ];
 
 impl Settings {
@@ -464,6 +479,7 @@ impl Settings {
             Switch::CopyText => self.copy_text,
             Switch::ChangeText => self.change_text,
             Switch::PortFinder => self.port_finder,
+            Switch::ConvertPictures => self.convert_pictures,
             Switch::KeepAwake => self.keep_awake,
             Switch::DisplaySleeps => self.display_sleeps,
             Switch::ClipboardHistory => self.clipboard_history,
@@ -493,6 +509,7 @@ impl Settings {
             Switch::CopyText => &mut self.copy_text,
             Switch::ChangeText => &mut self.change_text,
             Switch::PortFinder => &mut self.port_finder,
+            Switch::ConvertPictures => &mut self.convert_pictures,
             Switch::KeepAwake => &mut self.keep_awake,
             Switch::DisplaySleeps => &mut self.display_sleeps,
             Switch::ClipboardHistory => &mut self.clipboard_history,
@@ -538,6 +555,7 @@ impl Settings {
             Purpose::History => self.history_shortcut,
             Purpose::Change => self.change_shortcut,
             Purpose::Ports => self.ports_shortcut,
+            Purpose::Convert => self.convert_shortcut,
         }
     }
 
@@ -556,7 +574,7 @@ impl Settings {
             Purpose::Record => Then::Record,
             Purpose::Color => Then::Color,
             Purpose::Text => Then::Text,
-            Purpose::History | Purpose::Change | Purpose::Ports => return None,
+            Purpose::History | Purpose::Change | Purpose::Ports | Purpose::Convert => return None,
         })
     }
 
@@ -579,6 +597,7 @@ impl Settings {
             clipboard_history: self.clipboard_history,
             change_text: self.change_text,
             port_finder: self.port_finder,
+            convert_pictures: self.convert_pictures,
         }
     }
 
@@ -608,6 +627,7 @@ impl Settings {
             Change::Shortcut(Purpose::History, shortcut) => self.history_shortcut = *shortcut,
             Change::Shortcut(Purpose::Change, shortcut) => self.change_shortcut = *shortcut,
             Change::Shortcut(Purpose::Ports, shortcut) => self.ports_shortcut = *shortcut,
+            Change::Shortcut(Purpose::Convert, shortcut) => self.convert_shortcut = *shortcut,
             Change::Then(then) => self.then = *then,
             Change::Delay(seconds) => self.delay = *seconds,
             Change::Amount(amount, new) => *self.amount_mut(*amount) = *new,
@@ -652,6 +672,7 @@ impl Settings {
             (SHORTCUT_KEYS[6], &mut settings.history_shortcut),
             (SHORTCUT_KEYS[7], &mut settings.change_shortcut),
             (SHORTCUT_KEYS[8], &mut settings.ports_shortcut),
+            (SHORTCUT_KEYS[9], &mut settings.convert_shortcut),
         ] {
             let get = |item: &Item| match item.as_str()? {
                 "" => Some(None),
@@ -1246,6 +1267,7 @@ mod tests {
         for (tool, purpose, key) in [
             (Switch::ChangeText, Purpose::Change, "change"),
             (Switch::PortFinder, Purpose::Ports, "ports"),
+            (Switch::ConvertPictures, Purpose::Convert, "convert"),
         ] {
             let off = format!(
                 "{key}_shortcut = \"ctrl+alt+g\"\n[toolbox]\nscreenshots = false\nrecording = false\n"

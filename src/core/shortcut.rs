@@ -34,10 +34,12 @@ pub enum Purpose {
     Change,
     /// Show which programs have a port open.
     Ports,
+    /// Save pictures in another format or size.
+    Convert,
 }
 
 impl Purpose {
-    pub const COUNT: usize = 9;
+    pub const COUNT: usize = 10;
     pub const ALL: [Self; Self::COUNT] = [
         Self::Choose,
         Self::Copy,
@@ -48,6 +50,7 @@ impl Purpose {
         Self::History,
         Self::Change,
         Self::Ports,
+        Self::Convert,
     ];
 
     /// What the user reads.
@@ -62,6 +65,7 @@ impl Purpose {
             Self::History => "Clipboard history",
             Self::Change => "Change text",
             Self::Ports => "Open ports",
+            Self::Convert => "Convert pictures",
         }
     }
 
@@ -79,6 +83,7 @@ impl Purpose {
             Self::History => Switch::ClipboardHistory,
             Self::Change => Switch::ChangeText,
             Self::Ports => Switch::PortFinder,
+            Self::Convert => Switch::ConvertPictures,
             Self::Choose | Self::Copy | Self::Save => Switch::Screenshots,
         }
     }
@@ -94,6 +99,7 @@ impl Purpose {
             Self::History => "history",
             Self::Change => "change",
             Self::Ports => "ports",
+            Self::Convert => "convert",
         }
     }
 

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/images/icon.png" width="112" alt="">
   <h1>boomrust</h1>
-  <p><b>A small, fast toolbox for macOS, Windows and Linux: screenshots, screen recordings, a color picker, text from the screen, a clipboard history, quick changes to copied text, and a list of open ports.</b></p>
+  <p><b>A small, fast toolbox for macOS, Windows and Linux: screenshots, screen recordings, a color picker, text from the screen, a clipboard history, quick changes to copied text, pictures in other formats, and a list of open ports.</b></p>
   <p>
     <a href="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
     <a href="https://github.com/d-lundy/boomrust/actions/workflows/release.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/release.yml/badge.svg?branch=main" alt="Release build"></a>
@@ -31,7 +31,7 @@
 
 ## What it does
 
-boomrust has eight tools. Turn on only what you need, in Settings under **Tools**. A tool that is off is not in the menu, its
+boomrust has nine tools. Turn on only what you need, in Settings under **Tools**. A tool that is off is not in the menu, its
 shortcut is free for other apps, and nothing of it runs.
 
 | Tool | | On at first |
@@ -39,6 +39,7 @@ shortcut is free for other apps, and nothing of it runs.
 | **Change Text** | Tidy up what you copied: letters, lines, JSON and more | no |
 | **Clipboard History** | Find, pin and copy again what you copied before | no |
 | **Color Picker** | Click anywhere on the screen to copy its color | no |
+| **Convert Pictures** | Save pictures as PNG, JPEG or WebP, also smaller | no |
 | **Copy Text** | Copy the text or the QR code in a part of the screen | no |
 | **Keep Awake** | Stop the computer from going to sleep, for a while or until you stop it | no |
 | **Port Finder** | See which program has a port open, and end it | no |
@@ -135,6 +136,16 @@ text, and `Shift+Return` goes on with it, for another change.
 - **Lines:** sort, reverse, join, or remove empty ones, repeated ones and spaces at the edges.
 - **JSON:** format or shorten. Numbers and the order stay exactly as they are.
 - **Encodings:** Base64 and links, both ways.
+
+### Convert pictures
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/convert-dark.webp">
+  <img src="docs/images/convert-light.webp" width="420" alt="A list of pictures with their old and new sizes">
+</picture>
+
+Choose **Convert Pictures** in the menu, drop pictures on the window, and choose a format and a size. The new files are next to
+the old ones, which stay as they are. They don't say where a photo was taken.
 
 ### Port finder
 
@@ -240,7 +251,7 @@ What boomrust can do depends on the desktop:
 | `Ctrl+Shift+X` | works at once | from KDE 6, KDE asks you | from GNOME 48, GNOME asks you | set it yourself |
 | Icon in the panel | if the panel shows such icons | yes | only with an extension, which Ubuntu has | if the bar shows such icons |
 | Highlight the window under the pointer | yes | no | no | no |
-| Color Picker, Copy Text, Change Text, Port Finder, Keep Awake | yes | yes | yes | yes |
+| Color Picker, Copy Text, Change Text, Convert Pictures, Port Finder, Keep Awake | yes | yes | yes | yes |
 | Clipboard History | yes | yes | no | yes |
 
 - **Set the key yourself:** where boomrust can't have a shortcut, add one for the command `boomrust capture` in your

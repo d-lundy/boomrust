@@ -319,6 +319,7 @@ fn answer(request: Request) {
         Request::History => show_history(Source::Copied),
         Request::Change => show_tool("change"),
         Request::Ports => show_tool("ports"),
+        Request::Convert => show_tool("convert"),
         Request::Recent => show_history(Source::Recent),
         Request::Trim(path) => trim(path),
         Request::Edit(path) => {
@@ -408,6 +409,7 @@ fn run_command_now(command: Command) {
         Command::History => show_history(Source::Copied),
         Command::ChangeText => show_tool("change"),
         Command::Ports => show_tool("ports"),
+        Command::Convert => show_tool("convert"),
         Command::Recent => show_history(Source::Recent),
         Command::Trim => trim(None),
         Command::ClearHistory => {
@@ -674,6 +676,7 @@ fn shortcut_pressed(id: i32) {
                 return match purpose {
                     Purpose::Change => show_tool("change"),
                     Purpose::Ports => show_tool("ports"),
+                    Purpose::Convert => show_tool("convert"),
                     _ => show_history(Source::Copied),
                 };
             };
@@ -733,7 +736,7 @@ fn open_window(kind: &'static str) -> Option<WindowLink> {
     // One settings window is enough.
     let only_one = matches!(
         kind,
-        "settings" | "welcome" | "history" | "recent" | "change" | "ports"
+        "settings" | "welcome" | "history" | "recent" | "change" | "ports" | "convert"
     );
     let open = with_app(|app| {
         let mut open = app.windows.iter().filter(|_| only_one);

@@ -745,8 +745,9 @@ fn copy_text(desktop: &Desktop, program: &Program) {
     sleep(Duration::from_secs(2));
     let (width, height) = desktop.size;
     desktop.drag((20, 40), (width as i16 - 20, height as i16 - 20));
+    // The first tool in the list. What is below the list can be out of sight.
     wait_until("the text", || {
-        clipboard::text().is_some_and(|text| text.contains("A tool that is off"))
+        clipboard::text().is_some_and(|text| text.contains("Sort lines"))
     });
     wait_until("the end of the process that reads", || {
         program.helper("--read").is_none()
@@ -1302,6 +1303,22 @@ fn port_finder(desktop: &Desktop, program: &Program) {
     println!("ok: an open port is found");
 }
 
+/// Opens the window for pictures and closes it with the keyboard.
+fn convert_pictures(desktop: &Desktop, program: &Program) {
+    program.run(&["convert"]);
+    wait_until("the window", || {
+        program.helper("--window convert").is_some() && has_window(desktop)
+    });
+    sleep(Duration::from_secs(3));
+    desktop.keep("5-convert");
+    desktop.keys(&[ESCAPE]);
+    wait_until("the window to close", || {
+        program.helper("--window convert").is_none()
+    });
+    wait_until("the end of the window", || desktop.is_free());
+    println!("ok: the window for pictures opens");
+}
+
 /// Finds an old copy in the window and copies it again, with the keyboard only.
 fn clipboard_history(desktop: &Desktop) {
     if let Some(problem) = boomrust::platform::clipboard_watch::problem() {
@@ -1402,10 +1419,10 @@ fn tray(program: &mut Program) {
     };
     let answer = call("GetLayout", (0, -1, Vec::new()));
     let (_, (_, _, lines)): (u32, panel::Layout) = answer.body().deserialize().unwrap();
-    assert_eq!(lines.len(), 18);
+    assert_eq!(lines.len(), 19);
     println!("ok: a panel gets the icon and its menu");
     // The last line is "Quit".
-    let body = (20, "clicked", zbus::Variant::from(0), 0u32);
+    let body = (21, "clicked", zbus::Variant::from(0), 0u32);
     let to = Some(name.as_str());
     let on = Some("com.canonical.dbusmenu");
     // It may be gone before it has answered.
@@ -1504,6 +1521,7 @@ pub fn main() {
     copy_text(&desktop, &program);
     change_text(&desktop, &program);
     port_finder(&desktop, &program);
+    convert_pictures(&desktop, &program);
     pin(&desktop, &program);
     measure(&desktop, &program);
     if let Some(captures) = std::env::var("BOOMRUST_SOAK")
