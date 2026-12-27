@@ -1,11 +1,11 @@
-//! The first window a new user sees: the tools, the shortcut and the permission.
+//! The first window a new user sees: the tools, the permission and the shortcut.
 
 use std::time::{Duration, Instant};
 
 use gpui::{App, Context, Div, Entity, Pixels, Size, Window, div, prelude::*, px, size};
 
 use super::{
-    controls::{Caps, Colors, HERO, alert, button, heading, keycaps, main_button, switch, words},
+    controls::{Colors, HERO, alert, button, heading, main_button, switch, words},
     frame,
     outside::Shared,
     page::Page,
@@ -58,7 +58,7 @@ impl Welcome {
         let no_history = outside.history_problem();
         let settings = file.load().settings;
         let field = cx.new(|cx| ShortcutField::new(outside.clone(), true, window, cx));
-        // The large keys follow it.
+        // The keys in the list follow it.
         cx.observe(&field, |_, _, cx| cx.notify()).detach();
         let permission = cx.new(|cx| PermissionField::new(outside.clone(), window, cx));
         cx.observe(&permission, |_, _, cx| cx.notify()).detach();
@@ -153,7 +153,7 @@ pub fn height(outside: &Shared) -> f32 {
     let tray = if outside.has_tray() { 0.0 } else { 75.0 };
     let permission = if permission::is_needed() { 135.0 } else { 0.0 };
     let updates = if outside.has_updates() { 90.0 } else { 0.0 };
-    575.0 + tray + permission + updates
+    610.0 + tray + permission + updates
 }
 
 /// One thing to do before the first capture.
@@ -174,61 +174,31 @@ impl Render for Welcome {
             cx.defer_in(window, |this, window, cx| this.fit(window, cx));
         }
         let colors = Colors::of(window);
-        let keys = self.shortcut.read(cx).keys();
-        // A program sees other windows only where it can also have its own shortcuts.
-        let sees_windows = self.shortcut.read(cx).keeper() == Keeper::Boomrust;
+        // Elsewhere, the desktop has the shortcut, and there is nothing to test.
+        let can_check = self.shortcut.read(cx).keeper() == Keeper::Boomrust;
         let tools = self.settings.tools();
-        let title = match keys {
-            Some(_) => "Press these keys to capture",
-            None if tools.screenshots => "Capture a part of the screen",
-            None if tools.recording => "Record a part of the screen",
-            None if tools.color_picker => "Pick a color from the screen",
-            None if tools.copy_text => "Copy text from the screen",
-            None if tools.clipboard_history => "Find what you copied before",
-            None if tools.keep_awake => "Keep the computer awake",
-            None => "Turn on what you want to use",
-        };
-        let computer = words::COMPUTER;
         let menu = match self.has_tray {
             true => words::TRAY_MENU,
             false => "menu that you get with a right-click on boomrust",
         };
-        let text = match sees_windows {
-            _ if !tools.any() => "While all tools are off, nothing of them runs.".into(),
-            _ if !tools.use_screen() && tools.clipboard_history => format!(
-                "Copy as usual. Choose Clipboard History in the {menu} to find it again. Everything \
-                 stays on this {computer}, and is forgotten when you quit boomrust."
-            ),
-            _ if !tools.use_screen() => {
-                format!("Choose Keep Awake in the {menu}, and for how long.")
-            }
-            _ if !tools.saves() && !tools.color_picker => {
-                format!("Choose Copy Text from Screen in the {menu}, then drag over the text.")
-            }
-            _ if !tools.saves() => {
-                format!("Choose Pick a Color in the {menu}, then click the color to copy it.")
-            }
-            _ if !tools.screenshots => {
-                format!(
-                    "Choose Record in the {menu}, then drag over what you want. Videos stay on this \
-                     {computer}."
-                )
-            }
-            true => format!(
-                "Then drag over a part of the screen or click a window. Copy it, save it or draw on \
-                 it. Pictures stay on this {computer}."
-            ),
-            false => format!(
-                "Drag over what you want. Copy it, save it or draw on it. Pictures stay on this \
-                 {computer}."
-            ),
+        let text = if tools.any() {
+            format!(
+                "Turn on what you want to use. It is then in the {menu}. What you capture, record and \
+                 copy stays on this {}.",
+                words::COMPUTER
+            )
+        } else {
+            "Turn on what you want to use. While all tools are off, nothing of them runs.".into()
         };
         let intro = div()
             .flex()
             .flex_col()
             .gap(px(12.0))
-            .child(heading(title).aria_level(1).text_size(px(HERO)))
-            .children(keys.map(|keys| keycaps("welcome-keys", keys, Caps::Large, colors)))
+            .child(
+                heading("Welcome to boomrust")
+                    .aria_level(1)
+                    .text_size(px(HERO)),
+            )
             .child(words("intro", text).text_color(colors.quiet))
             .children((!self.has_tray).then(|| {
                 words(
@@ -252,20 +222,20 @@ impl Render for Welcome {
         let list = tools::list(
             &self.settings,
             self.no_history,
-            false,
             colors,
+            |tool| self.shortcut.read(cx).keys(tool),
             |tool, on| cx.listener(move |this, _, _, cx| this.set(tool, on, cx)),
         );
-        sections.push(step("Tools", list));
+        sections.push(list.pt(px(20.0)));
         if needs_permission || tools.use_screen() && permission::is_needed() {
             sections.push(step("Let boomrust see the screen", self.permission.clone()));
         }
         if tools.screenshots {
             sections.push(step(
-                if sees_windows {
-                    "Check the shortcut"
+                if can_check {
+                    "Check the shortcut for screenshots"
                 } else {
-                    "The shortcut"
+                    "The shortcut for screenshots"
                 },
                 self.shortcut.clone(),
             ));

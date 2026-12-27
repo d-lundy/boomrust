@@ -314,40 +314,15 @@ impl Request {
                 clipboard_history,
                 keep_awake,
             } = self.tools;
-            if screenshots {
-                let capture = usable(!self.is_recording);
-                add(menu, "&Capture", capture, Command::Capture);
-            }
-            if screenshots && let Ok(later) = CreatePopupMenu() {
-                for (seconds, title) in [(3, "&3 Seconds"), (5, "&5 Seconds"), (10, "&10 Seconds")]
-                {
-                    add(later, title, MF_STRING, Command::CaptureIn(seconds));
-                }
-                let state = MF_POPUP | usable(!self.is_recording);
-                let _ = AppendMenuW(menu, state, later.0 as usize, w!("Capture &After"));
-            }
-            if recent_captures {
-                add(menu, "Rece&nt Captures", MF_STRING, Command::Recent);
-            }
-            if recording {
-                let record = if self.is_recording {
-                    "Stop &Recording"
-                } else {
-                    "&Record"
-                };
-                add(menu, record, MF_STRING, Command::Record);
-                let trim = usable(self.can_trim);
-                add(menu, "Tri&m Last Recording…", trim, Command::Trim);
+            // One line for each tool, in the same order as in Settings.
+            if clipboard_history {
+                add(menu, "Clipboard &History", MF_STRING, Command::History);
             }
             if color_picker {
                 add(menu, "Pic&k a Color", MF_STRING, Command::PickColor);
             }
             if copy_text {
                 add(menu, "Copy Te&xt from Screen", MF_STRING, Command::CopyText);
-            }
-            if clipboard_history {
-                add(menu, "Clipboard &History", MF_STRING, Command::History);
-                add(menu, "Clear Histor&y", MF_STRING, Command::ClearHistory);
             }
             if keep_awake && let Ok(lengths) = CreatePopupMenu() {
                 if self.awake.is_some() {
@@ -372,31 +347,64 @@ impl Request {
                 let title = wide(title);
                 let _ = AppendMenuW(menu, MF_POPUP, lengths.0 as usize, PCWSTR(title.as_ptr()));
             }
+            if recording {
+                let record = if self.is_recording {
+                    "Stop &Recording"
+                } else {
+                    "&Record"
+                };
+                add(menu, record, MF_STRING, Command::Record);
+            }
+            let capture = usable(!self.is_recording);
+            if screenshots {
+                add(menu, "&Capture", capture, Command::Capture);
+            }
             if self.tools.any() {
                 line();
             }
-            if screenshots {
-                add(menu, "&Open Image…", MF_STRING, Command::OpenImage);
+            // What else they can do.
+            if clipboard_history {
+                add(
+                    menu,
+                    "Clear Clipboard Histor&y",
+                    MF_STRING,
+                    Command::ClearHistory,
+                );
+            }
+            if recording {
+                let trim = usable(self.can_trim);
+                add(menu, "Tri&m Last Recording…", trim, Command::Trim);
+            }
+            if recent_captures {
+                add(menu, "Rece&nt Captures", MF_STRING, Command::Recent);
+            }
+            if screenshots && let Ok(more) = CreatePopupMenu() {
+                for (seconds, title) in [
+                    (3, "Capture After &3 Seconds"),
+                    (5, "Capture After &5 Seconds"),
+                    (10, "Capture After &10 Seconds"),
+                ] {
+                    add(more, title, capture, Command::CaptureIn(seconds));
+                }
+                let _ = AppendMenuW(more, MF_SEPARATOR, 0, None);
+                add(more, "&Open Image…", MF_STRING, Command::OpenImage);
                 let clipboard = "&Edit Clipboard Image";
-                add(menu, clipboard, MF_STRING, Command::EditClipboard);
+                add(more, clipboard, MF_STRING, Command::EditClipboard);
+                let pins = usable(self.has_pins);
+                add(more, "Close &Pinned Pictures", pins, Command::ClosePins);
+                let _ = AppendMenuW(more, MF_SEPARATOR, 0, None);
+                for (is_on, (switch, title)) in self.switches.into_iter().zip(SWITCHES) {
+                    let state = if is_on { MF_CHECKED } else { MF_STRING };
+                    add(more, title, state, Command::Switch(switch));
+                }
+                let _ = AppendMenuW(menu, MF_POPUP, more.0 as usize, w!("Scr&eenshots"));
             }
             if self.tools.saves() {
                 let last = usable(self.has_last_saved);
                 add(menu, "Show &Last Saved File", last, Command::ShowLastSaved);
             }
-            if screenshots {
-                let pins = usable(self.has_pins);
-                add(menu, "Close &Pinned Pictures", pins, Command::ClosePins);
-            }
-            if self.tools.saves() {
+            if self.tools.saves() || clipboard_history {
                 line();
-            }
-            if screenshots && let Ok(options) = CreatePopupMenu() {
-                for (is_on, (switch, title)) in self.switches.into_iter().zip(SWITCHES) {
-                    let state = if is_on { MF_CHECKED } else { MF_STRING };
-                    add(options, title, state, Command::Switch(switch));
-                }
-                let _ = AppendMenuW(menu, MF_POPUP, options.0 as usize, w!("Opt&ions"));
             }
             add(menu, "&Tools…", MF_STRING, Command::Tools);
             add(menu, "&Settings…", MF_STRING, Command::Settings);

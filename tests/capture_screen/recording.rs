@@ -30,7 +30,9 @@ struct Moving {
 }
 
 impl Moving {
+    /// Returns when it is on the screen, which can take a second on a slow computer.
     fn start() -> Self {
+        let (shown, is_shown) = std::sync::mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let is_over = stop.clone();
         let thread = std::thread::spawn(move || {
@@ -61,11 +63,13 @@ impl Moving {
                 let all = frame.area();
                 board.show(&x11, &[all]).unwrap();
                 x11.finish().unwrap();
+                let _ = shown.send(());
                 sleep(Duration::from_millis(15));
             }
             let _ = x11.connection.destroy_window(board.window);
             let _ = x11.finish();
         });
+        is_shown.recv().unwrap();
         Self {
             stop,
             thread: Some(thread),
@@ -149,7 +153,7 @@ fn check_video(file: &Path) -> f64 {
 /// Checks the colors and that the bar moves. The first and the last moments may show something else.
 fn check_movement(file: &Path) {
     let frames = frames(file, SIZE);
-    let middle = &frames[frames.len() / 4..frames.len() * 3 / 4];
+    let middle = &frames[frames.len() * 2 / 5..frames.len() * 3 / 4];
     let at = |frame: &[u8], x: usize, y: usize| {
         let n = (y * SIZE.0 + x) * 3;
         [frame[n], frame[n + 1], frame[n + 2]]

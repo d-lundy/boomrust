@@ -36,12 +36,12 @@ shortcut is free for other apps, and nothing of it runs.
 
 | Tool | | On at first |
 | --- | --- | --- |
-| **Screenshots** | Capture a part of the screen, draw on it, copy, save or pin it | yes |
-| **Recording** | Record a part of the screen as a video | yes |
+| **Clipboard History** | Find, pin and copy again what you copied before | no |
 | **Color Picker** | Click anywhere on the screen to copy its color | no |
 | **Copy Text** | Copy the text or the QR code in a part of the screen | no |
-| **Clipboard History** | Find, pin and copy again what you copied before | no |
 | **Keep Awake** | Stop the computer from going to sleep, for a while or until you stop it | no |
+| **Recording** | Record a part of the screen as a video | yes |
+| **Screenshots** | Capture a part of the screen, draw on it, copy, save or pin it | yes |
 
 Press **Ctrl+Shift+X**, then drag an area or click a window. On the Mac, that is Control, not Command. You can choose
 another key in Settings. On some Linux desktops, you set the key in the desktop's own settings:
@@ -78,9 +78,9 @@ another key in Settings. On some Linux desktops, you set the key in the desktop'
 <td width="50%">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.webp">
-    <img src="docs/images/settings-light.webp" width="420" alt="The Settings window">
+    <img src="docs/images/settings-light.webp" width="420" alt="Settings, with a switch for each tool">
   </picture>
-  <p><b>Set it up your way.</b> Copy or save without asking, wait before a capture, or run your own command after each one.</p>
+  <p><b>Only the tools you want.</b> Each has a switch, and its settings are on a page of its own.</p>
 </td>
 </tr>
 </table>

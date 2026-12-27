@@ -30,17 +30,23 @@ impl Drop for Running {
     }
 }
 
-/// Keep Awake is the last one. It has no shortcut and never listens.
-const WITH_SHORTCUTS: usize = Switch::TOOLS.len() - 1;
+/// All but Keep Awake, which has no shortcut and never listens.
+const WITH_SHORTCUTS: [Switch; 5] = [
+    Switch::Screenshots,
+    Switch::Recording,
+    Switch::ColorPicker,
+    Switch::CopyText,
+    Switch::ClipboardHistory,
+];
 
-/// Which are on, in the order of `Switch::TOOLS`.
-type Mix = [bool; WITH_SHORTCUTS];
+/// Which of them are on.
+type Mix = [bool; WITH_SHORTCUTS.len()];
 
 /// It has this folder only while it is on, and looks at the clipboard only then.
 const HISTORY_FOLDER: &str = "clipboard";
 
 fn turn(file: &SettingsFile, mix: Mix) {
-    for (tool, on) in Switch::TOOLS.into_iter().zip(mix) {
+    for (tool, on) in WITH_SHORTCUTS.into_iter().zip(mix) {
         file.save(&Change::Switch(tool, on)).unwrap();
     }
 }
@@ -121,7 +127,7 @@ pub fn check(program: &str, each: usize, listeners: usize) {
     let (running, said) = start(program, folder.path());
     expect(&said, mix_of(0));
     // While it runs. Every mix once, and each after one with nothing on and after one with others on.
-    let all = 1 << WITH_SHORTCUTS;
+    let all = 1 << WITH_SHORTCUTS.len();
     for number in (1..all).flat_map(|number| [number, 0]).chain(1..all) {
         turn(&file, mix_of(number));
         // It reads the settings before it answers.
@@ -364,7 +370,7 @@ pub fn keep_awake(program: &str, list: impl Fn(u32) -> (bool, bool)) {
     let file = SettingsFile::new(folder.path().join("settings.toml"));
     file.create().unwrap();
     let set = |switch, on| file.save(&Change::Switch(switch, on)).unwrap();
-    turn(&file, [false; WITH_SHORTCUTS]);
+    turn(&file, [false; WITH_SHORTCUTS.len()]);
     set(Switch::Confirmations, false);
     set(Switch::KeepAwake, true);
     let (running, said) = start(program, folder.path());

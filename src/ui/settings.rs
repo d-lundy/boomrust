@@ -47,35 +47,45 @@ const MAGNIFIER_NOTE: &str = "M turns this on and off during a capture";
 pub const UPDATES: &str = "Check for updates";
 pub const UPDATES_NOTE: &str = "Once a day, on GitHub. Nothing about you or your pictures is sent.";
 
-/// The pages, in the order of the list on the side.
+/// The pages.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
     Tools,
-    Screenshots,
-    Recording,
+    ClipboardHistory,
     ColorPicker,
     CopyText,
-    ClipboardHistory,
     KeepAwake,
+    Recording,
+    Screenshots,
     Shortcuts,
     Saving,
     General,
 }
 
+/// In the order of the list on the side: all tools together, each tool, and what is for several.
 const TABS: [(Tab, &str, &str); 10] = [
     (Tab::Tools, "Tools", icons::TOOLS),
-    (Tab::Screenshots, "Screenshots", icons::CAPTURE),
-    (Tab::Recording, "Recording", icons::RECORD),
+    (Tab::ClipboardHistory, "Clipboard History", icons::CLIPBOARD),
     (Tab::ColorPicker, "Color Picker", icons::PIPETTE),
     (Tab::CopyText, "Copy Text", icons::SCAN_TEXT),
-    (Tab::ClipboardHistory, "Clipboard History", icons::CLIPBOARD),
     (Tab::KeepAwake, "Keep Awake", icons::COFFEE),
+    (Tab::Recording, "Recording", icons::RECORD),
+    (Tab::Screenshots, "Screenshots", icons::CAPTURE),
     (Tab::Shortcuts, "Shortcuts", icons::KEYBOARD),
     (Tab::Saving, "Saving", icons::SAVE),
     (Tab::General, "General", icons::SLIDERS),
 ];
 
 impl Tab {
+    /// There is some room between the groups.
+    fn group(self) -> u8 {
+        match self {
+            Self::Tools => 0,
+            Self::Shortcuts | Self::Saving | Self::General => 2,
+            _ => 1,
+        }
+    }
+
     /// A tool that is off has no page.
     fn is_shown(self, tools: Tools) -> bool {
         match self {
@@ -106,7 +116,7 @@ pub struct SettingsWindow {
 }
 
 impl SettingsWindow {
-    /// `shows_tools` opens it with the page of the tools.
+    /// `shows_tools` opens it with the page of the tools, whatever else there is.
     pub fn new(
         outside: Shared,
         shows_tools: bool,
@@ -119,24 +129,9 @@ impl SettingsWindow {
         // The list on the side marks what needs help.
         cx.observe(&shortcut, |_, _, cx| cx.notify()).detach();
         cx.observe(&permission, |_, _, cx| cx.notify()).detach();
-        // Without its shortcut boomrust is of little use, so that comes first.
-        let tools = loaded.settings.tools();
-        let tab = if shows_tools {
-            Tab::Tools
-        } else if shortcut.read(cx).needs_help() {
+        // A shortcut that can't work needs the user. Everything else starts with all tools.
+        let tab = if !shows_tools && shortcut.read(cx).needs_help() {
             Tab::Shortcuts
-        } else if tools.screenshots {
-            Tab::Screenshots
-        } else if tools.recording {
-            Tab::Recording
-        } else if tools.color_picker {
-            Tab::ColorPicker
-        } else if tools.copy_text {
-            Tab::CopyText
-        } else if tools.clipboard_history {
-            Tab::ClipboardHistory
-        } else if tools.keep_awake {
-            Tab::KeepAwake
         } else {
             Tab::Tools
         };
@@ -198,7 +193,9 @@ impl SettingsWindow {
     fn side(&self, colors: Colors, cx: &mut Context<Self>) -> Div {
         let tools = self.settings.tools();
         let shown = TABS.iter().filter(|(tab, ..)| tab.is_shown(tools));
+        let mut last = Tab::Tools;
         let items = shown.map(|&(tab, name, shape)| {
+            let starts_group = tab.group() != std::mem::replace(&mut last, tab).group();
             let chosen = self.tab == tab;
             let needs_help = match tab {
                 Tab::Shortcuts => self.shortcut.read(cx).needs_help(),
@@ -215,6 +212,7 @@ impl SettingsWindow {
                     item.aria_description("There is a newer version")
                 })
                 .when(needs_help, |item| item.aria_description("Needs your help"))
+                .when(starts_group, |item| item.mt(px(16.0)))
                 .px(px(6.0))
                 .gap(px(8.0))
                 .justify_start()
@@ -842,8 +840,8 @@ impl Render for SettingsWindow {
                 sections.push(tools::list(
                     &self.settings,
                     self.outside.history_problem(),
-                    true,
                     colors,
+                    |tool| self.shortcut.read(cx).keys(tool),
                     |tool, on| {
                         cx.listener(move |this, _, _, cx| {
                             this.change(&Change::Switch(tool, on), cx)

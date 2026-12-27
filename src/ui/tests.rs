@@ -18,7 +18,7 @@ use crate::core::{
     files::Format,
     message::FromWindow,
     settings::{Change, Settings, Switch},
-    shortcut::{Keeper, Purpose, Then},
+    shortcut::{Keeper, Purpose, Shortcut, Then},
     update::{Stage, Version, Wish},
     words,
 };
@@ -82,6 +82,7 @@ fn saved(outside: &StandIn) -> Settings {
 #[gpui::test]
 fn each_change_is_saved_at_once(cx: &mut TestAppContext) {
     let (_, outside, cx) = open(cx);
+    click(cx, "Screenshots");
     click(cx, "Highlight windows");
     assert!(!saved(&outside).highlight_windows);
     click(cx, "Show the magnifier");
@@ -179,8 +180,8 @@ fn only_tools_that_are_on_have_pages(cx: &mut TestAppContext) {
     cx.update(keys::bind);
     const PAGES: [&str; 6] = [
         "Tools",
-        "Screenshots",
         "Recording",
+        "Screenshots",
         "Shortcuts",
         "Saving",
         "General",
@@ -241,11 +242,9 @@ fn the_color_picker_works_without_the_others(cx: &mut TestAppContext) {
     let shared: Shared = outside.clone();
     let (_, cx) = cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
     cx.simulate_resize(size(px(720.0), px(900.0)));
+    click(cx, "Color Picker");
     let tree = shown(cx);
-    assert!(
-        tree.contains("Blue is #0000FF"),
-        "its page is the first one"
-    );
+    assert!(tree.contains("Blue is #0000FF"));
     assert!(tree.contains("Say when it is done"));
     assert!(!tree.contains("During a capture"));
     assert_eq!(named(&tree, &["Saving", "Shortcuts"]), ["Shortcuts"]);
@@ -265,9 +264,14 @@ fn the_color_picker_works_without_the_others(cx: &mut TestAppContext) {
     let shared: Shared = outside.clone();
     let (_, cx) = cx.add_window_view(|window, cx| Welcome::new(shared, window, cx));
     cx.simulate_resize(size(px(520.0), px(900.0)));
-    let tree = shown(cx);
-    assert!(tree.contains("Pick a color from the screen"));
-    assert!(tree.contains("Choose Pick a Color in"));
+    // The list shows the keys that a tool has.
+    let keys = Change::Shortcut(Purpose::Color, Some(keys));
+    assert!(!shown(cx).contains(&Shortcut::default().symbols()));
+    outside.settings_file().save(&keys).unwrap();
+    let shared: Shared = outside.clone();
+    let (_, cx) = cx.add_window_view(|window, cx| Welcome::new(shared, window, cx));
+    let keys = "cmd+shift+k".parse::<Shortcut>().unwrap().symbols();
+    assert!(shown(cx).contains(&keys));
 }
 
 #[gpui::test]
@@ -283,23 +287,14 @@ fn copying_text_works_without_the_others(cx: &mut TestAppContext) {
         let (_, cx) =
             cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
         cx.simulate_resize(size(px(720.0), px(900.0)));
+        click(cx, "Copy Text");
         let tree = shown(cx);
-        assert!(
-            tree.contains("If there is a QR code"),
-            "its page is the first"
-        );
+        assert!(tree.contains("If there is a QR code"));
         assert!(tree.contains("Say when it is done"));
         assert_eq!(tree.contains(missing), problem.is_some());
         check_controls(cx, 5);
         check_texts(cx, "copying text");
     }
-
-    let shared: Shared = outside.clone();
-    let (_, cx) = cx.add_window_view(|window, cx| Welcome::new(shared, window, cx));
-    cx.simulate_resize(size(px(520.0), px(900.0)));
-    let tree = shown(cx);
-    assert!(tree.contains("Copy text from the screen"));
-    assert!(tree.contains("Choose Copy Text from Screen in"));
 }
 
 #[gpui::test]
@@ -311,11 +306,9 @@ fn keeping_awake_needs_no_screen(cx: &mut TestAppContext) {
     let shared: Shared = outside.clone();
     let (_, cx) = cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
     cx.simulate_resize(size(px(720.0), px(900.0)));
+    click(cx, "Keep Awake");
     let tree = shown(cx);
-    assert!(
-        tree.contains("It also ends when you quit"),
-        "its page is the first"
-    );
+    assert!(tree.contains("It also ends when you quit"));
     assert!(named(&tree, &["Saving", "Shortcuts"]).is_empty());
     check_controls(cx, 5);
     check_texts(cx, "keeping awake");
@@ -326,8 +319,6 @@ fn keeping_awake_needs_no_screen(cx: &mut TestAppContext) {
     let (_, cx) = cx.add_window_view(|window, cx| Welcome::new(shared, window, cx));
     cx.simulate_resize(size(px(520.0), px(900.0)));
     let tree = shown(cx);
-    assert!(tree.contains("Keep the computer awake"));
-    assert!(tree.contains("Choose Keep Awake in"));
     assert!(!tree.contains("see the screen"));
 }
 
@@ -471,10 +462,12 @@ fn the_welcome_window_follows_the_tools(cx: &mut TestAppContext) {
         cx.simulate_resize(size(px(520.0), px(900.0)));
         let tree = shown(cx);
         let any = screenshots || recording;
-        assert_eq!(tree.contains("Press these keys"), screenshots, "{mix:?}");
+        for tool in Switch::TOOLS {
+            assert!(tree.contains(tool.tool_name()), "{mix:?}: {tool:?}");
+        }
         assert_eq!(tree.contains("Change the shortcut"), screenshots, "{mix:?}");
         assert_eq!(tree.contains("Let boomrust see the screen"), any, "{mix:?}");
-        assert_eq!(tree.contains("Choose Record in"), recording && !screenshots);
+        assert_eq!(tree.contains("While all tools are off"), !any);
         check_controls(cx, 4);
         check_texts(cx, &format!("{mix:?}"));
         click(cx, "Recording");
@@ -492,6 +485,7 @@ fn a_broken_file_is_shown_and_kept(cx: &mut TestAppContext) {
     let shared: Shared = outside.clone();
     let (_, cx) = cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
     cx.run_until_parked();
+    click(cx, "Screenshots");
     click(cx, "Highlight windows");
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
@@ -509,6 +503,7 @@ fn a_change_in_the_menu_shows_at_once(cx: &mut TestAppContext) {
     let change = Change::Switch(Switch::Magnifier, false);
     outside.settings_file().save(&change).unwrap();
     hear(&view, ToWindow::SettingsChanged, cx);
+    click(cx, "Screenshots");
     // It turns on what the file says is off.
     click(cx, "Show the magnifier");
     assert!(saved(&outside).magnifier);
@@ -707,8 +702,7 @@ fn settings_say_what_wayland_does_not_allow(cx: &mut TestAppContext) {
         let (_, cx) =
             cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
         cx.simulate_resize(size(px(744.0), px(664.0)));
-        cx.simulate_accessibility_activation();
-        cx.run_until_parked();
+        click(cx, "Screenshots");
         let shown = cx.update(|window, _| window.debug_a11y_tree_json());
         let shown = shown.unwrap();
         let is_wayland = keeper != Keeper::Boomrust;
@@ -865,11 +859,15 @@ fn all_controls_have_names_and_can_be_reached(cx: &mut TestAppContext) {
 #[gpui::test]
 fn tab_scrolls_to_what_it_reaches(cx: &mut TestAppContext) {
     let (view, _, cx) = open(cx);
+    click(cx, "Screenshots");
     cx.simulate_resize(size(px(720.0), px(320.0)));
     cx.run_until_parked();
     let scrolled = |cx: &VisualTestContext| view.read_with(cx, |view, _| view.page.scrolled());
     assert_eq!(scrolled(cx), px(0.0));
-    stand_in::press(cx, "shift-tab");
+    // Up the list on the side, and around to the last control.
+    for _ in 0..3 {
+        stand_in::press(cx, "shift-tab");
+    }
     let bottom = scrolled(cx);
     assert!(bottom > px(200.0), "{bottom:?}");
     // Back to the list on the side, and on to the first choice.
@@ -885,6 +883,7 @@ fn tab_scrolls_to_what_it_reaches(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_mouse_works_too(cx: &mut TestAppContext) {
     let (_, outside, cx) = open(cx);
+    click(cx, "Screenshots");
     // Look for the switch by clicking down the page, under the title bar.
     let mut y = 60.0;
     while saved(&outside).highlight_windows && y < 600.0 {
@@ -898,8 +897,9 @@ fn the_mouse_works_too(cx: &mut TestAppContext) {
 #[gpui::test]
 fn arrow_keys_go_through_choices(cx: &mut TestAppContext) {
     let (_, outside, cx) = open(cx);
+    click(cx, "Screenshots");
     // The first control after the pages.
-    for _ in 0..7 {
+    for _ in 0..4 {
         cx.simulate_keystrokes("tab");
     }
     for (key, then) in [

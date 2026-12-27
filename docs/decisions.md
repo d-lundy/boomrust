@@ -18,6 +18,10 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 ## Tools
 
 - **boomrust is a small toolbox** (decided on 2026-12-26). Screenshots and Recording were its first two tools. The list shows only tools that exist.
+- **No tool comes first.** Settings opens with all of them, and lists show them by name. Before, Settings opened with
+  Screenshots, the first window began with its keys, and most lines of the menu belonged to it, so boomrust looked like a
+  program for screenshots only. Now each tool has one line at the top of the menu, and the rest for screenshots is in a
+  menu of its own.
 - **Screenshots and Recording are on at first,** so nothing changes for people who used boomrust before.
 - **Off means off.** The process in the menu bar or taskbar ends what it had running for a tool: shortcuts, and on a Mac the prepared capture. On Wayland it also closes its session for shortcuts at the desktop. On X11, one connection stays open, because it tells when the user logs out. It then asks for no keys.
 - **The color picker is off at first,** like every later tool. People turn on what they want.
@@ -161,10 +165,10 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **The app icon and the mark in the editor's title bar are the blue of boomzip.** The mark itself is boomrust's own. In the menu bar, macOS picks its color.
 - **Tests keep to the scheme:** one checks the contrast of all colors, one that views use only its sizes.
 - **The mark is a flash inside the corners of a selection.**
-- **Settings has a page for each tool that is on,** and four for all of them: Tools, Shortcuts, Saving and General. One long list was hard to search. It opens on "Shortcuts" while macOS or another app holds the shortcut, and a dot marks a page that needs the user.
+- **Settings has a page for each tool that is on,** and four for all of them: Tools, Shortcuts, Saving and General. One long list was hard to search. It opens on "Tools", or on "Shortcuts" while macOS or another app holds the shortcut, and a dot marks a page that needs the user.
 - **The page "Screenshots" shows a small capture screen** that changes with each setting. It is drawn from the same few shapes, so it needs no pictures and hardly any space.
 - **The first-run window is as high as what it shows,** on all systems. It changes with the tools that are on.
-- **The first-run window begins with the keys to press,** drawn as keys. Only one button at a time is blue: the next thing to do.
+- **The first-run window begins with the tools,** because choosing them is the first thing to do. Then come the permission and the shortcut for screenshots, if they are needed. Only one button at a time is blue: the next thing to do.
 - **The editor has one dock.** The tools and the options of the chosen one are in one panel, so they clearly belong together. Zoom is in the title bar.
 - **"Save" and "Copy" show their keys,** so that people learn them without looking for them.
 - **boomrust draws its own title bar,** so that undo, zoom, size, Save and Copy need no second row.

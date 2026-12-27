@@ -340,26 +340,14 @@ pub fn choices(name: &'static str, all: Vec<Choice>, colors: Colors) -> Stateful
         }))
 }
 
-/// How keys are drawn.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Caps {
-    Small,
-    Large,
-}
-
 /// Keys as they look on a keyboard.
 pub fn keycaps(
     id: impl Into<ElementId>,
     text: impl Into<SharedString>,
-    caps: Caps,
     colors: Colors,
 ) -> Stateful<Div> {
     let text = text.into();
     let keys = words::split_keys(&text);
-    let (height, size) = match caps {
-        Caps::Small => (24.0, SMALL),
-        Caps::Large => (48.0, HERO),
-    };
     div()
         .id(id)
         .role(Role::Label)
@@ -370,8 +358,8 @@ pub fn keycaps(
         .gap(px(4.0))
         .children(keys.into_iter().map(|key| {
             div()
-                .min_w(px(height))
-                .h(px(height))
+                .min_w(px(24.0))
+                .h(px(24.0))
                 .px(px(4.0))
                 .flex()
                 .items_center()
@@ -380,7 +368,7 @@ pub fn keycaps(
                 .border_1()
                 .border_color(colors.line)
                 .bg(colors.raised)
-                .text_size(px(size))
+                .text_size(px(SMALL))
                 .font_weight(FontWeight::MEDIUM)
                 .child(key)
         }))
@@ -402,6 +390,18 @@ pub fn switch(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     note: Option<&'static str>,
+    on: bool,
+    colors: Colors,
+) -> Stateful<Div> {
+    switch_with(id, label, note, None, on, colors)
+}
+
+/// The same, with something more before the switch itself.
+pub fn switch_with(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    note: Option<&'static str>,
+    beside: Option<AnyElement>,
     on: bool,
     colors: Colors,
 ) -> Stateful<Div> {
@@ -430,7 +430,8 @@ pub fn switch(
         .border_2()
         .border_color(gpui::transparent_black())
         .focus_visible(|style| style.border_color(colors.focus))
-        .child(labels(label, note, colors))
+        .child(labels(label, note, colors).flex_1())
+        .children(beside)
         .child(
             div()
                 .flex_none()

@@ -8,15 +8,13 @@ use gpui::{
 };
 
 use super::{
-    controls::{
-        self, CONTROL, Caps, Colors, INNER_CORNER, button, callout, keycaps, main_button, words,
-    },
+    controls::{self, CONTROL, Colors, INNER_CORNER, button, callout, keycaps, main_button, words},
     outside::Shared,
 };
 use crate::{
     core::{
         message::{FromWindow, ToWindow},
-        settings::{Change, Settings},
+        settings::{Change, Settings, Switch},
         shortcut::{Keeper, Purpose, Shortcut},
         words,
     },
@@ -147,11 +145,13 @@ impl ShortcutField {
         self.check(cx);
     }
 
-    /// The main shortcut for a picture of it, if boomrust is sure of it.
-    pub fn keys(&self) -> Option<String> {
-        let keys = || self.shown(Purpose::Choose).unwrap_or_default().symbols();
-        let is_known = self.keeper == Keeper::Boomrust && self.purposes.contains(&Purpose::Choose);
-        is_known.then(keys)
+    /// The first keys of a tool, if it has some and boomrust itself decides about them.
+    pub fn keys(&self, tool: Switch) -> Option<String> {
+        let mut own = Purpose::ALL
+            .into_iter()
+            .filter(|purpose| purpose.tool() == tool);
+        let keys = own.find_map(|purpose| self.shown(purpose))?;
+        (self.keeper == Keeper::Boomrust).then(|| keys.symbols())
     }
 
     pub fn keeper(&self) -> Keeper {
@@ -332,7 +332,7 @@ impl ShortcutField {
         let is_listening = is_active && self.step == Step::Listening;
         let shown = self.shown(purpose);
         let keys = match shown.filter(|_| !is_listening) {
-            Some(shortcut) => keycaps(label, shortcut.symbols(), Caps::Small, colors),
+            Some(shortcut) => keycaps(label, shortcut.symbols(), colors),
             None if is_listening => words(label, "Press new keys")
                 .h(px(24.0))
                 .px(px(8.0))

@@ -3,7 +3,7 @@
 use gpui::{AnyElement, App, ClickEvent, Div, Window, div, prelude::*, px};
 
 use super::{
-    controls::{Colors, STATUS_ICON, rows, switch, unavailable},
+    controls::{Colors, STATUS_ICON, keycaps, rows, switch_with, unavailable},
     icons,
 };
 use crate::core::settings::{Settings, Switch};
@@ -16,12 +16,9 @@ fn describe(tool: Switch) -> (&'static str, &'static str) {
             "Click anywhere on the screen to copy its color",
             icons::PIPETTE,
         ),
-        Switch::CopyText => (
-            "Copy the text or the QR code in a part of the screen",
-            icons::SCAN_TEXT,
-        ),
+        Switch::CopyText => ("Copy text or a QR code from the screen", icons::SCAN_TEXT),
         Switch::ClipboardHistory => (
-            "Find, pin and copy again what you copied before",
+            "Find what you copied before, and copy it again",
             icons::CLIPBOARD,
         ),
         Switch::KeepAwake => ("Stop the computer from going to sleep", icons::COFFEE),
@@ -32,13 +29,13 @@ fn describe(tool: Switch) -> (&'static str, &'static str) {
     }
 }
 
-/// `no_history` says why the clipboard history can't work here. `set` gets the tool and whether it
-/// should be on. Without `explains`, each row is only one line.
+/// `no_history` says why the clipboard history can't work here. `keys` are those of a tool, if it has
+/// some, and `set` gets the tool and whether it should be on.
 pub fn list<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static>(
     settings: &Settings,
     no_history: Option<&'static str>,
-    explains: bool,
     colors: Colors,
+    keys: impl Fn(Switch) -> Option<String>,
     set: impl Fn(Switch, bool) -> F,
 ) -> Div {
     let row = |tool: Switch| -> AnyElement {
@@ -47,6 +44,12 @@ pub fn list<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static>(
         let (note, shape) = describe(tool);
         let name = tool.tool_name();
         let color = if on { colors.focus } else { colors.quiet };
+        let keys = keys(tool).filter(|_| on);
+        let more = match &keys {
+            Some(keys) => format!("{note}. {keys}"),
+            None => note.into(),
+        };
+        let keys = keys.map(|keys| keycaps(("keys", tool as usize), keys, colors));
         div()
             .flex()
             .items_center()
@@ -55,12 +58,15 @@ pub fn list<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static>(
             .child(match problem {
                 // There is nothing to switch.
                 Some(reason) => unavailable(name, reason, colors).into_any_element(),
-                None => switch(name, name, explains.then_some(note), on, colors)
-                    .when(!explains, |row| row.aria_description(note))
-                    .flex_1()
-                    .min_w_0()
-                    .on_click(set(tool, !on))
-                    .into_any_element(),
+                None => {
+                    let keys = keys.map(IntoElement::into_any_element);
+                    switch_with(name, name, Some(note), keys, on, colors)
+                        .aria_description(more)
+                        .flex_1()
+                        .min_w_0()
+                        .on_click(set(tool, !on))
+                        .into_any_element()
+                }
             })
             .into_any_element()
     };

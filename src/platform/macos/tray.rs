@@ -70,7 +70,7 @@ const SWITCHES: [(Switch, &str); 5] = [
 pub struct Tray {
     icon: TrayIcon,
     capture: MenuItem,
-    later: Submenu,
+    delays: [MenuItem; 3],
     record: MenuItem,
     pick_color: MenuItem,
     copy_text: MenuItem,
@@ -83,12 +83,11 @@ pub struct Tray {
     awake_line: PredefinedMenuItem,
     /// Only while the computer is kept awake.
     opening: RefCell<Option<Opening>>,
-    open: MenuItem,
-    clipboard: MenuItem,
     trim: MenuItem,
     last_saved: MenuItem,
     close_pins: MenuItem,
-    options: Submenu,
+    /// What there is for screenshots besides capturing.
+    more: Submenu,
     switches: [CheckMenuItem; 5],
     tools: MenuItem,
     settings: MenuItem,
@@ -104,7 +103,8 @@ impl Tray {
     pub fn new(run: fn(Command)) -> Result<Self, String> {
         let item = |title: &str| MenuItem::new(title, true, None);
         let capture = item("Capture");
-        let delays = [3, 5, 10].map(|seconds| (item(&format!("{seconds} Seconds")), seconds));
+        let delays =
+            [3, 5, 10].map(|seconds| (item(&format!("Capture After {seconds} Seconds")), seconds));
         let open = item("Open Image…");
         let clipboard = item("Edit Clipboard Image");
         let trim = MenuItem::new("Trim Last Recording…", false, None);
@@ -115,7 +115,7 @@ impl Tray {
         let copy_text = item("Copy Text from Screen");
         let history = item("Clipboard History");
         let recent = item("Recent Captures");
-        let clear_history = item("Clear History");
+        let clear_history = item("Clear Clipboard History");
         let stop_awake = item("Stop");
         let lengths = [
             (item("1 Hour"), Length::Hour),
@@ -165,22 +165,23 @@ impl Tray {
                 .map(|(item, (switch, _))| (item.id().clone(), Command::Switch(switch))),
         );
 
-        let build = || -> tray_icon::menu::Result<[Submenu; 3]> {
-            let later = Submenu::with_items(
-                "Capture After",
-                true,
-                &[&delays[0].0, &delays[1].0, &delays[2].0],
-            )?;
-            let options = Submenu::new("Options", true);
+        let build = || -> tray_icon::menu::Result<[Submenu; 2]> {
+            let more = Submenu::new("Screenshots", true);
+            for (item, _) in &delays {
+                more.append(item)?;
+            }
+            more.append(&PredefinedMenuItem::separator())?;
+            more.append_items(&[&open, &clipboard, &close_pins])?;
+            more.append(&PredefinedMenuItem::separator())?;
             for item in &switches {
-                options.append(item)?;
+                more.append(item)?;
             }
             let awake = awake::title(None, SystemTime::now());
             let awake =
                 Submenu::with_items(awake, true, &[&lengths[0].0, &lengths[1].0, &lengths[2].0])?;
-            Ok([later, options, awake])
+            Ok([more, awake])
         };
-        let [later, options, keep_awake] = build().map_err(|_| refused())?;
+        let [more, keep_awake] = build().map_err(|_| refused())?;
         let menu = Menu::new();
         MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| {
             if let Some((_, command)) = commands.iter().find(|(id, _)| *id == event.id) {
@@ -197,7 +198,7 @@ impl Tray {
         Ok(Self {
             icon,
             capture,
-            later,
+            delays: delays.map(|(item, _)| item),
             record,
             pick_color,
             copy_text,
@@ -208,12 +209,10 @@ impl Tray {
             stop_awake,
             awake_line: PredefinedMenuItem::separator(),
             opening: RefCell::default(),
-            open,
-            clipboard,
             trim,
             last_saved,
             close_pins,
-            options,
+            more,
             switches,
             tools,
             settings,
@@ -235,7 +234,9 @@ impl Tray {
             "Record"
         });
         self.capture.set_enabled(!is_recording);
-        self.later.set_enabled(!is_recording);
+        for delay in &self.delays {
+            delay.set_enabled(!is_recording);
+        }
     }
 
     /// Shows that the computer is kept awake, and in the menu for how long, or that it is not.
@@ -270,50 +271,32 @@ impl Tray {
     pub fn show_tools(&self, tools: Tools) {
         while self.menu.remove_at(0).is_some() {}
         let line = PredefinedMenuItem::separator;
-        let (after_tools, after_pictures) = (line(), line());
+        let (after_tools, after_more) = (line(), line());
         let last = line();
         let mut items: Vec<&dyn IsMenuItem> = Vec::new();
         if self.has_update.get() {
             items.push(&self.update);
         }
-        if tools.screenshots {
-            items.extend([&self.capture as &dyn IsMenuItem, &self.later]);
-        }
-        if tools.recent_captures {
-            items.push(&self.recent);
-        }
-        if tools.recording {
-            items.extend([&self.record as &dyn IsMenuItem, &self.trim]);
-        }
-        if tools.color_picker {
-            items.push(&self.pick_color);
-        }
-        if tools.copy_text {
-            items.push(&self.copy_text);
-        }
-        if tools.clipboard_history {
-            items.extend([&self.history as &dyn IsMenuItem, &self.clear_history]);
-        }
-        if tools.keep_awake {
-            items.push(&self.keep_awake);
-        }
-        if tools.any() {
-            items.push(&after_tools);
-        }
-        if tools.screenshots {
-            items.extend([&self.open as &dyn IsMenuItem, &self.clipboard]);
-        }
-        if tools.saves() {
-            items.push(&self.last_saved);
-        }
-        if tools.screenshots {
-            items.push(&self.close_pins);
-        }
-        if tools.saves() {
-            items.push(&after_pictures);
-        }
-        if tools.screenshots {
-            items.push(&self.options);
+        // One line for each tool, in the same order as in Settings.
+        for (is_on, item) in [
+            (tools.clipboard_history, &self.history as &dyn IsMenuItem),
+            (tools.color_picker, &self.pick_color),
+            (tools.copy_text, &self.copy_text),
+            (tools.keep_awake, &self.keep_awake),
+            (tools.recording, &self.record),
+            (tools.screenshots, &self.capture),
+            (tools.any(), &after_tools),
+            // What else they can do.
+            (tools.clipboard_history, &self.clear_history),
+            (tools.recording, &self.trim),
+            (tools.recent_captures, &self.recent),
+            (tools.screenshots, &self.more),
+            (tools.saves(), &self.last_saved),
+            (tools.saves() || tools.clipboard_history, &after_more),
+        ] {
+            if is_on {
+                items.push(item);
+            }
         }
         items.extend([
             &self.tools as &dyn IsMenuItem,

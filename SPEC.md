@@ -35,7 +35,9 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 
 ### Tools
 
-- Settings has a page **Tools** with a switch for each tool. The first window has the same switches.
+- Settings opens with the page **Tools**, which has a switch for each tool and shows its shortcut. If a shortcut can't work,
+  Settings opens with that. The first window has the same switches.
+- All tools are equal: lists show them by name, and the menu has one line for each, in the same order.
   Screenshots and Recording are on at first.
 - A switch works at once. The settings of a tool stay while it is off.
 - Off means off: the tool has no entry in the menu, no shortcut and no page in Settings, asks for no permission, and nothing
@@ -47,7 +49,8 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 
 - One copy runs at a time. Starting boomrust again does not add a second icon.
 - The menu can capture, also after 3, 5 or 10 seconds, record, trim the last recording, show recent captures, pick a color, copy text, show and clear what was copied, keep the computer awake, open an image, edit the image on the clipboard, turn common
-  options on and off, open Tools and Settings, and quit. It has only what the tools that are on can do. It can show the last saved file in Finder or Explorer, also after a restart.
+  options on and off, open Tools and Settings, and quit. What there is only for screenshots is in a menu of its own,
+  **Screenshots**. It has only what the tools that are on can do. It can show the last saved file in Finder or Explorer, also after a restart.
 - On Linux, some desktops have no place for the icon. There, opening boomrust again shows Settings, and the command line
   does everything else.
 - It can start at login. That is off until the user turns it on. On a Mac, it can also show a Dock icon.
@@ -151,7 +154,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 - The window has a search field and a list, with pinned entries on top and then the newest first. The arrow keys choose,
   `Return` copies, and `Shift+Return` copies without the formatting. boomrust never pastes by itself. An entry can be pinned
   and removed, there and by key.
-- **Clear History**, in the window and in the menu, removes everything that is not pinned.
+- **Clear Clipboard History** in the menu, or **Clear History** in the window, removes everything that is not pinned.
 - It keeps 200 entries for 7 days and 200 MB of pictures. All three can be changed. Whatever the settings say, texts need at
   most 2 MB of memory, one text at most 1 MB, and a picture above 50 MB is not kept. The oldest entries go first. Pinned ones
   stay, and can use half of the room.
@@ -201,7 +204,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 - Each change is saved at once, as TOML in the system's usual folder. Edits by hand, comments and unknown entries stay.
 - A bad value falls back to its default. A file with a syntax error is never overwritten, and boomrust says so.
-- A first window shows the shortcut, the tools, and on a Mac the permission.
+- A first window shows the tools, on a Mac the permission, and the shortcut for screenshots.
 
 ### Updates
 

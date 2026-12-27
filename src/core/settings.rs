@@ -293,14 +293,15 @@ pub enum Switch {
 }
 
 impl Switch {
-    /// The tools, in the order in which the user sees them.
+    /// The tools, in the order in which the user sees them: by name, so that none comes first for being
+    /// more important.
     pub const TOOLS: [Self; 6] = [
-        Self::Screenshots,
-        Self::Recording,
+        Self::ClipboardHistory,
         Self::ColorPicker,
         Self::CopyText,
-        Self::ClipboardHistory,
         Self::KeepAwake,
+        Self::Recording,
+        Self::Screenshots,
     ];
 
     pub const ALL: [Self; 21] = [

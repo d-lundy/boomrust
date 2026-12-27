@@ -742,7 +742,7 @@ fn copy_text(desktop: &Desktop, program: &Program) {
     let (width, height) = desktop.size;
     desktop.drag((20, 40), (width as i16 - 20, height as i16 - 20));
     wait_until("the text", || {
-        clipboard::text().is_some_and(|text| text.contains("After selecting"))
+        clipboard::text().is_some_and(|text| text.contains("A tool that is off"))
     });
     wait_until("the end of the process that reads", || {
         program.helper("--read").is_none()
@@ -1345,10 +1345,10 @@ fn tray(program: &mut Program) {
     };
     let answer = call("GetLayout", (0, -1, Vec::new()));
     let (_, (_, _, lines)): (u32, panel::Layout) = answer.body().deserialize().unwrap();
-    assert_eq!(lines.len(), 20);
+    assert_eq!(lines.len(), 16);
     println!("ok: a panel gets the icon and its menu");
     // The last line is "Quit".
-    let body = (22, "clicked", zbus::Variant::from(0), 0u32);
+    let body = (18, "clicked", zbus::Variant::from(0), 0u32);
     let to = Some(name.as_str());
     let on = Some("com.canonical.dbusmenu");
     // It may be gone before it has answered.

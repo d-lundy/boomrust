@@ -28,7 +28,7 @@ These need a person at the Mac. It takes about ten minutes. Open `dist/boomrust.
 - [ ] Type a word of the first text, press `Return` and paste it. Paste the formatted text once after `Return` and once after `Shift+Return`: the second time it is plain.
 - [ ] Give it a shortcut and press it while you write in another app. The window opens at once, and after `Return` you can paste right away.
 - [ ] Copy a password in your password manager. It is not in the list.
-- [ ] Pin an entry and choose **Clear History** in the menu. Only the pinned one is left. Quit boomrust and open it again: the list is empty.
+- [ ] Pin an entry and choose **Clear Clipboard History** in the menu. Only the pinned one is left. Quit boomrust and open it again: the list is empty.
 - [ ] Turn on **Keep after quitting**, copy something, quit boomrust and open it again: the list is still there. On a Mac, Keychain Access lists **boomrust Clipboard History**, and macOS did not ask for a password, also not after an update. Restart the computer and look again. Turn it off: the entry in the Keychain is gone.
 - [ ] Show a link as a QR code and read it with a phone.
 - [ ] Turn on **Clean links** and copy a link with `?utm_source=x` twice, once in the browser and once from the history. Paste: `utm_source` is gone.
@@ -89,7 +89,7 @@ These need a person at the Mac. It takes about ten minutes. Open `dist/boomrust.
 
 ## 7. Menu, terminal and login
 
-- [ ] Turn something on and off under **Options** in the menu, with Settings open. Both show the same.
+- [ ] Turn something on and off under **Screenshots** in the menu, with Settings open. Both show the same.
 - [ ] In Terminal, run `/Applications/boomrust.app/Contents/MacOS/boomrust capture`, with boomrust running and after quitting it.
 - [ ] Turn on **Show in the Dock**. The icon appears, and a click on it opens Settings.
 - [ ] Turn on **Start at login**, log out and in again. The icon is there.

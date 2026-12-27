@@ -31,7 +31,7 @@ pub enum Request {
 
 #[cfg(not(target_os = "linux"))]
 pub const HELP: &str = "\
-boomrust, a small toolbox for the screen
+boomrust, a small toolbox
 
 boomrust                     start it, or show Settings if it runs
 boomrust PICTURE             edit a PNG, JPEG or WebP picture
@@ -55,7 +55,7 @@ boomrust --help              print this
 
 #[cfg(target_os = "linux")]
 pub const HELP: &str = "\
-boomrust, a small toolbox for the screen
+boomrust, a small toolbox
 
 boomrust                     start it, or show Settings if it runs
 boomrust PICTURE             edit a PNG, JPEG or WebP picture

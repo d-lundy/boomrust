@@ -157,8 +157,14 @@ impl Entry {
 
 fn entries(state: &State) -> Vec<Entry> {
     let line = || Entry::menu("", Vec::new());
-    let later = [(3, "_3 Seconds"), (5, "_5 Seconds"), (10, "_10 Seconds")];
-    let later = later.map(|(seconds, title)| Entry::new(title, Command::CaptureIn(seconds)));
+    let is_free = state.recorded.is_none();
+    let later = [
+        (3, "Capture After _3 Seconds"),
+        (5, "Capture After _5 Seconds"),
+        (10, "Capture After _10 Seconds"),
+    ];
+    let later = later
+        .map(|(seconds, title)| Entry::new(title, Command::CaptureIn(seconds)).usable(is_free));
     let options = SWITCHES.into_iter().zip(state.switches);
     let options = options.map(|((switch, title), is_on)| Entry {
         is_checked: Some(is_on),
@@ -182,7 +188,6 @@ fn entries(state: &State) -> Vec<Entry> {
     ];
     awake.extend(lengths);
     let awake_title = awake::title(state.awake, SystemTime::now()).replacen("wake", "_wake", 1);
-    let is_free = state.recorded.is_none();
     let Tools {
         screenshots,
         recent_captures,
@@ -197,30 +202,35 @@ fn entries(state: &State) -> Vec<Entry> {
     let last = Entry::new("Show _Last Saved File", Command::ShowLastSaved);
     let pins = Entry::new("Close _Pinned Pictures", Command::ClosePins);
     let (update, is_update_usable) = state.update.clone().unwrap_or_default();
+    let mut more: Vec<Entry> = later.into();
+    more.extend([
+        line(),
+        Entry::new("_Open Image…", Command::OpenImage),
+        Entry::new("_Edit Clipboard Image", Command::EditClipboard),
+        pins.usable(state.has_pins),
+        line(),
+    ]);
+    more.extend(options);
     vec![
+        // One line for each tool, in the same order as in Settings.
+        Entry::new("Clipboard _History", Command::History).shown(clipboard_history),
+        Entry::new("Pic_k a Color", Command::PickColor).shown(color_picker),
+        Entry::new("Copy Te_xt from Screen", Command::CopyText).shown(copy_text),
+        Entry::menu(awake_title, awake).shown(keep_awake),
+        Entry::new(record, Command::Record).shown(recording),
         Entry::new("_Capture", Command::Capture)
             .usable(is_free)
             .shown(screenshots),
-        Entry::menu("Capture _After", later.into())
-            .usable(is_free)
-            .shown(screenshots),
-        Entry::new("Rece_nt Captures", Command::Recent).shown(recent_captures),
-        Entry::new(record, Command::Record).shown(recording),
+        line().shown(any),
+        // What else they can do.
+        Entry::new("Clear Clipboard Histor_y", Command::ClearHistory).shown(clipboard_history),
         Entry::new("Tri_m Last Recording…", Command::Trim)
             .usable(state.can_trim)
             .shown(recording),
-        Entry::new("Pic_k a Color", Command::PickColor).shown(color_picker),
-        Entry::new("Copy Te_xt from Screen", Command::CopyText).shown(copy_text),
-        Entry::new("Clipboard _History", Command::History).shown(clipboard_history),
-        Entry::new("Clear Histor_y", Command::ClearHistory).shown(clipboard_history),
-        Entry::menu(awake_title, awake).shown(keep_awake),
-        line().shown(any),
-        Entry::new("_Open Image…", Command::OpenImage).shown(screenshots),
-        Entry::new("_Edit Clipboard Image", Command::EditClipboard).shown(screenshots),
+        Entry::new("Rece_nt Captures", Command::Recent).shown(recent_captures),
+        Entry::menu("Scr_eenshots", more).shown(screenshots),
         last.usable(state.has_last_saved).shown(saves),
-        pins.usable(state.has_pins).shown(screenshots),
-        line().shown(saves),
-        Entry::menu("Opt_ions", options.collect()).shown(screenshots),
+        line().shown(saves || clipboard_history),
         Entry::new("_Tools…", Command::Tools),
         Entry::new("_Settings…", Command::Settings),
         Entry::new(update, Command::Update)
@@ -686,8 +696,8 @@ mod tests {
             shown([false, true, false, false, false, false]),
             [
                 "Record",
-                "Trim Last Recording…",
                 "",
+                "Trim Last Recording…",
                 "Show Last Saved File",
                 "",
                 "Tools…",
@@ -699,11 +709,12 @@ mod tests {
         assert_eq!(
             shown([false, false, true, true, true, true]),
             [
+                "Clipboard History",
                 "Pick a Color",
                 "Copy Text from Screen",
-                "Clipboard History",
-                "Clear History",
                 "Keep Awake",
+                "",
+                "Clear Clipboard History",
                 "",
                 "Tools…",
                 "Settings…",
@@ -712,7 +723,7 @@ mod tests {
             ]
         );
         assert!(!shown([true, false, false, false, false, false]).contains(&"Record".into()));
-        assert_eq!(shown([true; 6]).len(), 21);
+        assert_eq!(shown([true; 6]).len(), 17);
     }
 
     #[test]
@@ -723,24 +734,22 @@ mod tests {
             ..State::default()
         };
         let title = |number| find(entries(&state), number).map(|entry| entry.title.into_owned());
-        assert_eq!(title(1), Some("_Capture".into()));
-        assert_eq!(title(203), Some("_10 Seconds".into()));
-        assert_eq!(title(3), Some("Rece_nt Captures".into()));
-        assert_eq!(title(4), Some("_Record".into()));
-        assert_eq!(title(5), Some("Tri_m Last Recording…".into()));
-        assert_eq!(title(6), Some("Pic_k a Color".into()));
-        assert_eq!(title(1705), Some("Play Sound".into()));
+        assert_eq!(title(1), Some("Clipboard _History".into()));
+        assert_eq!(title(5), Some("_Record".into()));
+        assert_eq!(title(6), Some("_Capture".into()));
+        assert_eq!(title(1103), Some("Capture After _10 Seconds".into()));
+        assert_eq!(title(1113), Some("Play Sound".into()));
         for wrong in [
             0,
             -1,
-            20,
-            23,
-            101,
-            1001,
-            1002,
-            1006,
-            200,
-            204,
+            16,
+            19,
+            401,
+            402,
+            406,
+            601,
+            1100,
+            1114,
             i32::MIN,
             i32::MAX,
         ] {
@@ -750,23 +759,23 @@ mod tests {
             recorded: Some(3),
             ..state.clone()
         };
-        assert_eq!(entries(&recording)[3].title, "Stop _Recording");
-        assert!(!entries(&recording)[0].is_usable);
+        assert_eq!(entries(&recording)[4].title, "Stop _Recording");
+        assert!(!entries(&recording)[5].is_usable);
         let all = Entry::menu("boomrust", entries(&state));
         let (_, _, lines) = layout(0, &all, -1);
-        assert_eq!(lines.len(), 21);
+        assert_eq!(lines.len(), 17);
         let (_, _, lines) = layout(0, &all, 0);
         assert!(lines.is_empty());
-        assert_eq!(title(10), Some("Keep A_wake".into()));
+        assert_eq!(title(4), Some("Keep A_wake".into()));
         let awake = State {
             awake: Some(Awake::new(Length::TwoHours, SystemTime::now())),
             ..state.clone()
         };
         let entry = |number| find(entries(&awake), number).unwrap();
-        assert_eq!(entry(10).title, "A_wake: 2 h left");
-        assert_eq!(entry(1001).command, Some(Command::Awake(Wish::Stop)));
+        assert_eq!(entry(4).title, "A_wake: 2 h left");
+        assert_eq!(entry(401).command, Some(Command::Awake(Wish::Stop)));
         let one = Command::Awake(Wish::Start(Length::Hour));
-        assert_eq!(entry(1003).command, Some(one));
+        assert_eq!(entry(403).command, Some(one));
         let menu = Menu {
             state: Arc::new(Mutex::new(awake)),
             run: |_| {},
@@ -779,9 +788,9 @@ mod tests {
             ..state.clone()
         };
         let command = |number| find(entries(&update), number).and_then(|entry| entry.command);
-        assert_eq!(command(20), Some(Command::Update));
-        assert_eq!(command(22), Some(Command::Quit));
-        let look = find(entries(&state), 14).unwrap().look();
+        assert_eq!(command(16), Some(Command::Update));
+        assert_eq!(command(18), Some(Command::Quit));
+        let look = find(entries(&state), 12).unwrap().look();
         assert_eq!(look.get("enabled"), Some(&OwnedVariant::from(false)));
     }
 }
