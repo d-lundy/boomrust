@@ -11,6 +11,7 @@ mod motion;
 mod outside;
 mod page;
 mod permission_field;
+mod ports;
 #[cfg(any(target_os = "linux", test))]
 mod question;
 mod scene;
@@ -40,6 +41,7 @@ use self::{
     editor::Editor,
     history::HistoryWindow,
     outside::{Computer, Shared},
+    ports::PortsWindow,
     settings::SettingsWindow,
     trim::TrimWindow,
     welcome::Welcome,
@@ -129,6 +131,17 @@ pub fn run(kind: &str) {
                     size(px(change::WIDTH), px(change::HEIGHT)),
                     cx,
                     |window, cx| ChangeWindow::new(outside, window, cx),
+                    |view, news, cx| {
+                        if let News::Message(message) = news {
+                            view.hear(&message, cx);
+                        }
+                    },
+                ),
+                "ports" => open_panel(
+                    "Open Ports",
+                    size(px(ports::WIDTH), px(ports::HEIGHT)),
+                    cx,
+                    |window, cx| PortsWindow::new(outside, window, cx),
                     |view, news, cx| {
                         if let News::Message(message) = news {
                             view.hear(&message, cx);

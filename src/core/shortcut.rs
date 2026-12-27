@@ -32,10 +32,12 @@ pub enum Purpose {
     History,
     /// Change the text on the clipboard.
     Change,
+    /// Show which programs have a port open.
+    Ports,
 }
 
 impl Purpose {
-    pub const COUNT: usize = 8;
+    pub const COUNT: usize = 9;
     pub const ALL: [Self; Self::COUNT] = [
         Self::Choose,
         Self::Copy,
@@ -45,6 +47,7 @@ impl Purpose {
         Self::Text,
         Self::History,
         Self::Change,
+        Self::Ports,
     ];
 
     /// What the user reads.
@@ -58,6 +61,7 @@ impl Purpose {
             Self::Text => "Copy text",
             Self::History => "Clipboard history",
             Self::Change => "Change text",
+            Self::Ports => "Open ports",
         }
     }
 
@@ -74,6 +78,7 @@ impl Purpose {
             Self::Text => Switch::CopyText,
             Self::History => Switch::ClipboardHistory,
             Self::Change => Switch::ChangeText,
+            Self::Ports => Switch::PortFinder,
             Self::Choose | Self::Copy | Self::Save => Switch::Screenshots,
         }
     }
@@ -88,6 +93,7 @@ impl Purpose {
             Self::Text => "text",
             Self::History => "history",
             Self::Change => "change",
+            Self::Ports => "ports",
         }
     }
 

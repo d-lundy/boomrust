@@ -23,6 +23,7 @@ pub mod paint;
 pub mod permission;
 #[doc(hidden)]
 pub mod pin;
+pub mod ports;
 mod recognize;
 pub mod recorder;
 #[doc(hidden)]

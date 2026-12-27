@@ -286,7 +286,8 @@ fn answer(request: Request) {
         Request::Capture(then) => start_capture_for(then),
         Request::Awake(wish) => awake::answer(wish),
         Request::History => show_history(Source::Copied),
-        Request::Change => show_change(),
+        Request::Change => show_tool("change"),
+        Request::Ports => show_tool("ports"),
         Request::Recent => show_history(Source::Recent),
         Request::Trim(path) => trim(path),
         Request::Edit(path) => {
@@ -364,7 +365,8 @@ fn run_command_now(command: Command) {
         Command::CopyText => after(MENU_FADE, || start_capture_for(Then::Text)),
         Command::Awake(wish) => awake::answer(wish),
         Command::History => show_history(Source::Copied),
-        Command::ChangeText => show_change(),
+        Command::ChangeText => show_tool("change"),
+        Command::Ports => show_tool("ports"),
         Command::Recent => show_history(Source::Recent),
         Command::Trim => trim(None),
         Command::ClearHistory => {
@@ -702,7 +704,8 @@ fn capture_for(purpose: Purpose, token: Option<String>) {
         }
         let Some(then) = settings.then_for(purpose) else {
             return match purpose {
-                Purpose::Change => show_change(),
+                Purpose::Change => show_tool("change"),
+                Purpose::Ports => show_tool("ports"),
                 _ => show_history(Source::Copied),
             };
         };
@@ -758,7 +761,7 @@ fn open_window(kind: &'static str) -> Option<WindowLink> {
     // One settings window is enough.
     let only_one = matches!(
         kind,
-        "settings" | "welcome" | "history" | "recent" | "change"
+        "settings" | "welcome" | "history" | "recent" | "change" | "ports"
     );
     let open = with_app(|app| {
         let mut open = app.windows.iter().filter(|_| only_one);
@@ -961,10 +964,10 @@ fn show_history(source: Source) {
     }
 }
 
-/// Shows what can be done with the copied text. The window reads the clipboard itself.
-fn show_change() {
+/// Shows the window of a tool that finds everything it needs itself.
+fn show_tool(kind: &'static str) {
     if with_app(|app| matches!(app.capture, Capture::Selecting(_))) != Some(true) {
-        open_window("change");
+        open_window(kind);
     }
 }
 

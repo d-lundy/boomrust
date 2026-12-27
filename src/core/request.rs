@@ -20,6 +20,8 @@ pub enum Request {
     History,
     /// Show what can be done with the copied text.
     Change,
+    /// Show which programs have a port open.
+    Ports,
     /// Show the last captures.
     Recent,
     Settings,
@@ -48,6 +50,7 @@ boomrust color               pick a color from the screen and copy it
 boomrust text                copy the text or the QR code in a part of the screen
 boomrust history             find and copy again what you copied before
 boomrust change              change the text that you copied
+boomrust ports               see which programs have a port open
 boomrust awake               keep the computer awake, or stop it
 boomrust awake 1h            ... for 1 hour, also 2h, on and off
 boomrust open                choose a picture to edit
@@ -73,6 +76,7 @@ boomrust color               pick a color from the screen and copy it
 boomrust text                copy the text or the QR code in a part of the screen
 boomrust history             find and copy again what you copied before
 boomrust change              change the text that you copied
+boomrust ports               see which programs have a port open
 boomrust awake               keep the computer awake, or stop it
 boomrust awake 1h            ... for 1 hour, also 2h, on and off
 boomrust open                choose a picture to edit
@@ -90,6 +94,7 @@ pub fn parse(arguments: &[String], folder: &Path) -> Result<Request, String> {
         ["open"] => Ok(Request::Open),
         ["history"] => Ok(Request::History),
         ["change"] => Ok(Request::Change),
+        ["ports"] => Ok(Request::Ports),
         ["recent"] => Ok(Request::Recent),
         ["settings"] => Ok(Request::Settings),
         ["record"] => Ok(Request::Capture(Then::Record)),
@@ -142,6 +147,7 @@ impl Request {
             Self::Clipboard => Some(Switch::Screenshots),
             Self::History => Some(Switch::ClipboardHistory),
             Self::Change => Some(Switch::ChangeText),
+            Self::Ports => Some(Switch::PortFinder),
             Self::Settings => None,
             #[cfg(target_os = "linux")]
             Self::Quit => None,
@@ -162,6 +168,7 @@ impl Request {
             Self::Open => "open".into(),
             Self::History => "history".into(),
             Self::Change => "change".into(),
+            Self::Ports => "ports".into(),
             Self::Recent => "recent".into(),
             Self::Settings => "settings".into(),
             #[cfg(target_os = "linux")]
@@ -181,6 +188,7 @@ impl Request {
             ("open", "") => Self::Open,
             ("history", "") => Self::History,
             ("change", "") => Self::Change,
+            ("ports", "") => Self::Ports,
             ("recent", "") => Self::Recent,
             ("settings", "") => Self::Settings,
             #[cfg(target_os = "linux")]

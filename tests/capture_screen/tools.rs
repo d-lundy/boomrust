@@ -21,6 +21,7 @@ const COLOR: &str = "cmd+ctrl+alt+shift+f18";
 const TEXT: &str = "cmd+ctrl+alt+shift+f17";
 const HISTORY: &str = "cmd+ctrl+alt+shift+f16";
 const CHANGE: &str = "cmd+ctrl+alt+shift+f15";
+const PORTS: &str = "cmd+ctrl+alt+shift+f14";
 
 struct Running(Child);
 
@@ -32,13 +33,14 @@ impl Drop for Running {
 }
 
 /// All but Keep Awake, which has no shortcut and never listens. The first ones need the screen.
-const WITH_SHORTCUTS: [Switch; 6] = [
+const WITH_SHORTCUTS: [Switch; 7] = [
     Switch::Screenshots,
     Switch::Recording,
     Switch::ColorPicker,
     Switch::CopyText,
     Switch::ClipboardHistory,
     Switch::ChangeText,
+    Switch::PortFinder,
 ];
 const NEED_SCREEN: usize = 4;
 
@@ -109,6 +111,7 @@ pub fn check(program: &str, each: usize, listeners: usize) {
         (Purpose::Text, TEXT),
         (Purpose::History, HISTORY),
         (Purpose::Change, CHANGE),
+        (Purpose::Ports, PORTS),
     ] {
         let keys = keys.parse::<Shortcut>().unwrap();
         file.save(&Change::Shortcut(purpose, Some(keys))).unwrap();
@@ -259,6 +262,35 @@ pub fn change_text(
         assert_eq!(text_now(), None, "a secret stays one");
     }
     println!("ok: copied text is changed");
+}
+
+/// Finds a port of this test in the real window, which presses its keys itself, and copies the address.
+#[cfg(not(target_os = "linux"))]
+pub fn port_finder(program: &str, text_now: impl Fn() -> Option<String>) {
+    let folder = tempfile::tempdir().unwrap();
+    let file = SettingsFile::new(folder.path().join("settings.toml"));
+    file.create().unwrap();
+    turn(&file, only(Switch::PortFinder));
+    file.save(&Change::Switch(Switch::Updates, false)).unwrap();
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port().to_string();
+    let mut keys: Vec<_> = port.chars().map(String::from).collect();
+    keys.push("enter".into());
+    let mut command = Command::new(program);
+    command
+        .env("BOOMRUST_DATA", folder.path())
+        .env("BOOMRUST_KEYS", keys.join(" "));
+    let running = Running(command.spawn().unwrap());
+    std::thread::sleep(Duration::from_secs(2));
+    let mut asked = Command::new(program);
+    let asked = asked.arg("ports").env("BOOMRUST_DATA", folder.path());
+    assert!(asked.status().unwrap().success());
+    let address = format!("localhost:{port}");
+    wait_until("the address", || {
+        text_now().is_some_and(|text| text == address)
+    });
+    drop(running);
+    println!("ok: an open port is found");
 }
 
 /// Copies things while the real program keeps a history. `copy_secret` copies a text the way a password

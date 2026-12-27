@@ -18,6 +18,7 @@ pub mod mark;
 pub mod message;
 pub mod parts;
 pub mod picture;
+pub mod ports;
 pub mod qr;
 pub mod reading;
 pub mod recording;

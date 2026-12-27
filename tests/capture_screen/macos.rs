@@ -89,6 +89,7 @@ pub fn main() {
         text_now,
         Some(&copy_secret),
     );
+    super::tools::port_finder(env!("CARGO_BIN_EXE_boomrust"), text_now);
     super::tools::saved_history(
         env!("CARGO_BIN_EXE_boomrust"),
         |text| clipboard::copy_text(text).unwrap(),

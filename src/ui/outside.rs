@@ -18,6 +18,7 @@ use crate::{
         history::{Look, Source},
         message::{self, FromWindow},
         picture::Picture,
+        ports::Open,
         settings::SettingsFile,
         shortcut::{Keeper, Shortcut},
         trim::Time,
@@ -47,6 +48,9 @@ pub trait Outside {
     fn copy_text(&self, text: &str) -> Result<(), String>;
     /// The text on the clipboard. Not if it is a secret, or too long.
     fn copied_text(&self) -> Option<String>;
+    fn open_ports(&self) -> Result<Vec<Open>, String>;
+    /// Ends the program, if it still has this port.
+    fn end_program(&self, open: &Open) -> Result<(), String>;
     fn copy_with_look(&self, text: &str, look: Option<&Look>) -> Result<(), String>;
     /// A whole picture that was copied or captured.
     fn kept_picture(&self, source: Source, key: &Key, id: u64) -> Option<Picture>;
@@ -150,6 +154,14 @@ impl Outside for Computer {
             Clip::Text(text, _) => Some(text),
             _ => None,
         }
+    }
+
+    fn open_ports(&self) -> Result<Vec<Open>, String> {
+        platform::ports::list()
+    }
+
+    fn end_program(&self, open: &Open) -> Result<(), String> {
+        platform::ports::end(open)
     }
 
     fn copy_with_look(&self, text: &str, look: Option<&Look>) -> Result<(), String> {

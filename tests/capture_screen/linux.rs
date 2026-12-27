@@ -26,7 +26,7 @@ use boomrust::{
     platform::{
         APP_ID,
         canvas::Canvas,
-        clipboard, desktop_keys, permission,
+        clipboard, desktop_keys, permission, ports,
         wayland::{self, Wayland},
         x11::{Board, X11},
     },
@@ -1273,6 +1273,35 @@ fn change_text(desktop: &Desktop, program: &Program) {
     println!("ok: copied text is changed");
 }
 
+/// Finds a port of this test with the arrow keys, and copies the address.
+fn port_finder(desktop: &Desktop, program: &Program) {
+    // A low one, so it is one of the first in the list.
+    let listener = (1024..).find_map(|port| std::net::TcpListener::bind(("127.0.0.1", port)).ok());
+    let port = listener.as_ref().unwrap().local_addr().unwrap().port();
+    let mine = |open: &boomrust::core::ports::Open| open.port == port;
+    let at = ports::list().unwrap().iter().position(mine);
+    program.run(&["ports"]);
+    wait_until("the window", || {
+        program.helper("--window ports").is_some() && has_window(desktop)
+    });
+    sleep(Duration::from_secs(3));
+    for _ in 0..at.unwrap() {
+        desktop.keys(&[DOWN]);
+    }
+    sleep(Duration::from_millis(500));
+    desktop.keep("5-ports");
+    desktop.keys(&[ENTER]);
+    wait_until("the window to close", || {
+        program.helper("--window ports").is_none()
+    });
+    wait_until("the end of the window", || desktop.is_free());
+    let address = format!("localhost:{port}");
+    wait_until("the address", || {
+        clipboard::text().is_some_and(|text| text == address)
+    });
+    println!("ok: an open port is found");
+}
+
 /// Finds an old copy in the window and copies it again, with the keyboard only.
 fn clipboard_history(desktop: &Desktop) {
     if let Some(problem) = boomrust::platform::clipboard_watch::problem() {
@@ -1373,10 +1402,10 @@ fn tray(program: &mut Program) {
     };
     let answer = call("GetLayout", (0, -1, Vec::new()));
     let (_, (_, _, lines)): (u32, panel::Layout) = answer.body().deserialize().unwrap();
-    assert_eq!(lines.len(), 17);
+    assert_eq!(lines.len(), 18);
     println!("ok: a panel gets the icon and its menu");
     // The last line is "Quit".
-    let body = (19, "clicked", zbus::Variant::from(0), 0u32);
+    let body = (20, "clicked", zbus::Variant::from(0), 0u32);
     let to = Some(name.as_str());
     let on = Some("com.canonical.dbusmenu");
     // It may be gone before it has answered.
@@ -1474,6 +1503,7 @@ pub fn main() {
     pick_colors(&desktop, &program);
     copy_text(&desktop, &program);
     change_text(&desktop, &program);
+    port_finder(&desktop, &program);
     pin(&desktop, &program);
     measure(&desktop, &program);
     if let Some(captures) = std::env::var("BOOMRUST_SOAK")

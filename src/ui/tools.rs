@@ -21,6 +21,7 @@ fn describe(tool: Switch) -> (&'static str, &'static str) {
             "Tidy up what you copied: letters, lines, JSON and more",
             icons::LETTERS,
         ),
+        Switch::PortFinder => ("See which program has a port open, and end it", icons::PORT),
         Switch::ClipboardHistory => (
             "Find what you copied before, and copy it again",
             icons::CLIPBOARD,

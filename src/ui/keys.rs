@@ -91,6 +91,8 @@ pub const HISTORY: &str = "History";
 pub const SEARCH: &str = "Search";
 /// The window that changes copied text. It has a search field, too.
 pub const CHANGE: &str = "Change";
+/// The same with open ports.
+pub const PORTS: &str = "Ports";
 /// The window that trims a video, and one of its two handles.
 pub const TRIM: &str = "Trim";
 pub const HANDLE: &str = "Handle";
@@ -257,6 +259,7 @@ pub fn bind(cx: &mut App) {
     // button presses that.
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(HISTORY)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(CHANGE)));
+    bindings.push(KeyBinding::new("escape", CloseWindow, Some(PORTS)));
     macro_rules! searching {
         ($($key:literal => $action:expr,)*) => {
             $(bindings.push(KeyBinding::new(native($key), $action, Some(SEARCH)));)*

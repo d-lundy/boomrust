@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/images/icon.png" width="112" alt="">
   <h1>boomrust</h1>
-  <p><b>A small, fast toolbox for macOS, Windows and Linux: screenshots, screen recordings, a color picker, text from the screen, a clipboard history, and quick changes to copied text.</b></p>
+  <p><b>A small, fast toolbox for macOS, Windows and Linux: screenshots, screen recordings, a color picker, text from the screen, a clipboard history, quick changes to copied text, and a list of open ports.</b></p>
   <p>
     <a href="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
     <a href="https://github.com/d-lundy/boomrust/actions/workflows/release.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/release.yml/badge.svg?branch=main" alt="Release build"></a>
@@ -31,7 +31,7 @@
 
 ## What it does
 
-boomrust has seven tools. Turn on only what you need, in Settings under **Tools**. A tool that is off is not in the menu, its
+boomrust has eight tools. Turn on only what you need, in Settings under **Tools**. A tool that is off is not in the menu, its
 shortcut is free for other apps, and nothing of it runs.
 
 | Tool | | On at first |
@@ -41,6 +41,7 @@ shortcut is free for other apps, and nothing of it runs.
 | **Color Picker** | Click anywhere on the screen to copy its color | no |
 | **Copy Text** | Copy the text or the QR code in a part of the screen | no |
 | **Keep Awake** | Stop the computer from going to sleep, for a while or until you stop it | no |
+| **Port Finder** | See which program has a port open, and end it | no |
 | **Recording** | Record a part of the screen as a video | yes |
 | **Screenshots** | Capture a part of the screen, draw on it, copy, save or pin it | yes |
 
@@ -135,6 +136,18 @@ text, and `Shift+Return` goes on with it, for another change.
 - **JSON:** format or shorten. Numbers and the order stay exactly as they are.
 - **Encodings:** Base64 and links, both ways.
 
+### Port finder
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ports-dark.webp">
+  <img src="docs/images/ports-light.webp" width="420" alt="A list of open ports with their programs">
+</picture>
+
+Is port 3000 already in use? Choose **Open Ports** in the menu and type `3000`. You see which program has it, and whether other
+computers can reach it. `Return` copies the address, such as `localhost:3000`. **End Program** ends the program, after a question.
+
+On a Mac you see only the programs that you started. Linux shows the others without a name.
+
 ### Clipboard history
 
 <picture>
@@ -227,7 +240,7 @@ What boomrust can do depends on the desktop:
 | `Ctrl+Shift+X` | works at once | from KDE 6, KDE asks you | from GNOME 48, GNOME asks you | set it yourself |
 | Icon in the panel | if the panel shows such icons | yes | only with an extension, which Ubuntu has | if the bar shows such icons |
 | Highlight the window under the pointer | yes | no | no | no |
-| Color Picker, Copy Text, Change Text, Keep Awake | yes | yes | yes | yes |
+| Color Picker, Copy Text, Change Text, Port Finder, Keep Awake | yes | yes | yes | yes |
 | Clipboard History | yes | yes | no | yes |
 
 - **Set the key yourself:** where boomrust can't have a shortcut, add one for the command `boomrust capture` in your

@@ -56,6 +56,7 @@ enum Tab {
     ColorPicker,
     CopyText,
     KeepAwake,
+    PortFinder,
     Recording,
     Screenshots,
     Shortcuts,
@@ -64,13 +65,14 @@ enum Tab {
 }
 
 /// In the order of the list on the side: all tools together, each tool, and what is for several.
-const TABS: [(Tab, &str, &str); 11] = [
+const TABS: [(Tab, &str, &str); 12] = [
     (Tab::Tools, "Tools", icons::TOOLS),
     (Tab::ChangeText, "Change Text", icons::LETTERS),
     (Tab::ClipboardHistory, "Clipboard History", icons::CLIPBOARD),
     (Tab::ColorPicker, "Color Picker", icons::PIPETTE),
     (Tab::CopyText, "Copy Text", icons::SCAN_TEXT),
     (Tab::KeepAwake, "Keep Awake", icons::COFFEE),
+    (Tab::PortFinder, "Port Finder", icons::PORT),
     (Tab::Recording, "Recording", icons::RECORD),
     (Tab::Screenshots, "Screenshots", icons::CAPTURE),
     (Tab::Shortcuts, "Shortcuts", icons::KEYBOARD),
@@ -97,6 +99,7 @@ impl Tab {
             Self::ColorPicker => tools.color_picker,
             Self::CopyText => tools.copy_text,
             Self::ChangeText => tools.change_text,
+            Self::PortFinder => tools.port_finder,
             Self::ClipboardHistory => tools.clipboard_history,
             Self::KeepAwake => tools.keep_awake,
             Self::Shortcuts => tools.have_shortcuts(),
@@ -661,12 +664,26 @@ impl SettingsWindow {
         );
         let secrets =
             "What a password manager marks as secret is left alone. Nothing leaves this computer.";
-        div().children(
-            [("change-help", help), ("change-secrets", secrets.into())].map(|(id, text)| {
-                div()
-                    .pb(px(12.0))
-                    .child(words(id, text).text_color(colors.quiet))
-            }),
+        explain(
+            [("change-help", help), ("change-secrets", secrets.into())],
+            colors,
+        )
+    }
+
+    /// It has nothing to set either.
+    fn port_finder(&self, colors: Colors) -> Div {
+        let start = self.how_to_start("Open Ports", "ports");
+        let help = format!(
+            "{start} Type a port, such as 3000, or the name of a program. {} copies the address, and {} \
+             ends the program.",
+            symbols("enter"),
+            symbols("cmd-backspace")
+        );
+        let limits = "It shows TCP ports on which programs wait for others. boomrust looks only while the \
+                      window is open, and sends nothing.";
+        explain(
+            [("ports-help", help), ("ports-limits", limits.into())],
+            colors,
         )
     }
 
@@ -851,6 +868,15 @@ impl SettingsWindow {
     }
 }
 
+/// Quiet paragraphs, for a tool that has nothing to set.
+fn explain(all: [(&'static str, String); 2], colors: Colors) -> Div {
+    div().children(all.map(|(id, text)| {
+        div()
+            .pb(px(12.0))
+            .child(words(id, text).text_color(colors.quiet))
+    }))
+}
+
 impl Render for SettingsWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = Colors::of(window);
@@ -1012,6 +1038,7 @@ impl Render for SettingsWindow {
             }
             Tab::ColorPicker => sections.extend(self.color_picker(colors, cx)),
             Tab::ChangeText => sections.push(self.change_text(colors)),
+            Tab::PortFinder => sections.push(self.port_finder(colors)),
             Tab::CopyText => sections.extend(self.copy_text(colors, cx)),
             Tab::ClipboardHistory => sections.extend(self.clipboard_history(colors, cx)),
             Tab::KeepAwake => sections.extend(self.keep_awake(colors, cx)),

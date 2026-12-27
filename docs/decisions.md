@@ -49,6 +49,8 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **Copies that a program marks as secret or as passing are left out.** Password managers use these marks. Files are left out too, because the history would keep only their names.
 - **Change Text reads JSON itself.** A library would read numbers and write them again, so `1.50` could become `1.5`, and very large numbers would change. A test compares what counts as JSON with `serde_json`, which is only used there.
 - **Change Text shows the new text before it copies it.** So a wrong choice costs nothing, and the names of the changes can stay short.
+- **The port finder asks the system itself.** Programs such as `lsof` are slower, write differently on each system, and are missing on some.
+- **The port finder ends programs gently, and never by force.** A forced end can damage files. Windows has no gentle way that works for all programs, so the question says that it ends at once.
 - **The first window has two columns of tools.** With one below the other, it would be higher than a small screen.
 - **The clipboard history has its own room for pins.** They can use half of it, so that new copies always fit.
 - **An update waits while there are recent captures, or a clipboard history that is not saved,** because the restart would lose them.

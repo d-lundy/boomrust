@@ -50,6 +50,8 @@ pub enum Command {
     CopyText,
     /// Changes the text on the clipboard.
     ChangeText,
+    /// Shows which programs have a port open.
+    Ports,
     /// Shows what was copied before.
     History,
     /// Shows the last captures.
@@ -325,6 +327,7 @@ impl Request {
                 copy_text,
                 clipboard_history,
                 change_text,
+                port_finder,
                 keep_awake,
             } = self.tools;
             // One line for each tool, in the same order as in Settings.
@@ -362,6 +365,9 @@ impl Request {
                     awake::title(self.awake, SystemTime::now()).replacen("wake", "&wake", 1);
                 let title = wide(title);
                 let _ = AppendMenuW(menu, MF_POPUP, lengths.0 as usize, PCWSTR(title.as_ptr()));
+            }
+            if port_finder {
+                add(menu, "Open &Ports", MF_STRING, Command::Ports);
             }
             if recording {
                 let record = if self.is_recording {

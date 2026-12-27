@@ -30,6 +30,7 @@ mod own_files;
 pub mod permission;
 #[doc(hidden)]
 pub mod pin;
+pub mod ports;
 mod recognize;
 pub mod recorder;
 mod recording_frame;

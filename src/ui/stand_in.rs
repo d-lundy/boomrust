@@ -16,6 +16,7 @@ use crate::{
         history::{Look, Source},
         message::FromWindow,
         picture::Picture,
+        ports::Open,
         settings::SettingsFile,
         shortcut::{Keeper, Shortcut},
         vault::Key,
@@ -31,6 +32,10 @@ pub struct StandIn {
     pub copied_text: RefCell<Vec<String>>,
     /// What another program copied.
     pub from_outside: RefCell<Option<String>>,
+    pub ports: RefCell<Vec<Open>>,
+    /// Whether programs go on although they were asked to end.
+    pub stays: RefCell<bool>,
+    pub ended: RefCell<Vec<Open>>,
     /// The last text was copied with this.
     pub look: RefCell<Option<Look>>,
     pub history_problem: RefCell<Option<&'static str>>,
@@ -61,6 +66,9 @@ impl StandIn {
             pinned: RefCell::default(),
             copied_text: RefCell::default(),
             from_outside: RefCell::default(),
+            ports: RefCell::default(),
+            stays: RefCell::default(),
+            ended: RefCell::default(),
             look: RefCell::default(),
             history_problem: RefCell::default(),
             save_history_problem: RefCell::default(),
@@ -131,6 +139,20 @@ impl Outside for StandIn {
 
     fn copied_text(&self) -> Option<String> {
         self.from_outside.borrow().clone()
+    }
+
+    fn open_ports(&self) -> Result<Vec<Open>, String> {
+        Ok(self.ports.borrow().clone())
+    }
+
+    fn end_program(&self, open: &Open) -> Result<(), String> {
+        self.result()?;
+        self.ended.borrow_mut().push(open.clone());
+        if !*self.stays.borrow() {
+            let is_other = |other: &Open| other.process != open.process;
+            self.ports.borrow_mut().retain(is_other);
+        }
+        Ok(())
     }
 
     fn copy_with_look(&self, text: &str, look: Option<&Look>) -> Result<(), String> {

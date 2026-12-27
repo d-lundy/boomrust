@@ -202,6 +202,14 @@ pub const DELETE: &str = lines!(
     r#"<path d="M3 6h18"/>"#
     r#"<path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>"#
 );
+/// `ethernet-port`
+pub const PORT: &str = lines!(
+    r#"<path d="m15 20 3-3h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2l3 3z"/>"#
+    r#"<path d="M6 8v1"/>"#
+    r#"<path d="M10 8v1"/>"#
+    r#"<path d="M14 8v1"/>"#
+    r#"<path d="M18 8v1"/>"#
+);
 /// `case-sensitive`
 pub const LETTERS: &str = lines!(
     r#"<path d="m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16"/>"#

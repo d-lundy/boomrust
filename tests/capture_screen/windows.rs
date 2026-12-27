@@ -59,6 +59,13 @@ use windows::{
 
 const SIZE: (i32, i32) = (1400, 840);
 
+fn text_now() -> Option<String> {
+    match clipboard::copied() {
+        Clip::Text(text, _) => Some(text),
+        _ => None,
+    }
+}
+
 thread_local! {
     static OUTCOME: Cell<Option<Outcome>> = const { Cell::new(None) };
     /// How often the capture screen said that something is selected.
@@ -103,12 +110,10 @@ pub fn main() {
         super::tools::change_text(
             env!("CARGO_BIN_EXE_boomrust"),
             |text| again(|| clipboard::copy_text(text)),
-            || match clipboard::copied() {
-                Clip::Text(text, _) => Some(text),
-                _ => None,
-            },
+            text_now,
             Some(&|text| again(|| copy_secret(text))),
         );
+        super::tools::port_finder(env!("CARGO_BIN_EXE_boomrust"), text_now);
         super::tools::saved_history(
             env!("CARGO_BIN_EXE_boomrust"),
             |text| again(|| clipboard::copy_text(text)),
