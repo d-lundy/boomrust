@@ -52,6 +52,7 @@ pub enum Command {
     History,
     /// Shows the last captures.
     Recent,
+    Trim,
     ClearHistory,
     Awake(Wish),
     OpenImage,
@@ -85,6 +86,7 @@ pub struct Tray {
     recorded: Cell<Option<u64>>,
     awake: Cell<Option<Awake>>,
     has_last_saved: Cell<bool>,
+    can_trim: Cell<bool>,
     has_pins: Cell<bool>,
     switches: RefCell<[bool; 5]>,
     update: RefCell<Option<(String, bool)>>,
@@ -102,6 +104,7 @@ impl Tray {
             recorded: Cell::default(),
             awake: Cell::default(),
             has_last_saved: Cell::default(),
+            can_trim: Cell::default(),
             has_pins: Cell::default(),
             switches: RefCell::default(),
             update: RefCell::default(),
@@ -177,6 +180,7 @@ impl Tray {
             is_recording: self.recorded.get().is_some(),
             awake: self.awake.get(),
             has_last_saved: self.has_last_saved.get(),
+            can_trim: self.can_trim.get(),
             has_pins: self.has_pins.get(),
             switches: *self.switches.borrow(),
             update: self.update.borrow().clone(),
@@ -215,6 +219,11 @@ impl Tray {
         self.has_pins.set(on);
     }
 
+    /// Whether there is a recording that can be trimmed.
+    pub fn enable_trim(&self, on: bool) {
+        self.can_trim.set(on);
+    }
+
     pub fn enable_last_saved(&self) {
         self.has_last_saved.set(true);
     }
@@ -238,6 +247,7 @@ pub struct Request {
     is_recording: bool,
     awake: Option<Awake>,
     has_last_saved: bool,
+    can_trim: bool,
     has_pins: bool,
     switches: [bool; 5],
     update: Option<(String, bool)>,
@@ -326,6 +336,8 @@ impl Request {
                     "&Record"
                 };
                 add(menu, record, MF_STRING, Command::Record);
+                let trim = usable(self.can_trim);
+                add(menu, "Tri&m Last Recording…", trim, Command::Trim);
             }
             if color_picker {
                 add(menu, "Pic&k a Color", MF_STRING, Command::PickColor);

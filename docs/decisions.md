@@ -130,6 +130,11 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **Test recorders must be stopped properly.** When macOS reported an error to a second recorder process, it went on recording into a file nobody could see. `lsof -c replayd | grep mp4` shows such leftovers. The version that ships was checked: it leaves none, even after a forced quit.
 - **If boomrust is ended during a recording,** the video is offered at the next start.
 - **Saving a recording to another disk copies it,** and the menu bar does not answer until that is done.
+- **Trimming never encodes again.** boomrust copies the pictures and the sound into a new file. That takes milliseconds, loses no quality and needs no encoder, and one piece of code (`src/core/trim.rs`) does it on all systems.
+- **What was cut off is really gone.** Many programs keep it in the file and only hide it. Others could still find it, which nobody expects.
+- **So a video can begin only at certain places:** at pictures that need no earlier one. boomrust asks the encoders on Windows and Linux for one each second. macOS decides itself, about every two seconds.
+- **It always saves a new file** next to the old one, so a wrong cut costs nothing.
+- **Only the window reads pictures from the video,** with what the system has: AVFoundation, Media Foundation or GStreamer. Without a decoder it says so, and still trims.
 
 ## Speed, memory and size
 
@@ -272,8 +277,9 @@ This says what the desktops allow, from their source code and protocols: xdg-des
   border for the shadow too.
   GPUI can put a question below the editor, so that keys reach the editor from there. While the question is open, the
   editor therefore listens to no key at all.
-- **A decoder for H.264 is not among the package's dependencies.** boomrust only writes videos. `gstreamer1.0-libav` brings all
-  of FFmpeg, and many players have their own decoder. The README names it. In Ubuntu 26.04, GStreamer played boomrust's
+- **The package recommends a decoder for H.264, but does not need it.** Only the window that trims shows pictures from a video,
+  and it still trims without them. `gstreamer1.0-libav` brings all of FFmpeg, so whoever wants less can leave it out. The
+  README names it too. In Ubuntu 26.04, GStreamer played boomrust's
   kind of video with that package, and neither without it nor with `gstreamer1.0-plugins-bad` instead.
 - **On Sway, a pin puts itself on top again** when a window of another X11 program is used. Versions before 1.11 keep showing
   the pin in front, but would give the mouse to the other window. The keys of a pin don't work on Sway, only the mouse.

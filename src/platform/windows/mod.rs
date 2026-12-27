@@ -41,3 +41,5 @@ pub use crate::core::qr::codes;
 pub use app::run as run_tray;
 pub use events::{MainThread, main_thread};
 pub use recognize::{problem as text_problem, recognize};
+#[doc(hidden)]
+pub mod video_pictures;

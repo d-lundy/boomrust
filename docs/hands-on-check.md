@@ -84,6 +84,8 @@ These need a person at the Mac. It takes about ten minutes. Open `dist/boomrust.
 - [ ] Record a whole display: there is no frame. Record an area at the edge of the display: only the sides with room have a line.
 - [ ] With two displays: record on the second one. The frame is there. Unplug that display while it records: the frame disappears.
 - [ ] Go to another Space and to a full-screen app while it records. The frame stays where the recording is. Quit boomrust while it records: the frame disappears.
+- [ ] Choose **Trim Last Recording…** in the menu. Drag both handles, and move them with the arrow keys. The two pictures follow. Save, and play the new video: it has only the chosen part, with sound that fits. The old one is unchanged.
+- [ ] Turn on VoiceOver and move the handles. It says their names and times.
 
 ## 7. Menu, terminal and login
 

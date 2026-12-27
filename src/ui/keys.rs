@@ -89,6 +89,9 @@ const TYPING: Option<&str> = Some("Typing");
 /// The window with what was copied, and its search field.
 pub const HISTORY: &str = "History";
 pub const SEARCH: &str = "Search";
+/// The window that trims a video, and one of its two handles.
+pub const TRIM: &str = "Trim";
+pub const HANDLE: &str = "Handle";
 /// These also work while the panel with all keys is open.
 const EDITOR_OR_KEYS: Option<&str> = Some("Editor || Keys");
 const IDLE_OR_KEYS: Option<&str> = Some("Idle || Keys");
@@ -265,6 +268,22 @@ pub fn bind(cx: &mut App) {
         "cmd-backspace" => RemoveMarked,
         "cmd-k" => ShowCode,
         "cmd-e" => EditMarked,
+    }
+
+    bindings.push(KeyBinding::new("escape", CloseWindow, Some(TRIM)));
+    bindings.push(KeyBinding::new(native("cmd-s"), Save, Some(TRIM)));
+    for (key, x, resize) in [
+        ("left", -1, false),
+        ("right", 1, false),
+        ("down", -1, false),
+        ("up", 1, false),
+        ("shift-left", -1, true),
+        ("shift-right", 1, true),
+        ("home", -100, false),
+        ("end", 100, false),
+    ] {
+        let nudge = Nudge { x, y: 0, resize };
+        bindings.push(KeyBinding::new(key, nudge, Some(HANDLE)));
     }
 
     // The same in a text on a picture, which has several lines.

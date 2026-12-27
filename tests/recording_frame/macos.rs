@@ -26,7 +26,10 @@ use objc2_core_graphics::{
 use objc2_core_media::{CMTime, kCMTimeZero};
 use objc2_foundation::{NSDate, NSNumber, NSPoint, NSRect, NSRunLoop, NSString, NSURL, ns_string};
 
-use super::check::{Frame, GREEN};
+use super::{
+    check::{Frame, GREEN},
+    trim::cut,
+};
 
 thread_local! {
     static NEWS: RefCell<Vec<News>> = const { RefCell::new(Vec::new()) };
@@ -139,8 +142,9 @@ pub fn main() {
     for picture in record(mtm, Some(&framed), &around, &file) {
         picture.has_frame("with its surroundings", margin as usize);
     }
-    drop(pointer);
     println!("ok: no video shows the frame");
+    trims(&Recording::new(display, area, scale), &file);
+    drop(pointer);
 }
 
 fn lets_everything_through(
@@ -173,6 +177,14 @@ fn record(
     let _ = std::fs::remove_file(file);
     let frame = framed.and_then(|framed| RecordingFrame::show(mtm, framed));
     wait(Duration::from_millis(100));
+    let recorder = begin(what, file);
+    wait(Duration::from_millis(800));
+    end(&recorder);
+    drop(frame);
+    pictures(file)
+}
+
+fn begin(what: &Recording, file: &Path) -> Recorder {
     let recorder = Recorder::start(1, what, file, |_, news| {
         NEWS.with_borrow_mut(|all| all.push(news));
     });
@@ -182,7 +194,10 @@ fn record(
         assert!(!news.iter().any(|news| matches!(news, News::Ended(_))));
         !news.is_empty()
     });
-    wait(Duration::from_millis(800));
+    recorder
+}
+
+fn end(recorder: &Recorder) {
     recorder.stop();
     wait_until("the end of the video", || {
         NEWS.take().iter().any(|news| match news {
@@ -191,8 +206,30 @@ fn record(
             News::Started => false,
         })
     });
-    drop(frame);
-    pictures(file)
+}
+
+/// Trims a longer video, in which the pointer moves.
+fn trims(what: &Recording, file: &Path) {
+    let _ = std::fs::remove_file(file);
+    // The one before has to be gone completely.
+    wait(Duration::from_secs(1));
+    let recorder = begin(what, file);
+    for step in 0..160 {
+        let (x, y) = (what.left + f64::from(step), what.top + what.height / 2.0);
+        let _ = CGWarpMouseCursorPosition(CGPoint { x, y });
+        wait(Duration::from_millis(50));
+    }
+    end(&recorder);
+    let (new, length) = cut(file);
+    let url = NSURL::fileURLWithPath(&NSString::from_str(new.to_str().unwrap()));
+    // SAFETY: a valid object.
+    #[allow(deprecated)] // As in `pictures`.
+    let time = unsafe { AVAsset::assetWithURL(&url).duration().seconds() };
+    assert!((time - length).abs() < 0.05, "{time} s instead of {length}");
+    let green = pictures(&new).pop().expect("a picture");
+    let old = pictures(file).pop().expect("a picture");
+    assert_eq!((green.width, green.height), (old.width, old.height));
+    println!("ok: macOS plays a video that was trimmed to {length:.1} s");
 }
 
 #[allow(deprecated)] // The newer calls answer later, and nobody else waits here.

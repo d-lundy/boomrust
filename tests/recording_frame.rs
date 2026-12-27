@@ -15,6 +15,10 @@ mod system;
 #[path = "recording_frame/check.rs"]
 mod check;
 
+#[cfg(not(target_os = "linux"))]
+#[path = "recording_frame/trim.rs"]
+mod trim;
+
 fn main() {
     #[cfg(not(target_os = "linux"))]
     system::main();

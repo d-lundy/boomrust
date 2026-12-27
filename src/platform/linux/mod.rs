@@ -61,3 +61,5 @@ pub use tray::has_panel;
 
 #[global_allocator]
 static ALLOCATOR: memory::Allocator = memory::Allocator;
+#[doc(hidden)]
+pub mod video_pictures;

@@ -105,6 +105,10 @@ encrypted on the disk, and gone when you quit boomrust.
 has no frame. Settings can add the computer's sound and the microphone. Press `Ctrl+Shift+X` again to stop. **Record** in
 the menu starts one directly, and you can give it a shortcut of its own.
 
+**Trim Last Recording…** in the menu cuts the beginning and the end off. It saves a new video next to the old one, at once
+and without losing quality. What you cut off is not in the new file. The start moves in steps of one second, on a Mac
+of about two.
+
 **Pick a color** with a click anywhere on the screen. It is copied as HEX, RGB or HSL.
 
 **Copy text** from a video, a picture or a window that lets you select nothing: drag over it. If there is a QR code, you get
@@ -237,6 +241,7 @@ boomrust picture.png       # edit a picture
 boomrust capture --copy    # capture and copy at once; also --save
 boomrust recent            # find a recent capture, if they are kept
 boomrust record            # choose an area and record it
+boomrust trim video.mp4    # cut the beginning and the end off a video
 boomrust color             # click a color to copy it
 boomrust text              # select an area to copy its text
 boomrust history           # show what you copied before

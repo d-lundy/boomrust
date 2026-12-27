@@ -293,16 +293,21 @@ pub fn saved_history(program: &str, copy_text: impl Fn(&str), copy_picture: impl
         assert!(command.status().unwrap().success());
     };
     // It is written right after the program says how many there are.
-    let settle = || std::thread::sleep(Duration::from_secs(1));
+    let read = || std::fs::read(&list).ok();
+    let settle = |before: Option<Vec<u8>>| {
+        wait_until("the list to be written", || read() != before);
+        std::thread::sleep(Duration::from_secs(1));
+    };
 
     let (running, said) = start();
     assert_eq!(next(&said), is(0, 0));
     copy_text("a secret plan");
     assert_eq!(next(&said), is(1, 0));
     let picture = Picture::new(200, 100, [9, 40, 20, 255].repeat(200 * 100)).unwrap();
+    let before = read();
     copy_picture(&picture);
     assert_eq!(next(&said), is(2, 1));
-    settle();
+    settle(before);
     drop(running);
     for file in std::fs::read_dir(&kept).unwrap() {
         let bytes = std::fs::read(file.unwrap().path()).unwrap();
@@ -336,9 +341,10 @@ pub fn saved_history(program: &str, copy_text: impl Fn(&str), copy_picture: impl
     set(Switch::SaveHistory, true);
     follow();
     assert_eq!(next(&said), is(0, 0));
+    let before = read();
     copy_text("one");
     assert_eq!(next(&said), is(1, 0));
-    settle();
+    settle(before);
     drop(running);
     let (running, said) = start();
     assert_eq!(next(&said), is(1, 0));

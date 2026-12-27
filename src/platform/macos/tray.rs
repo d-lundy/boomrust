@@ -40,6 +40,7 @@ pub enum Command {
     History,
     /// Shows the last captures.
     Recent,
+    Trim,
     ClearHistory,
     Awake(Wish),
     OpenImage,
@@ -84,6 +85,7 @@ pub struct Tray {
     opening: RefCell<Option<Opening>>,
     open: MenuItem,
     clipboard: MenuItem,
+    trim: MenuItem,
     last_saved: MenuItem,
     close_pins: MenuItem,
     options: Submenu,
@@ -105,6 +107,7 @@ impl Tray {
         let delays = [3, 5, 10].map(|seconds| (item(&format!("{seconds} Seconds")), seconds));
         let open = item("Open Image…");
         let clipboard = item("Edit Clipboard Image");
+        let trim = MenuItem::new("Trim Last Recording…", false, None);
         let last_saved = MenuItem::new("Show Last Saved File", false, None);
         let close_pins = MenuItem::new("Close Pinned Pictures", false, None);
         let record = item("Record");
@@ -131,6 +134,7 @@ impl Tray {
             (pick_color.id().clone(), Command::PickColor),
             (copy_text.id().clone(), Command::CopyText),
             (history.id().clone(), Command::History),
+            (trim.id().clone(), Command::Trim),
             (recent.id().clone(), Command::Recent),
             (clear_history.id().clone(), Command::ClearHistory),
             (stop_awake.id().clone(), Command::Awake(Wish::Stop)),
@@ -206,6 +210,7 @@ impl Tray {
             opening: RefCell::default(),
             open,
             clipboard,
+            trim,
             last_saved,
             close_pins,
             options,
@@ -278,7 +283,7 @@ impl Tray {
             items.push(&self.recent);
         }
         if tools.recording {
-            items.push(&self.record);
+            items.extend([&self.record as &dyn IsMenuItem, &self.trim]);
         }
         if tools.color_picker {
             items.push(&self.pick_color);
@@ -346,6 +351,11 @@ impl Tray {
 
     pub fn enable_close_pins(&self, on: bool) {
         self.close_pins.set_enabled(on);
+    }
+
+    /// Whether there is a recording that can be trimmed.
+    pub fn enable_trim(&self, on: bool) {
+        self.trim.set_enabled(on);
     }
 
     pub fn enable_last_saved(&self) {

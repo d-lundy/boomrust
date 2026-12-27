@@ -129,7 +129,7 @@ pub fn keep(key: &Key, folder: &Path, id: u64, picture: &Picture) -> Result<Opti
         return Ok(None);
     }
     let (width, height) = picture.size();
-    let preview = files::encode(&smaller(picture), Format::Png, 0)?;
+    let preview = files::encode(&picture.smaller(PREVIEW), Format::Png, 0)?;
     let mut size = 0;
     for (part, bytes) in [(Part::Picture, whole), (Part::Preview, preview)] {
         let sealed = seal(key, id, part, &bytes)?;
@@ -216,39 +216,6 @@ pub fn remove(folder: &Path, id: u64) {
         // Without the key, nobody can read what might be left.
         let _ = fs::remove_file(path(folder, id, part));
     }
-}
-
-/// Averages squares of pixels until the picture is small enough.
-fn smaller(picture: &Picture) -> Picture {
-    let (width, height) = picture.size();
-    let step = width.max(height).div_ceil(PREVIEW).max(1);
-    if step == 1 {
-        return picture.clone();
-    }
-    let (new_width, new_height) = (width.div_ceil(step), height.div_ceil(step));
-    let (row, step) = (width as usize * 4, step as usize);
-    let rgba = picture.rgba();
-    let mut small = Vec::with_capacity((new_width * new_height * 4) as usize);
-    for top in (0..height as usize).step_by(step) {
-        for left in (0..width as usize).step_by(step) {
-            let mut sum = [0u64; 4];
-            for y in top..(top + step).min(height as usize) {
-                let right = (left + step).min(width as usize);
-                for pixel in rgba[y * row..][left * 4..right * 4].as_chunks::<4>().0 {
-                    let alpha = u64::from(pixel[3]);
-                    for (sum, value) in sum.iter_mut().zip(&pixel[..3]) {
-                        *sum += u64::from(*value) * alpha;
-                    }
-                    sum[3] += alpha;
-                }
-            }
-            let count = (step.min(height as usize - top) * step.min(width as usize - left)) as u64;
-            let alpha = sum[3].max(1);
-            small.extend([sum[0] / alpha, sum[1] / alpha, sum[2] / alpha].map(|value| value as u8));
-            small.push((sum[3] / count) as u8);
-        }
-    }
-    Picture::new(new_width, new_height, small).unwrap_or_else(|_| picture.clone())
 }
 
 #[cfg(test)]
@@ -352,7 +319,7 @@ mod tests {
     fn a_preview_mixes_colors_and_leaves_out_what_is_clear() {
         let mut rgba = vec![0; 512 * 2 * 4];
         rgba[..4].copy_from_slice(&[200, 100, 50, 255]);
-        let small = smaller(&Picture::new(512, 2, rgba).unwrap());
+        let small = Picture::new(512, 2, rgba).unwrap().smaller(PREVIEW);
         assert_eq!(small.size(), (256, 1));
         assert_eq!(small.rgba()[..8], [200, 100, 50, 63, 0, 0, 0, 0]);
     }

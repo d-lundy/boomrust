@@ -9,7 +9,7 @@ use std::{
 
 use tempfile::TempDir;
 
-use super::outside::{Answer, Outside};
+use super::outside::{Answer, OpenVideo, Outside};
 use crate::{
     core::{
         files::{Format, LocalTime},
@@ -137,6 +137,18 @@ impl Outside for StandIn {
 
     fn preview(&self) -> fn(Source, &Key, u64) -> Option<Picture> {
         |_, _, id| preview(id)
+    }
+
+    fn video(&self) -> OpenVideo {
+        |path, _| {
+            if path.to_string_lossy().contains("dark") {
+                return Err("There is no decoder.".into());
+            }
+            Ok(Box::new(|at| {
+                let tenth = (at / 100_000_000) as u8;
+                Picture::new(2, 2, [tenth, 0, 0, 255].repeat(4))
+            }))
+        }
     }
 
     fn history_problem(&self) -> Option<&'static str> {

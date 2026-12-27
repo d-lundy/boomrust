@@ -27,6 +27,7 @@ pub mod shortcut;
 pub mod style;
 pub mod text_edit;
 pub mod tiles;
+pub mod trim;
 pub mod update;
 pub mod vault;
 pub mod view;

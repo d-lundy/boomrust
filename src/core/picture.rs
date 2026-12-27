@@ -60,6 +60,42 @@ impl Picture {
         self.rgba
     }
 
+    /// Averages squares of pixels until no side is longer than `longest`.
+    pub fn smaller(&self, longest: u32) -> Self {
+        let (width, height) = self.size();
+        let step = width.max(height).div_ceil(longest).max(1);
+        if step == 1 {
+            return self.clone();
+        }
+        let (new_width, new_height) = (width.div_ceil(step), height.div_ceil(step));
+        let (row, step) = (width as usize * 4, step as usize);
+        let rgba = self.rgba();
+        let mut small = Vec::with_capacity((new_width * new_height * 4) as usize);
+        for top in (0..height as usize).step_by(step) {
+            for left in (0..width as usize).step_by(step) {
+                let mut sum = [0u64; 4];
+                for y in top..(top + step).min(height as usize) {
+                    let right = (left + step).min(width as usize);
+                    for pixel in rgba[y * row..][left * 4..right * 4].as_chunks::<4>().0 {
+                        let alpha = u64::from(pixel[3]);
+                        for (sum, value) in sum.iter_mut().zip(&pixel[..3]) {
+                            *sum += u64::from(*value) * alpha;
+                        }
+                        sum[3] += alpha;
+                    }
+                }
+                let count =
+                    (step.min(height as usize - top) * step.min(width as usize - left)) as u64;
+                let alpha = sum[3].max(1);
+                small.extend(
+                    [sum[0] / alpha, sum[1] / alpha, sum[2] / alpha].map(|value| value as u8),
+                );
+                small.push((sum[3] / count) as u8);
+            }
+        }
+        Self::new(new_width, new_height, small).unwrap_or_else(|_| self.clone())
+    }
+
     /// The pixels of `area`. What lies outside the picture is clear.
     pub fn part(&self, area: Area) -> Vec<u8> {
         let row = area.width() as usize * 4;

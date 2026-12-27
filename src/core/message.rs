@@ -21,6 +21,8 @@ use super::{
 pub enum FromWindow {
     /// A picture was saved here.
     Saved(PathBuf),
+    /// The user saved a part of a video here.
+    Trimmed(PathBuf),
     /// A picture was copied here.
     Copied,
     /// Keep the picture that follows on top of all windows.
@@ -117,6 +119,7 @@ impl FromWindow {
         match self {
             // A path that is not valid text only loses the "show last saved file" shortcut.
             Self::Saved(path) => format!("saved {}", escape(&path.to_string_lossy())),
+            Self::Trimmed(path) => format!("trimmed {}", escape(&path.to_string_lossy())),
             Self::PauseShortcut => "pause-shortcut".into(),
             Self::Copied => "copied".into(),
             Self::Pin => "pin".into(),
@@ -140,6 +143,7 @@ impl FromWindow {
     pub fn from_line(line: &str) -> Option<Self> {
         Some(match split(line) {
             ("saved", path) if !path.is_empty() => Self::Saved(unescape(path).into()),
+            ("trimmed", path) if !path.is_empty() => Self::Trimmed(unescape(path).into()),
             ("pause-shortcut", "") => Self::PauseShortcut,
             ("copied", "") => Self::Copied,
             ("pin", "") => Self::Pin,
@@ -281,6 +285,8 @@ mod tests {
     proptest! {
         #[test]
         fn paths_and_reasons_survive(text in "[^\0]{1,40}") {
+            let trimmed = FromWindow::Trimmed(text.clone().into());
+            prop_assert_eq!(FromWindow::from_line(&trimmed.to_line()), Some(trimmed));
             let saved = FromWindow::Saved(text.clone().into());
             let line = saved.to_line();
             prop_assert!(!line.contains('\n'));

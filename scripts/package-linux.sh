@@ -60,7 +60,7 @@ Maintainer: d-lundy <d-lundy@users.noreply.github.com>
 Homepage: https://github.com/d-lundy/boomrust
 Installed-Size: $(du -sk "$deb/usr" | cut -f1)
 Depends: $needs, fontconfig, libvulkan1, libwayland-client0
-Recommends: curl, gstreamer1.0-pipewire, gstreamer1.0-plugins-good, gstreamer1.0-plugins-ugly, mesa-vulkan-drivers, xdg-desktop-portal, xwayland
+Recommends: curl, gstreamer1.0-libav, gstreamer1.0-pipewire, gstreamer1.0-plugins-good, gstreamer1.0-plugins-ugly, mesa-vulkan-drivers, xdg-desktop-portal, xwayland
 Suggests: gstreamer1.0-plugins-bad, tesseract-ocr
 Section: graphics
 Priority: optional

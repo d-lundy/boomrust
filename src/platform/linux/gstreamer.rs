@@ -10,6 +10,8 @@ use std::{
 
 use libloading::Library;
 
+use crate::core::picture::{Picture, byte_size};
+
 type Object = *mut c_void;
 type Callback = unsafe extern "C" fn(Object, Object, *mut c_void) -> c_int;
 
@@ -18,6 +20,8 @@ macro_rules! functions {
     ($($name:ident($($argument:ty),*) $(-> $result:ty)?;)*) => {
         struct Functions {
             $($name: unsafe extern "C" fn($($argument),*) $(-> $result)?,)*
+            /// `g_object_get`, which takes any number of arguments.
+            get: unsafe extern "C" fn(Object, *const c_char, ...),
             _library: Library,
         }
 
@@ -30,6 +34,7 @@ macro_rules! functions {
                     let library = Library::new("libgstreamer-1.0.so.0")?;
                     Ok(Self {
                         $($name: *library.get(concat!(stringify!($name), "\0").as_bytes())?,)*
+                        get: *library.get(b"g_object_get\0")?,
                         _library: library,
                     })
                 }
@@ -41,12 +46,15 @@ macro_rules! functions {
 functions! {
     g_error_free(*mut Error);
     g_free(*mut c_void);
+    gst_buffer_extract(Object, usize, *mut c_void, usize) -> usize;
     gst_bin_get_by_name(Object, *const c_char) -> Object;
     gst_bus_timed_pop_filtered(Object, u64, c_uint) -> Object;
     gst_caps_get_structure(Object, c_uint) -> Object;
     gst_element_factory_find(*const c_char) -> Object;
     gst_element_get_bus(Object) -> Object;
     gst_element_get_current_running_time(Object) -> u64;
+    gst_element_get_state(Object, *mut c_int, *mut c_int, u64) -> c_int;
+    gst_element_seek_simple(Object, c_int, c_uint, i64) -> c_int;
     gst_element_get_static_pad(Object, *const c_char) -> Object;
     gst_element_send_event(Object, Object) -> c_int;
     gst_element_set_clock(Object, Object) -> c_int;
@@ -61,6 +69,8 @@ functions! {
     gst_object_unref(Object);
     gst_pad_add_probe(Object, c_uint, Callback, *mut c_void, *mut c_void) -> u64;
     gst_pad_probe_info_get_event(Object) -> Object;
+    gst_sample_get_buffer(Object) -> Object;
+    gst_sample_get_caps(Object) -> Object;
     gst_pipeline_use_clock(Object, Object);
     gst_parse_launch(*const c_char, *mut *mut Error) -> Object;
     gst_structure_get_int(Object, *const c_char, *mut c_int) -> c_int;
@@ -77,7 +87,10 @@ struct Error {
 }
 
 const STATE_NULL: c_int = 1;
+const STATE_PAUSED: c_int = 3;
 const STATE_PLAYING: c_int = 4;
+/// How long a picture may take, in billionths of a second.
+const PATIENCE: u64 = 10_000_000_000;
 const MESSAGE_END: c_uint = 1 << 0;
 const MESSAGE_ERROR: c_uint = 1 << 1;
 const PROBE_BUFFER: c_uint = 1 << 4;
@@ -258,6 +271,81 @@ impl Pipeline {
                 (gst.gst_element_set_clock)(screen, null_mut());
                 (gst.gst_element_set_state)(screen, STATE_PLAYING);
             }
+        }
+    }
+
+    /// Reads up to the first picture, which stays there.
+    pub fn pause(&self) -> Result<(), String> {
+        // SAFETY: the pipeline is alive. A failure arrives as news.
+        unsafe { (self.gst.gst_element_set_state)(self.pipeline, STATE_PAUSED) };
+        self.arrive()
+    }
+
+    /// Goes to the picture that is shown at this time, in billionths of a second.
+    pub fn go_to(&self, time: u64) -> Result<(), String> {
+        const TIME: c_int = 3;
+        const FLUSH: c_uint = 1;
+        const ACCURATE: c_uint = 1 << 1;
+        let time = time.try_into().unwrap_or(i64::MAX);
+        // SAFETY: the pipeline is alive.
+        let goes = unsafe {
+            (self.gst.gst_element_seek_simple)(self.pipeline, TIME, FLUSH | ACCURATE, time)
+        };
+        if goes == 0 {
+            return Err("GStreamer can't go to another place in this video.".into());
+        }
+        self.arrive()
+    }
+
+    fn arrive(&self) -> Result<(), String> {
+        const DONE: c_int = 1;
+        // SAFETY: the pipeline is alive, and nobody wants to know the states.
+        let state = unsafe {
+            (self.gst.gst_element_get_state)(self.pipeline, null_mut(), null_mut(), PATIENCE)
+        };
+        if state == DONE {
+            return Ok(());
+        }
+        Err(match self.news(Duration::ZERO) {
+            Some(News::Failed(reason)) => reason,
+            _ => "GStreamer did not answer.".into(),
+        })
+    }
+
+    /// The picture that arrived last at this element, which has to get RGBA.
+    pub fn picture(&self, element: &str) -> Result<Picture, String> {
+        const NONE: &str = "GStreamer found no picture there.";
+        let gst = self.gst;
+        // SAFETY: the pipeline is alive, the property gives a sample or null, and everything is given
+        // back. GStreamer writes no more bytes than there is room for.
+        unsafe {
+            let element = (gst.gst_bin_get_by_name)(self.pipeline, text(element).as_ptr());
+            if element.is_null() {
+                return Err(NONE.into());
+            }
+            let mut sample: Object = null_mut();
+            let end = null_mut::<c_void>();
+            (gst.get)(element, c"last-sample".as_ptr(), &raw mut sample, end);
+            (gst.gst_object_unref)(element);
+            if sample.is_null() {
+                return Err(NONE.into());
+            }
+            let (mut width, mut height) = (0, 0);
+            let structure = (gst.gst_caps_get_structure)((gst.gst_sample_get_caps)(sample), 0);
+            (gst.gst_structure_get_int)(structure, c"width".as_ptr(), &mut width);
+            (gst.gst_structure_get_int)(structure, c"height".as_ptr(), &mut height);
+            let (width, height) = (width.max(0) as u32, height.max(0) as u32);
+            let picture = byte_size(width, height).and_then(|size| {
+                let mut rgba = vec![0u8; size];
+                let buffer = (gst.gst_sample_get_buffer)(sample);
+                let copied = (gst.gst_buffer_extract)(buffer, 0, rgba.as_mut_ptr().cast(), size);
+                if copied != size {
+                    return Err(NONE.into());
+                }
+                Picture::new(width, height, rgba)
+            });
+            (gst.gst_mini_object_unref)(sample);
+            picture
         }
     }
 

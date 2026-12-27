@@ -38,7 +38,10 @@ use windows::{
     core::{HSTRING, w},
 };
 
-use super::check::{Frame, GREEN};
+use super::{
+    check::{Frame, GREEN},
+    trim::cut,
+};
 
 pub fn main() {
     // SAFETY: the first call that has to do with windows.
@@ -101,7 +104,7 @@ pub fn main() {
             let name = format!("{name}, {}%", scale * 100.0);
             // Even without the promise of Windows to leave the frame out.
             for hides in [true, false] {
-                for picture in record(mt, &what, scale, &what, hides, &file) {
+                for picture in record(mt, &what, scale, &what, hides, false, &file) {
                     let size = (picture.width as u32, picture.height as u32);
                     assert_eq!(size, what.pixels);
                     picture.is_clean(&name);
@@ -111,14 +114,24 @@ pub fn main() {
     }
     // The same with a video that is larger than the framed area.
     let (framed, around) = (order(at(300, 200, 340, 226)), order(at(280, 180, 380, 266)));
-    for picture in record(mt, &framed, 2.0, &around, true, &file) {
+    for picture in record(mt, &framed, 2.0, &around, true, false, &file) {
         picture.is_clean("with its surroundings");
     }
     // Now it has to show the frame, or the checks above would say nothing.
-    for picture in record(mt, &framed, 2.0, &around, false, &file) {
+    for picture in record(mt, &framed, 2.0, &around, false, false, &file) {
         picture.has_frame("with its surroundings", 20);
     }
     println!("ok: no video shows the frame");
+
+    let old = record(mt, &framed, 2.0, &framed, true, true, &file);
+    let (new, length) = cut(&file);
+    let new = pictures(&new).expect("Windows reads a trimmed video");
+    let size = |picture: &Frame| (picture.width, picture.height);
+    assert_eq!(size(&new[0]), size(&old[0]));
+    // Every tenth of 30 a second.
+    let wanted = (length * 3.0).ceil() as usize;
+    assert!(new.len().abs_diff(wanted) <= 1, "{} of {wanted}", new.len());
+    println!("ok: Windows plays a video that was trimmed to {length:.1} s");
 }
 
 fn lets_everything_through(mt: MainThread, what: &Recording, green: &Green) {
@@ -156,6 +169,7 @@ fn record(
     scale: f64,
     what: &Recording,
     hides: bool,
+    is_long: bool,
     file: &Path,
 ) -> Vec<Frame> {
     let _ = std::fs::remove_file(file);
@@ -181,6 +195,14 @@ fn record(
         .unwrap();
     let mut said = BufReader::new(recorder.stdout.take().unwrap()).lines();
     assert_eq!(said.next().unwrap().unwrap(), "started");
+    if is_long {
+        for step in 0..160 {
+            let (x, y) = (what.left as i32 + step, what.top as i32 + 20);
+            // SAFETY: plain values.
+            let _ = unsafe { SetCursorPos(x, y) };
+            wait(Duration::from_millis(50));
+        }
+    }
     wait(Duration::from_millis(400));
     drop(recorder.stdin.take());
     assert_eq!(said.next().unwrap().unwrap(), "ended");

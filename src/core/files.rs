@@ -276,7 +276,11 @@ pub fn save_new(
 }
 
 /// Creates `name`, or `name 2`, `name 3` and so on.
-fn create_new(folder: &Path, name: &str, extension: &str) -> Result<(PathBuf, File), String> {
+pub(super) fn create_new(
+    folder: &Path,
+    name: &str,
+    extension: &str,
+) -> Result<(PathBuf, File), String> {
     for number in 1..10_000 {
         let name = if number == 1 {
             format!("{name}.{extension}")
@@ -332,6 +336,12 @@ fn temporary_beside(path: &Path) -> Result<PathBuf, String> {
     temporary.push(name);
     temporary.push(format!(".{}.tmp", std::process::id()));
     Ok(folder.join(temporary))
+}
+
+/// Whether a file has the name of a video that boomrust can trim.
+pub fn is_video(path: &Path) -> bool {
+    let extension = path.extension().and_then(|extension| extension.to_str());
+    extension.is_some_and(|extension| extension.eq_ignore_ascii_case(VIDEO))
 }
 
 /// An MP4 file can be played only if the list of its frames was written, which happens last.

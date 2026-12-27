@@ -46,7 +46,7 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 ### Menu bar or taskbar
 
 - One copy runs at a time. Starting boomrust again does not add a second icon.
-- The menu can capture, also after 3, 5 or 10 seconds, record, show recent captures, pick a color, copy text, show and clear what was copied, keep the computer awake, open an image, edit the image on the clipboard, turn common
+- The menu can capture, also after 3, 5 or 10 seconds, record, trim the last recording, show recent captures, pick a color, copy text, show and clear what was copied, keep the computer awake, open an image, edit the image on the clipboard, turn common
   options on and off, open Tools and Settings, and quit. It has only what the tools that are on can do. It can show the last saved file in Finder or Explorer, also after a restart.
 - On Linux, some desktops have no place for the icon. There, opening boomrust again shows Settings, and the command line
   does everything else.
@@ -193,6 +193,9 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 - On Linux, opening boomrust again stops it too, because some desktops have no place for an icon. The encoder is the
   system's. If it is missing, boomrust says how to install it.
 - It is saved like a screenshot. If recording fails or the disk is full, boomrust says so and keeps what can be played.
+- A window cuts the beginning and the end off the last recording, or off another MP4 video. It shows the first and the last
+  picture that stay. Handles move with the mouse, and with the arrow keys, Home and End.
+- It saves a new file next to the old one, without encoding again. What was cut off is not in it.
 
 ### Settings
 

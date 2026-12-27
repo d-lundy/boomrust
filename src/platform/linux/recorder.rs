@@ -431,6 +431,8 @@ const ENCODERS: [(&str, &str); 5] = [
 const SOUND_ENCODERS: [&str; 5] = ["avenc_aac", "fdkaacenc", "voaacenc", "faac", "opusenc"];
 
 const FRAMES: u32 = 30;
+/// How many pictures there are until one that needs no other. A trimmed video can begin only there.
+const KEY_EVERY: u32 = FRAMES;
 
 /// From raw pictures to H.264.
 fn encoding((width, height): (u32, u32), encoder: &str, format: &str) -> String {
@@ -441,14 +443,15 @@ fn encoding((width, height): (u32, u32), encoder: &str, format: &str) -> String 
         // The quality stays the same, and the size depends on how much moves.
         "x264enc" => format!(
             "x264enc pass=qual quantizer=20 bitrate={} speed-preset=veryfast bframes=0 \
-             rc-lookahead=10 key-int-max=60",
+             rc-lookahead=10 key-int-max={KEY_EVERY}",
             kilobits * 6
         ),
         "openh264enc" => format!(
-            "openh264enc bitrate={} complexity=low gop-size=60 ! h264parse",
+            "openh264enc bitrate={} complexity=low gop-size={KEY_EVERY} ! h264parse",
             kilobits * 1000
         ),
-        name => format!("{name} bitrate={kilobits} ! h264parse"),
+        "nvh264enc" => format!("nvh264enc bitrate={kilobits} gop-size={KEY_EVERY} ! h264parse"),
+        name => format!("{name} bitrate={kilobits} key-int-max={KEY_EVERY} ! h264parse"),
     };
     format!("video/x-raw,format={format},framerate={FRAMES}/1,colorimetry=bt709 ! {how}")
 }

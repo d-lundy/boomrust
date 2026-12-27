@@ -41,8 +41,8 @@ use windows::{
             Gdi::HMONITOR,
         },
         Media::MediaFoundation::{
-            IMF2DBuffer, IMFMediaBuffer, IMFMediaType, IMFSinkWriter, MF_LOW_LATENCY,
-            MF_MT_AAC_PAYLOAD_TYPE, MF_MT_ALL_SAMPLES_INDEPENDENT,
+            CODECAPI_AVEncMPVGOPSize, IMF2DBuffer, IMFMediaBuffer, IMFMediaType, IMFSinkWriter,
+            MF_LOW_LATENCY, MF_MT_AAC_PAYLOAD_TYPE, MF_MT_ALL_SAMPLES_INDEPENDENT,
             MF_MT_AUDIO_AVG_BYTES_PER_SECOND, MF_MT_AUDIO_BITS_PER_SAMPLE,
             MF_MT_AUDIO_BLOCK_ALIGNMENT, MF_MT_AUDIO_NUM_CHANNELS, MF_MT_AUDIO_SAMPLES_PER_SECOND,
             MF_MT_AVG_BITRATE, MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE,
@@ -73,6 +73,8 @@ use super::{sound::Sounds, system::reason, timing};
 use crate::core::recording::Recording;
 
 const FRAMES_PER_SECOND: u32 = 30;
+/// How many pictures there are until one that needs no other. A trimmed video can begin only there.
+const KEY_EVERY: u32 = FRAMES_PER_SECOND;
 /// Media Foundation counts in 100 nanoseconds.
 const SECOND: i64 = 10_000_000;
 
@@ -277,7 +279,14 @@ impl File {
             from.SetUINT32(&MF_MT_ALL_SAMPLES_INDEPENDENT, 1)?;
             // From the top down.
             from.SetUINT32(&MF_MT_DEFAULT_STRIDE, what.pixels.0 * 4)?;
-            writer.SetInputMediaType(video, &from, None)?;
+            let mut how = None;
+            MFCreateAttributes(&mut how, 1)?;
+            let how = how.expect("given on success");
+            how.SetUINT32(&CODECAPI_AVEncMPVGOPSize, KEY_EVERY)?;
+            // An encoder may not know this, and then it decides by itself.
+            writer
+                .SetInputMediaType(video, &from, &how)
+                .or_else(|_| writer.SetInputMediaType(video, &from, None))?;
 
             let sound = if what.sound || what.microphone {
                 let to = sound_type(&MFAudioFormat_AAC)?;
@@ -403,7 +412,7 @@ fn sound_type(format: &GUID) -> Result<IMFMediaType> {
 }
 
 /// Some editions of Windows come without it.
-fn has_media_foundation() -> bool {
+pub(super) fn has_media_foundation() -> bool {
     [w!("mfplat.dll"), w!("mfreadwrite.dll")]
         .into_iter()
         // SAFETY: constant names, and only from the system's folder.

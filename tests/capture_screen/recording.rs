@@ -6,12 +6,14 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-use boomrust::core::{recording, selection::PointRect};
+use boomrust::core::{recording, selection::PointRect, trim::Movie};
 
 use super::*;
 
 #[path = "frame.rs"]
 mod frame;
+#[path = "../recording_frame/trim.rs"]
+mod trim;
 
 /// Where the moving picture is, and what gets recorded: a part in the middle of it.
 const PLACE: (i16, i16, u16, u16) = (200, 120, 640, 400);
@@ -345,6 +347,42 @@ fn full_disk(desktop: &Desktop, folder: &str) {
     println!("ok: on a full disk, it does not begin");
 }
 
+/// Opens the window, moves the start one step with the keyboard, and saves.
+fn trim_like_a_person(desktop: &Desktop, program: &Program, video: &Path) {
+    let new = video.with_file_name("taken trimmed.mp4");
+    let before = std::fs::read(video).unwrap();
+    program.run(&["trim", video.to_str().unwrap()]);
+    wait_until("the window", || {
+        program.helper("--window trim").is_some() && has_window(desktop)
+    });
+    sleep(Duration::from_secs(5));
+    desktop.keep("8-trim");
+    desktop.keys(&[RIGHT]);
+    sleep(Duration::from_secs(1));
+    desktop.keep("8-trim-later");
+    desktop.keys(&[CONTROL, S]);
+    wait_until("the trimmed video", || {
+        std::fs::File::open(&new).is_ok_and(|mut file| Movie::read(&mut file).is_ok())
+    });
+    let movie = Movie::read(&mut std::fs::File::open(video).unwrap()).unwrap();
+    let from = movie.starts()[1] as f64 / 1e9;
+    let (old, cut) = (frames(video, SIZE), frames(&new, SIZE));
+    let gone = old.len() - cut.len();
+    assert!(
+        (gone as f64 - from * 30.0).abs() < 2.0,
+        "{gone} for {from} s"
+    );
+    assert!(old[gone..] == cut[..], "only the beginning is gone");
+    assert_eq!(std::fs::read(video).unwrap(), before);
+    desktop.keys(&[ESCAPE]);
+    wait_until("the window to close", || {
+        program.helper("--window trim").is_none()
+    });
+    wait_until("the end of the window", || desktop.is_free());
+    std::fs::remove_file(new).unwrap();
+    println!("ok: the window cuts off the first {from:.1} s and keeps the old video");
+}
+
 pub fn test(desktop: &Desktop, program: &mut Program) {
     without_encoder(program);
     if is_kde_5() {
@@ -365,6 +403,13 @@ pub fn test(desktop: &Desktop, program: &mut Program) {
     let most = start.elapsed().as_secs_f64();
     assert!(length > 3.5 && length < most, "{length} s of {most}");
     check_movement(&video);
+    let (new, shorter) = trim::cut(&video);
+    let (old, new) = (frames(&video, SIZE), frames(&new, SIZE));
+    assert!((new.len() as f64 - shorter * 30.0).abs() < 1.5);
+    let is_same = |all: &[Vec<u8>]| all == new;
+    assert!(old.windows(new.len()).any(is_same), "every picture stays");
+    println!("ok: trimmed to {shorter:.1} s, every picture is as before");
+    trim_like_a_person(desktop, program, &video);
     let size = std::fs::metadata(&video).unwrap().len() / 1000;
     println!(
         "ok: records {}, {size} KB, and the shortcut stops it",

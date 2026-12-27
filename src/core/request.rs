@@ -12,6 +12,8 @@ pub enum Request {
     Awake(Wish),
     /// Edit this picture.
     Edit(PathBuf),
+    /// Cut the beginning and the end off this video. Without one, off the last recording.
+    Trim(Option<PathBuf>),
     /// Choose a picture to edit.
     Open,
     /// Show what was copied before.
@@ -38,6 +40,8 @@ boomrust capture --copy      ... and copy it at once
 boomrust capture --save      ... and save it at once (both work together)
 boomrust recent              find a recent capture, if they are kept
 boomrust record              record a part of the screen, or stop recording
+boomrust trim                cut the beginning and the end off the last recording
+boomrust trim VIDEO          ... or off this MP4 video
 boomrust color               pick a color from the screen and copy it
 boomrust text                copy the text or the QR code in a part of the screen
 boomrust history             find and copy again what you copied before
@@ -60,6 +64,8 @@ boomrust capture --copy      ... and copy it at once
 boomrust capture --save      ... and save it at once (both work together)
 boomrust recent              find a recent capture, if they are kept
 boomrust record              record a part of the screen, or stop recording
+boomrust trim                cut the beginning and the end off the last recording
+boomrust trim VIDEO          ... or off this MP4 video
 boomrust color               pick a color from the screen and copy it
 boomrust text                copy the text or the QR code in a part of the screen
 boomrust history             find and copy again what you copied before
@@ -82,6 +88,8 @@ pub fn parse(arguments: &[String], folder: &Path) -> Result<Request, String> {
         ["recent"] => Ok(Request::Recent),
         ["settings"] => Ok(Request::Settings),
         ["record"] => Ok(Request::Capture(Then::Record)),
+        ["trim"] => Ok(Request::Trim(None)),
+        ["trim", path] if !path.is_empty() => Ok(Request::Trim(Some(folder.join(path)))),
         ["color"] => Ok(Request::Capture(Then::Color)),
         ["text"] => Ok(Request::Capture(Then::Text)),
         ["awake"] => Ok(Request::Awake(Wish::Toggle)),
@@ -122,6 +130,7 @@ impl Request {
     pub fn tool(&self) -> Option<Switch> {
         match self {
             Self::Capture(then) => Some(then.tool()),
+            Self::Trim(_) => Some(Switch::Recording),
             Self::Awake(_) => Some(Switch::KeepAwake),
             Self::Edit(_) | Self::Open | Self::Recent => Some(Switch::Screenshots),
             #[cfg(target_os = "linux")]
@@ -140,6 +149,10 @@ impl Request {
             Self::Edit(path) => {
                 format!("edit {}", super::message::escape(&path.to_string_lossy()))
             }
+            Self::Trim(None) => "trim".into(),
+            Self::Trim(Some(path)) => {
+                format!("trim {}", super::message::escape(&path.to_string_lossy()))
+            }
             Self::Open => "open".into(),
             Self::History => "history".into(),
             Self::Recent => "recent".into(),
@@ -155,13 +168,9 @@ impl Request {
         Some(match line.split_once(' ').unwrap_or((line, "")) {
             ("capture", then) => Self::Capture(Then::from_key(then)?),
             ("awake", wish) => Self::Awake(Wish::from_key(wish)?),
-            ("edit", path) => {
-                let path = PathBuf::from(super::message::unescape(path));
-                if !path.is_absolute() {
-                    return None;
-                }
-                Self::Edit(path)
-            }
+            ("edit", path) => Self::Edit(full(path)?),
+            ("trim", "") => Self::Trim(None),
+            ("trim", path) => Self::Trim(Some(full(path)?)),
             ("open", "") => Self::Open,
             ("history", "") => Self::History,
             ("recent", "") => Self::Recent,
@@ -173,6 +182,12 @@ impl Request {
             _ => return None,
         })
     }
+}
+
+/// The path in a line, which has to be a full one.
+fn full(text: &str) -> Option<PathBuf> {
+    let path = PathBuf::from(super::message::unescape(text));
+    path.is_absolute().then_some(path)
 }
 
 #[cfg(test)]

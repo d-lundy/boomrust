@@ -80,43 +80,58 @@ impl Shot {
     /// Part of the picture, converted from the display's colors to sRGB, which is what
     /// other apps expect.
     pub fn part(&self, area: PixelRect) -> Result<Picture, String> {
-        // CoreGraphics keeps a copy of the last image it converted. In strips that copy is small.
-        const STRIP: usize = 64;
-        let failed = || "The selection could not be read.".to_string();
-        let row = area.width as usize * 4;
-        let mut rgba = vec![0u8; row * area.height as usize];
-        for (n, strip) in rgba.chunks_mut(row * STRIP).enumerate() {
-            autoreleasepool(|_| {
-                let height = strip.len() / row;
-                let size = CGSize {
-                    width: f64::from(area.width),
-                    height: height as f64,
-                };
-                let origin = CGPoint {
-                    x: f64::from(area.x),
-                    y: f64::from(area.y) + (n * STRIP) as f64,
-                };
-                let part = CGImage::with_image_in_rect(Some(&self.image), CGRect { origin, size })?;
-                // SAFETY: `strip` has exactly the size described here and outlives the context.
-                let context = unsafe {
-                    CGBitmapContextCreate(
-                        strip.as_mut_ptr().cast(),
-                        area.width as usize,
-                        height,
-                        8,
-                        row,
-                        CGColorSpace::with_name(Some(kCGColorSpaceSRGB)).as_deref(),
-                        CGImageAlphaInfo::PremultipliedLast.0,
-                    )
-                }?;
-                let origin = CGPoint { x: 0.0, y: 0.0 };
-                CGContext::draw_image(Some(&context), CGRect { origin, size }, Some(&part));
-                Some(())
-            })
-            .ok_or_else(failed)?;
-        }
-        Picture::new(area.width, area.height, rgba)
+        read_part(&self.image, area)
     }
+}
+
+/// A whole picture of macOS.
+pub fn read(image: &CGImage) -> Result<Picture, String> {
+    let area = PixelRect {
+        x: 0,
+        y: 0,
+        width: CGImage::width(Some(image)) as u32,
+        height: CGImage::height(Some(image)) as u32,
+    };
+    read_part(image, area)
+}
+
+fn read_part(image: &CGImage, area: PixelRect) -> Result<Picture, String> {
+    // CoreGraphics keeps a copy of the last image it converted. In strips that copy is small.
+    const STRIP: usize = 64;
+    let failed = || "The selection could not be read.".to_string();
+    let row = area.width as usize * 4;
+    let mut rgba = vec![0u8; row * area.height as usize];
+    for (n, strip) in rgba.chunks_mut(row * STRIP).enumerate() {
+        autoreleasepool(|_| {
+            let height = strip.len() / row;
+            let size = CGSize {
+                width: f64::from(area.width),
+                height: height as f64,
+            };
+            let origin = CGPoint {
+                x: f64::from(area.x),
+                y: f64::from(area.y) + (n * STRIP) as f64,
+            };
+            let part = CGImage::with_image_in_rect(Some(image), CGRect { origin, size })?;
+            // SAFETY: `strip` has exactly the size described here and outlives the context.
+            let context = unsafe {
+                CGBitmapContextCreate(
+                    strip.as_mut_ptr().cast(),
+                    area.width as usize,
+                    height,
+                    8,
+                    row,
+                    CGColorSpace::with_name(Some(kCGColorSpaceSRGB)).as_deref(),
+                    CGImageAlphaInfo::PremultipliedLast.0,
+                )
+            }?;
+            let origin = CGPoint { x: 0.0, y: 0.0 };
+            CGContext::draw_image(Some(&context), CGRect { origin, size }, Some(&part));
+            Some(())
+        })
+        .ok_or_else(failed)?;
+    }
+    Picture::new(area.width, area.height, rgba)
 }
 
 /// Takes an object of macOS to another thread. Only for objects that never change: images,

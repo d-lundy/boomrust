@@ -93,7 +93,7 @@ fn ask(arguments: &[String]) -> Result<(), String> {
     let folder = std::env::current_dir().map_err(|error| boomrust::core::files::reason(&error))?;
     let request = request::parse(arguments, &folder)
         .map_err(|reason| format!("{reason}\n\n{}", request::HELP))?;
-    if let Request::Edit(path) = &request {
+    if let Request::Edit(path) | Request::Trim(Some(path)) = &request {
         check(path)?;
     }
     #[cfg(target_os = "linux")]

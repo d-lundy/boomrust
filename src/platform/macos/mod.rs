@@ -44,3 +44,5 @@ pub use recognize::{codes, problem as text_problem, recognize};
 
 #[global_allocator]
 static ALLOCATOR: memory::Allocator = memory::Allocator;
+#[doc(hidden)]
+pub mod video_pictures;

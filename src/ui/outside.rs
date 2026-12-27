@@ -19,6 +19,7 @@ use crate::{
         picture::Picture,
         settings::SettingsFile,
         shortcut::{Keeper, Shortcut},
+        trim::Time,
         vault::{self, Key, Part},
     },
     platform::{self, permission::Permission},
@@ -28,6 +29,11 @@ pub type Shared = Rc<dyn Outside>;
 
 /// What the user says to a question, later or already now.
 pub type Answer<T> = Pin<Box<dyn Future<Output = Option<T>>>>;
+
+/// Gives the picture that a video shows at a time.
+pub type ReadVideo = Box<dyn FnMut(Time) -> Result<Picture, String>>;
+/// The pictures are not longer than this number of pixels on any side.
+pub type OpenVideo = fn(&Path, u32) -> Result<ReadVideo, String>;
 
 pub trait Outside {
     fn settings_file(&self) -> SettingsFile;
@@ -43,6 +49,8 @@ pub trait Outside {
     fn kept_picture(&self, source: Source, key: &Key, id: u64) -> Option<Picture>;
     /// The function that loads a small one. It runs in the background.
     fn preview(&self) -> fn(Source, &Key, u64) -> Option<Picture>;
+    /// The function that opens a video. It runs on a thread of its own, together with what it returns.
+    fn video(&self) -> OpenVideo;
     /// Why a clipboard history is not possible here.
     fn history_problem(&self) -> Option<&'static str>;
     /// Why it can't be kept after boomrust quits.
@@ -144,6 +152,13 @@ impl Outside for Computer {
 
     fn preview(&self) -> fn(Source, &Key, u64) -> Option<Picture> {
         |source, key, id| kept(source, key, id, Part::Preview)
+    }
+
+    fn video(&self) -> OpenVideo {
+        |path, longest| {
+            let mut video = platform::video_pictures::Video::open(path, longest)?;
+            Ok(Box::new(move |at| video.picture(at)))
+        }
     }
 
     fn history_problem(&self) -> Option<&'static str> {

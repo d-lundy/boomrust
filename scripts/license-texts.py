@@ -110,6 +110,24 @@ for title, expression, _ in libraries:
     for text in dict.fromkeys(own + extra):
         texts.setdefault(plain(text), (text, []))[1].append(f"{name} {version}")
 
+# The terms of the Apache License, from their title to their end. Some libraries put more around them.
+TERMS = re.compile(r"[^\n]*TERMS AND CONDITIONS FOR USE.*?END OF TERMS AND CONDITIONS", re.S)
+printed = set()
+
+
+def once(body):
+    """The text, but the terms of the Apache License only where they are printed for the first time."""
+
+    def short(terms):
+        words = plain(terms[0])
+        if words not in printed:
+            printed.add(words)
+            return terms[0]
+        return "[Here is the same text as above, from TERMS AND CONDITIONS to END OF TERMS AND CONDITIONS.]"
+
+    return TERMS.sub(short, body)
+
+
 line = "-" * 80
 if mozilla:
     print("The source code of these libraries is under the Mozilla Public License 2.0, unchanged, at:\n")
@@ -121,7 +139,7 @@ for text, users in sorted(texts.values(), key=lambda entry: entry[1]):
     groups.setdefault(plain(body), (body, []))[1].append((head, users))
 for body, entries in groups.values():
     names = "\n\n".join(f"{', '.join(users)}\n{head}".strip() for head, users in entries)
-    print(f"\n{line}\n{names}\n{line}\n\n{body}")
+    print(f"\n{line}\n{names}\n{line}\n\n{once(body)}")
 for one, users in sorted(without.items()):
     if one == "Apache-2.0" and any(SIGNS[one] in text for text in texts):
         # Its text names nobody, so it is the same for all.
@@ -144,5 +162,11 @@ if protocols:
     print("protocols: names, numbers and the order of values. These are the notices in those files.")
     print("Those under the LGPL are KDE's. The files are unchanged, at")
     print(f"https://crates.io/crates/wayland-protocols-plasma\n{line}")
+    notices = {}
     for text, users in sorted(protocols.values(), key=lambda entry: entry[1]):
-        print(f"\n{', '.join(users)}\n\n{textwrap.indent(text, '    ', lambda l: l.strip() != '')}")
+        head, body = split(text)
+        notices.setdefault(plain(body), (body, []))[1].append((head, users))
+    for body, entries in notices.values():
+        for head, users in entries:
+            print(f"\n{', '.join(users)}\n{head}".rstrip())
+        print("\n" + textwrap.indent(body, "    ", lambda line: line.strip() != ""))

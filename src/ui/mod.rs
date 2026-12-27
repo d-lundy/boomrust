@@ -21,6 +21,7 @@ mod stand_in;
 #[cfg(test)]
 mod tests;
 mod tools;
+mod trim;
 mod welcome;
 
 use std::{io::stdin, rc::Rc, sync::Arc};
@@ -38,6 +39,7 @@ use self::{
     history::HistoryWindow,
     outside::{Computer, Shared},
     settings::SettingsWindow,
+    trim::TrimWindow,
     welcome::Welcome,
 };
 use crate::{
@@ -118,6 +120,17 @@ pub fn run(kind: &str) {
                     |view, news, cx| match news {
                         News::Message(message) => view.hear(message, cx),
                         News::History(key, entries) => view.show(key, entries, cx),
+                    },
+                ),
+                "trim" => open_panel(
+                    "Trim Recording",
+                    size(px(trim::WIDTH), px(trim::HEIGHT)),
+                    cx,
+                    |window, cx| TrimWindow::new(outside, window, cx),
+                    |view, news, cx| {
+                        if let News::Message(message) = news {
+                            view.hear(message, cx);
+                        }
                     },
                 ),
                 "welcome" => open_panel(

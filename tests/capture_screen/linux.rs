@@ -805,7 +805,8 @@ fn has_window(desktop: &Desktop) -> bool {
     let mut count = std::collections::HashMap::new();
     let some = now.pixels.iter().step_by(97);
     some.for_each(|pixel| *count.entry(pixel).or_insert(0) += 1);
-    count.values().max().unwrap_or(&0) * 97 * 5 > now.pixels.len()
+    // The window for videos is mostly pictures. The made-up picture has every color only once.
+    count.values().max().unwrap_or(&0) * 97 * 10 > now.pixels.len()
 }
 
 /// Whether a color from the middle of the selection is somewhere else than on the made-up picture.
@@ -1344,10 +1345,10 @@ fn tray(program: &mut Program) {
     };
     let answer = call("GetLayout", (0, -1, Vec::new()));
     let (_, (_, _, lines)): (u32, panel::Layout) = answer.body().deserialize().unwrap();
-    assert_eq!(lines.len(), 19);
+    assert_eq!(lines.len(), 20);
     println!("ok: a panel gets the icon and its menu");
     // The last line is "Quit".
-    let body = (21, "clicked", zbus::Variant::from(0), 0u32);
+    let body = (22, "clicked", zbus::Variant::from(0), 0u32);
     let to = Some(name.as_str());
     let on = Some("com.canonical.dbusmenu");
     // It may be gone before it has answered.

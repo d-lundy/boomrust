@@ -72,6 +72,8 @@ struct App {
     /// Counts notices, countdowns and captures, so that an old timer does not end a new one.
     timer: u32,
     last_saved: Option<PathBuf>,
+    /// The last one of them that is a video.
+    last_video: Option<PathBuf>,
     /// The problem with the settings file that the user already knows about.
     known_problem: Option<String>,
     /// Messages, as title and text, that wait until no capture is in the way.
@@ -115,6 +117,8 @@ pub fn run(after_restart: bool, request: Option<Request>) {
     let loaded = file.load();
     let tray = Tray::new(run_command);
     let last_saved = system::read_path(&system::last_saved_file());
+    let last_video = last_saved.clone().filter(|path| files::is_video(path));
+    tray.enable_trim(last_video.is_some());
     if last_saved.is_some() {
         tray.enable_last_saved();
     }
@@ -129,6 +133,7 @@ pub fn run(after_restart: bool, request: Option<Request>) {
         notice: None,
         pins: Vec::new(),
         timer: 0,
+        last_video,
         last_saved,
         known_problem: None,
         waiting: Vec::new(),
@@ -273,6 +278,7 @@ fn answer(request: Request) {
         Request::Awake(wish) => awake::answer(wish),
         Request::History => show_history(Source::Copied),
         Request::Recent => show_history(Source::Recent),
+        Request::Trim(path) => trim(path),
         Request::Edit(path) => {
             if let Some(window) = open_window("file") {
                 window.send(&ToWindow::Open(path));
@@ -349,6 +355,7 @@ fn run_command_now(command: Command) {
         Command::Awake(wish) => awake::answer(wish),
         Command::History => show_history(Source::Copied),
         Command::Recent => show_history(Source::Recent),
+        Command::Trim => trim(None),
         Command::ClearHistory => {
             history::act(Source::Copied, Act::Clear);
         }
@@ -707,6 +714,24 @@ const HANDLER: link::Handler = link::Handler {
     closed: |id, well| run_soon(move || window_closed(id, well)),
 };
 
+/// Opens the window that cuts the beginning and the end off this video, or off the last one.
+fn trim(path: Option<PathBuf>) {
+    let path = path.or_else(|| with_app(|app| app.last_video.clone()).flatten());
+    let problem = match &path {
+        None => Some(("There is no recording yet", "Record something first.")),
+        Some(path) if !path.exists() => Some((
+            "The recording is gone",
+            "It was moved or deleted. \"boomrust trim\" and its path opens it from another place.",
+        )),
+        Some(_) => None,
+    };
+    if let Some((title, text)) = problem {
+        dialog::error(main_thread(), title, text);
+    } else if let (Some(path), Some(window)) = (path, open_window("trim")) {
+        window.send(&ToWindow::Open(path));
+    }
+}
+
 fn open_window(kind: &'static str) -> Option<WindowLink> {
     let start = kind;
     let (kind, wish) = match kind {
@@ -845,7 +870,7 @@ fn window_message(id: u32, message: FromWindow) {
         _ => {}
     }
     with_app(|app| match message {
-        FromWindow::Saved(path) => app.saved(path),
+        FromWindow::Saved(path) | FromWindow::Trimmed(path) => app.saved(path),
         FromWindow::PauseShortcut => app.shortcuts.pause(id),
         FromWindow::TryShortcut(purpose, shortcut) => {
             if let Some((window, _)) = app.windows.iter().find(|(window, _)| window.id == id) {
@@ -1525,6 +1550,10 @@ impl App {
     fn saved(&mut self, path: PathBuf) {
         // Without this file, only the next start does not know the path.
         let _ = system::write_path(&system::last_saved_file(), &path);
+        if files::is_video(&path) {
+            self.last_video = Some(path.clone());
+            self.tray.enable_trim(true);
+        }
         self.last_saved = Some(path);
         self.tray.enable_last_saved();
     }
