@@ -150,6 +150,7 @@ embed-resource = "3"
 [dev-dependencies]
 gpui = { version = "0.3.0", features = ["test-support"] }
 proptest = "1"
+serde_json = "1"
 tempfile = "3"
 
 # Reads the videos in the tests on macOS.

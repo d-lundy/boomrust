@@ -58,7 +58,7 @@ impl Welcome {
         let no_history = outside.history_problem();
         let settings = file.load().settings;
         let field = cx.new(|cx| ShortcutField::new(outside.clone(), true, window, cx));
-        // The keys in the list follow it.
+        // Which button stands out follows it.
         cx.observe(&field, |_, _, cx| cx.notify()).detach();
         let permission = cx.new(|cx| PermissionField::new(outside.clone(), window, cx));
         cx.observe(&permission, |_, _, cx| cx.notify()).detach();
@@ -148,6 +148,8 @@ impl Welcome {
     }
 }
 
+pub const WIDTH: f32 = 720.0;
+
 /// How high the window opens. It then fits what it shows, so this only has to be near.
 pub fn height(outside: &Shared) -> f32 {
     let tray = if outside.has_tray() { 0.0 } else { 75.0 };
@@ -222,8 +224,10 @@ impl Render for Welcome {
         let list = tools::list(
             &self.settings,
             self.no_history,
+            true,
             colors,
-            |tool| self.shortcut.read(cx).keys(tool),
+            // There is no room for them, and Settings shows them.
+            |_| None,
             |tool, on| cx.listener(move |this, _, _, cx| this.set(tool, on, cx)),
         );
         sections.push(list.pt(px(20.0)));

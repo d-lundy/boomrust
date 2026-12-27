@@ -5,12 +5,13 @@ shows how to use it, [AGENTS.md](AGENTS.md) how to work on it, and [docs/design.
 
 ## Goal
 
-A small toolbox for everyday use on macOS, Windows and Linux. It has six tools, and each can be turned on and off:
+A small toolbox for everyday use on macOS, Windows and Linux. It has seven tools, and each can be turned on and off:
 
 - **Screenshots:** capture a part of the screen, draw on it, copy, save or pin it.
 - **Recording:** record a part of the screen as a video.
 - **Color Picker:** click anywhere on the screen to copy its color.
 - **Copy Text:** copy the text or the QR code in a part of the screen.
+- **Change Text:** tidy up copied text: letters, lines, JSON and more.
 - **Clipboard History:** find, pin and copy again what was copied before.
 - **Keep Awake:** stop the computer from going to sleep, for a while or until the user stops it.
 
@@ -48,7 +49,7 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 ### Menu bar or taskbar
 
 - One copy runs at a time. Starting boomrust again does not add a second icon.
-- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, copy text, show and clear what was copied, keep the computer awake, open an image, edit the image on the clipboard, turn common
+- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, copy text, change copied text, show and clear what was copied, keep the computer awake, open an image, edit the image on the clipboard, turn common
   options on and off, open Tools and Settings, and quit. What there is only for screenshots is in a menu of its own,
   **Screenshots**. It has only what the tools that are on can do. It can show the last saved file in Finder or Explorer, also after a restart.
 - On Linux, some desktops have no place for the icon. There, opening boomrust again shows Settings, and the command line
@@ -137,6 +138,18 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 - It also works while a recording runs. The editor can copy the text of a picture, too, also with this tool off.
 - Text is read with the system's own engine. boomrust downloads nothing. Linux has no engine of its own, so boomrust uses
   Tesseract there if it is installed, and else says how to install it. QR codes need no engine.
+
+### Change text
+
+- It is off at first. The menu, a shortcut of its own or the command line opens its window.
+- The window has a search field, a list of 16 changes, and the new text next to it. The arrow keys choose, `Return` copies the
+  new text, and `Shift+Return` goes on with it. **Start Over** goes back to what was copied. boomrust never pastes by itself.
+- Changes: upper and lower case, capitalize words or sentences, remove spaces at the edges, empty lines or repeated lines,
+  sort, reverse and join lines, format and shorten JSON, and encode and decode Base64 and links.
+- JSON keeps its numbers, texts and order letter by letter. If something is wrong with it, the window says in which line.
+- What can't be changed stays as it is, and the window says why.
+- It takes text up to 1 MB. What a program marks as secret is left alone, because the new text would not have that mark.
+- It reads the clipboard only when the window opens or comes to the front. If something else was copied then, it takes that.
 
 ### Scrolling capture
 
@@ -245,7 +258,7 @@ boomrust is written in Rust. `Cargo.toml` has the versions.
 
 | Job | macOS | Windows | Linux |
 | --- | --- | --- | --- |
-| Editor, Settings, clipboard history, first window | `gpui` | `gpui` | `gpui` |
+| Editor, Settings, clipboard history, changing text, first window | `gpui` | `gpui` | `gpui` |
 | Capture screen and pinned pictures | AppKit | GDI | X11 with `x11rb`, Wayland with `wayland-client` |
 | Screen capture | ScreenCaptureKit | GDI | X11, `wlr-screencopy`, KWin or the desktop portal |
 | Recording | ScreenCaptureKit | Windows.Graphics.Capture and Media Foundation | the system's GStreamer, with the desktop portal and PipeWire on Wayland |
@@ -258,7 +271,7 @@ boomrust is written in Rust. `Cargo.toml` has the versions.
 
 - Apple's APIs are called through the `objc2` libraries, Windows' through `windows`.
 - On all systems, `image` and `png` read and write files, `moxcms` converts colors, `tiny-skia` draws on the picture,
-  `toml_edit` keeps the settings file, and `unicode-segmentation` finds whole characters in text.
+  `toml_edit` keeps the settings file, and `unicode-segmentation` finds whole characters and words in text.
 - `chacha20poly1305` encrypts the clipboard history on the disk. `qrcodegen` draws its QR codes.
 - **The capture screen does not use GPUI,** because that opened too slowly and kept too much memory
   ([measurements](docs/measurements.md#why-gpui-does-not-draw-the-capture-screen)).
@@ -285,7 +298,7 @@ values.
 | What | macOS | Windows | Linux |
 | --- | --- | --- | --- |
 | Disk image, installer or package | 4 MB | 5 MB | `.deb` 7 MB, `.tar.gz` 8.5 MB |
-| Installed app | 7 MB | 8.8 MB, without the uninstaller | program 19 MB |
+| Installed app | 7 MB | 8.85 MB, without the uninstaller | program 19 MB |
 | Memory, tray only, also 5 seconds after the last window closed | 20 MB | 20 MB | 20 MB |
 | Memory, editor with an 892x632 image, at rest | 120 MB | 120 MB | not set yet |
 | Memory, same editor, while drawing | 260 MB | 120 MB | not set yet |

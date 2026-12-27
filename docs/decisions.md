@@ -47,6 +47,9 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **The window copies, and does not paste.** Pasting would need the permission to control the whole computer.
 - **On a Mac, boomrust looks twice a second whether something was copied.** There is no other way. It compares one number, does not look at the content for that, and does it only while the tool is on.
 - **Copies that a program marks as secret or as passing are left out.** Password managers use these marks. Files are left out too, because the history would keep only their names.
+- **Change Text reads JSON itself.** A library would read numbers and write them again, so `1.50` could become `1.5`, and very large numbers would change. A test compares what counts as JSON with `serde_json`, which is only used there.
+- **Change Text shows the new text before it copies it.** So a wrong choice costs nothing, and the names of the changes can stay short.
+- **The first window has two columns of tools.** With one below the other, it would be higher than a small screen.
 - **The clipboard history has its own room for pins.** They can use half of it, so that new copies always fit.
 - **An update waits while there are recent captures, or a clipboard history that is not saved,** because the restart would lose them.
 - **Keep Awake asks the system once and sets one timer.** The system lists boomrust as the reason, and ends it when boomrust is gone, also after a crash.
@@ -233,7 +236,7 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **Libraries load only from Windows' own folder.** The linker flag covers those that load with the program, a call at the start covers the others. So a planted DLL next to a download can't get in.
 - **A window stays hidden until it has drawn once** (`first_frame.rs`). GPUI shows it first, so for about 0.1 s it would be empty, and Windows 11 would fade in the empty window. boomrust lets Windows hide the window's contents (DWM's "cloak") when it is about to show, and shows them after the first picture. Windows treats such a window as visible, so GPUI draws it as usual.
 - **The driver's memory is given back after drawing** (`graphics.rs`). GPUI has no way to its graphics device, so boomrust puts its own function in front of `D3D11CreateDevice`, which only passes the call on and remembers the device. This uses the linker's rules for imports and leaves GPUI's code as it is. Without it, a window needs 280 MB here instead of 60. If a GPUI update stops using that import, everything still works and only the saving is lost, without a message. So measure the editor's memory on Windows after each GPUI update.
-- **Windows has its own size limits,** 5 MB for the installer and 8.8 MB for the app, set from what was measured. It was 8.6 MB before the clipboard history, and 8.5 MB before Copy Text, whose QR reader brings 128 KB of tables for its calculations. The Mac keeps 4 and 7 MB.
+- **Windows has its own size limits,** 5 MB for the installer and 8.85 MB for the app, set from what was measured. It was 8.8 MB before Change Text, 8.6 MB before the clipboard history, and 8.5 MB before Copy Text, whose QR reader brings 128 KB of tables for its calculations. The Mac keeps 4 and 7 MB.
 - **The installer is Inno Setup,** for one user and without an administrator. A newer one asks boomrust to quit and starts it again. If it does not quit, the installer says so and changes nothing.
 - **The uninstaller closes boomrust only after a yes.** Inno Setup asks after `InitializeUninstall`, so that is too early.
 - **Uninstalling deletes the settings, but only files boomrust knows.** A recording that was never saved stays.

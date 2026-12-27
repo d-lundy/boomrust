@@ -262,16 +262,20 @@ fn the_color_picker_works_without_the_others(cx: &mut TestAppContext) {
     assert_eq!(asked, Some(FromWindow::TryShortcut(Purpose::Color, keys)));
 
     let shared: Shared = outside.clone();
-    let (_, cx) = cx.add_window_view(|window, cx| Welcome::new(shared, window, cx));
-    cx.simulate_resize(size(px(520.0), px(900.0)));
+    let open = |shared, cx: &mut TestAppContext| {
+        let build = |window: &mut Window, cx: &mut Context<SettingsWindow>| {
+            SettingsWindow::new(shared, true, window, cx)
+        };
+        let (_, cx) = cx.add_window_view(build);
+        shown(cx)
+    };
     // The list shows the keys that a tool has.
     let keys = Change::Shortcut(Purpose::Color, Some(keys));
-    assert!(!shown(cx).contains(&Shortcut::default().symbols()));
+    assert!(!open(shared, cx).contains(&Shortcut::default().symbols()));
     outside.settings_file().save(&keys).unwrap();
     let shared: Shared = outside.clone();
-    let (_, cx) = cx.add_window_view(|window, cx| Welcome::new(shared, window, cx));
     let keys = "cmd+shift+k".parse::<Shortcut>().unwrap().symbols();
-    assert!(shown(cx).contains(&keys));
+    assert!(open(shared, cx).contains(&keys));
 }
 
 #[gpui::test]
@@ -317,7 +321,7 @@ fn keeping_awake_needs_no_screen(cx: &mut TestAppContext) {
 
     let shared: Shared = outside.clone();
     let (_, cx) = cx.add_window_view(|window, cx| Welcome::new(shared, window, cx));
-    cx.simulate_resize(size(px(520.0), px(900.0)));
+    cx.simulate_resize(size(px(welcome::WIDTH), px(900.0)));
     let tree = shown(cx);
     assert!(!tree.contains("see the screen"));
 }
@@ -459,7 +463,7 @@ fn the_welcome_window_follows_the_tools(cx: &mut TestAppContext) {
         *outside.permission.borrow_mut() = || Permission::Missing;
         let shared: Shared = outside.clone();
         let (_, cx) = cx.add_window_view(|window, cx| Welcome::new(shared, window, cx));
-        cx.simulate_resize(size(px(520.0), px(900.0)));
+        cx.simulate_resize(size(px(welcome::WIDTH), px(900.0)));
         let tree = shown(cx);
         let any = screenshots || recording;
         for tool in Switch::TOOLS {
@@ -966,7 +970,7 @@ fn a_question_fits_and_listens_to_the_keyboard(cx: &mut TestAppContext) {
     assert_eq!(answered.try_recv(), Ok(Some(1)));
 
     // The smallest window.
-    cx.simulate_resize(size(px(520.0), px(320.0)));
+    cx.simulate_resize(size(px(welcome::WIDTH), px(320.0)));
     let _answer = ask(cx);
     let card = bounds(cx, "question");
     let text = controls::text_name(TEXT).leak();
@@ -1055,7 +1059,7 @@ async fn the_welcome_window_fits_what_it_shows(cx: &mut TestAppContext) {
         *outside.permission.borrow_mut() = || Permission::Missing;
         let shared: Shared = outside.clone();
         let opens = welcome::height(&shared);
-        let bounds = Bounds::new(point(px(0.0), px(0.0)), size(px(520.0), px(opens)));
+        let bounds = Bounds::new(point(px(0.0), px(0.0)), size(px(welcome::WIDTH), px(opens)));
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             ..Default::default()
@@ -1081,23 +1085,23 @@ async fn the_welcome_window_fits_what_it_shows(cx: &mut TestAppContext) {
 
         // A desktop that answers late with a size from before is told again, but not forever.
         for (wide, late) in [
-            (520.0, asks),
-            (520.0, px(opens)),
-            (544.0, px(opens) + px(24.0)),
-            (520.0, asks),
-            (520.0, ready + px(1.0)),
+            (welcome::WIDTH, asks),
+            (welcome::WIDTH, px(opens)),
+            (welcome::WIDTH + 24.0, px(opens) + px(24.0)),
+            (welcome::WIDTH, asks),
+            (welcome::WIDTH, ready + px(1.0)),
         ] {
             cx.simulate_resize(size(px(wide), late));
             assert!(around.contains(&empty(cx)), "{:?}", empty(cx));
         }
         cx.executor()
             .advance_clock(std::time::Duration::from_secs(2));
-        cx.simulate_resize(size(px(520.0), asks));
+        cx.simulate_resize(size(px(welcome::WIDTH), asks));
         empty(cx);
         assert_eq!(cx.update(|window, _| window.viewport_size().height), asks);
 
         // On a low window, the button is still in sight.
-        cx.simulate_resize(size(px(520.0), px(400.0)));
+        cx.simulate_resize(size(px(welcome::WIDTH), px(400.0)));
         assert!(around.contains(&empty(cx)), "{:?}", empty(cx));
 
         // From then on it is as large as the user makes it.

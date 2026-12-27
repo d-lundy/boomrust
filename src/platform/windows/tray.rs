@@ -48,6 +48,8 @@ pub enum Command {
     Record,
     PickColor,
     CopyText,
+    /// Changes the text on the clipboard.
+    ChangeText,
     /// Shows what was copied before.
     History,
     /// Shows the last captures.
@@ -322,9 +324,13 @@ impl Request {
                 color_picker,
                 copy_text,
                 clipboard_history,
+                change_text,
                 keep_awake,
             } = self.tools;
             // One line for each tool, in the same order as in Settings.
+            if change_text {
+                add(menu, "Chan&ge Copied Text", MF_STRING, Command::ChangeText);
+            }
             if clipboard_history {
                 add(menu, "Clipboard &History", MF_STRING, Command::History);
             }

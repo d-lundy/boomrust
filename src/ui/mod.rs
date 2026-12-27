@@ -1,5 +1,6 @@
 //! The windows, drawn with GPUI. Each runs in a process of its own.
 
+mod change;
 mod controls;
 mod editor;
 mod frame;
@@ -35,6 +36,7 @@ use gpui::{
 use image::{Frame, RgbaImage};
 
 use self::{
+    change::ChangeWindow,
     editor::Editor,
     history::HistoryWindow,
     outside::{Computer, Shared},
@@ -122,6 +124,17 @@ pub fn run(kind: &str) {
                         News::History(key, entries) => view.show(key, entries, cx),
                     },
                 ),
+                "change" => open_panel(
+                    "Change Copied Text",
+                    size(px(change::WIDTH), px(change::HEIGHT)),
+                    cx,
+                    |window, cx| ChangeWindow::new(outside, window, cx),
+                    |view, news, cx| {
+                        if let News::Message(message) = news {
+                            view.hear(&message, cx);
+                        }
+                    },
+                ),
                 "trim" => open_panel(
                     "Edit Recording",
                     size(px(trim::WIDTH), px(trim::HEIGHT)),
@@ -135,7 +148,7 @@ pub fn run(kind: &str) {
                 ),
                 "welcome" => open_panel(
                     "Welcome to boomrust",
-                    size(px(520.0), px(welcome::height(&outside))),
+                    size(px(welcome::WIDTH), px(welcome::height(&outside))),
                     cx,
                     |window, cx| Welcome::new(outside, window, cx),
                     |view, news, cx| {

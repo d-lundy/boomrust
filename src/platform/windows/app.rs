@@ -317,6 +317,7 @@ fn answer(request: Request) {
         Request::Capture(then) => start_capture_for(then),
         Request::Awake(wish) => awake::answer(wish),
         Request::History => show_history(Source::Copied),
+        Request::Change => show_change(),
         Request::Recent => show_history(Source::Recent),
         Request::Trim(path) => trim(path),
         Request::Edit(path) => {
@@ -404,6 +405,7 @@ fn run_command_now(command: Command) {
         Command::CopyText => after(MENU_FADE, || start_capture_for(Then::Text)),
         Command::Awake(wish) => awake::answer(wish),
         Command::History => show_history(Source::Copied),
+        Command::ChangeText => show_change(),
         Command::Recent => show_history(Source::Recent),
         Command::Trim => trim(None),
         Command::ClearHistory => {
@@ -667,7 +669,10 @@ fn shortcut_pressed(id: i32) {
         run_soon(move || {
             let settings = settings();
             let Some(then) = settings.then_for(purpose) else {
-                return show_history(Source::Copied);
+                return match purpose {
+                    Purpose::Change => show_change(),
+                    _ => show_history(Source::Copied),
+                };
             };
             let delay = settings.delay_for(purpose);
             let is_idle = with_app(|app| {
@@ -723,7 +728,10 @@ fn open_window(kind: &'static str) -> Option<WindowLink> {
         kind => (kind, ToWindow::ComeForward),
     };
     // One settings window is enough.
-    let only_one = matches!(kind, "settings" | "welcome" | "history" | "recent");
+    let only_one = matches!(
+        kind,
+        "settings" | "welcome" | "history" | "recent" | "change"
+    );
     let open = with_app(|app| {
         let mut open = app.windows.iter().filter(|_| only_one);
         let window = open.find(|(_, open)| *open == kind);
@@ -940,6 +948,13 @@ fn show_history(source: Source) {
         && let Some((key, entries)) = history::list(source)
     {
         window.send_history(key, entries);
+    }
+}
+
+/// Shows what can be done with the copied text. The window reads the clipboard itself.
+fn show_change() {
+    if with_app(|app| matches!(app.capture, Capture::Selecting(_))) != Some(true) {
+        open_window("change");
     }
 }
 

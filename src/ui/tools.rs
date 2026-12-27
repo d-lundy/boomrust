@@ -17,6 +17,10 @@ fn describe(tool: Switch) -> (&'static str, &'static str) {
             icons::PIPETTE,
         ),
         Switch::CopyText => ("Copy text or a QR code from the screen", icons::SCAN_TEXT),
+        Switch::ChangeText => (
+            "Tidy up what you copied: letters, lines, JSON and more",
+            icons::LETTERS,
+        ),
         Switch::ClipboardHistory => (
             "Find what you copied before, and copy it again",
             icons::CLIPBOARD,
@@ -29,11 +33,12 @@ fn describe(tool: Switch) -> (&'static str, &'static str) {
     }
 }
 
-/// `no_history` says why the clipboard history can't work here. `keys` are those of a tool, if it has
+/// With `is_wide`, two tools are next to each other. `no_history` says why the clipboard history can't work here. `keys` are those of a tool, if it has
 /// some, and `set` gets the tool and whether it should be on.
 pub fn list<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static>(
     settings: &Settings,
     no_history: Option<&'static str>,
+    is_wide: bool,
     colors: Colors,
     keys: impl Fn(Switch) -> Option<String>,
     set: impl Fn(Switch, bool) -> F,
@@ -70,5 +75,21 @@ pub fn list<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static>(
             })
             .into_any_element()
     };
-    div().children(rows(Switch::TOOLS.map(row).into(), colors))
+    let all = Switch::TOOLS.map(row);
+    if !is_wide {
+        return div().children(rows(all.into(), colors));
+    }
+    let mut all = all.into_iter();
+    let mut pairs = Vec::new();
+    while let Some(first) = all.next() {
+        let second = all.next().unwrap_or_else(|| div().into_any_element());
+        let half = |tool| div().flex_1().min_w_0().child(tool);
+        let pair = div().flex().items_center().gap(px(24.0));
+        pairs.push(
+            pair.child(half(first))
+                .child(half(second))
+                .into_any_element(),
+        );
+    }
+    div().children(rows(pairs, colors))
 }

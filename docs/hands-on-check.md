@@ -24,6 +24,8 @@ These need a person at the Mac. It takes about ten minutes. Open `dist/boomrust.
 - [ ] Pick a color while a recording runs. The recording goes on.
 - [ ] Turn on Copy Text, and choose **Copy Text from Screen** in the menu. Drag over a paragraph and paste it. boomrust said how many lines it copied. Do it again over an empty place: it says that there is nothing, and the clipboard is as before.
 - [ ] Do it over a QR code with a link. boomrust shows the link and does not open it. Paste it.
+- [ ] Turn on Change Text. Copy a few lines from a mail and choose **Change Copied Text** in the menu. Go through the list with the arrow keys: the new text is next to it. Press `Return` and paste it. Give it a shortcut, and do the same with that.
+- [ ] Leave that window open, copy something else in another app, and come back: it has the new text. Copy a password in your password manager and come back: the window says that there is no text.
 - [ ] Turn on Clipboard History. Copy a text, a link, a formatted text and a picture in different apps, and choose **Clipboard History** in the menu. All four are there. On a Mac, macOS may ask whether boomrust may read the clipboard. If so, Settings under Clipboard History says what to do.
 - [ ] Type a word of the first text, press `Return` and paste it. Paste the formatted text once after `Return` and once after `Shift+Return`: the second time it is plain.
 - [ ] Give it a shortcut and press it while you write in another app. The window opens at once, and after `Return` you can paste right away.

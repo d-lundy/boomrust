@@ -2,6 +2,7 @@
 //! `curl` for updates. Tested and fuzzed on its own.
 
 pub mod awake;
+pub mod change;
 pub mod clip;
 pub mod color;
 pub mod command;

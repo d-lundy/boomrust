@@ -85,6 +85,7 @@ pub struct Settings {
     pub color_shortcut: Option<Shortcut>,
     pub text_shortcut: Option<Shortcut>,
     pub history_shortcut: Option<Shortcut>,
+    pub change_shortcut: Option<Shortcut>,
     /// What the main shortcut does with a selection.
     pub then: Then,
     /// Seconds to wait after a shortcut.
@@ -116,6 +117,7 @@ pub struct Settings {
     /// How the color picker writes a color.
     pub color_format: ColorFormat,
     pub copy_text: bool,
+    pub change_text: bool,
     pub keep_awake: bool,
     /// Lets the display turn off while the computer is kept awake.
     pub display_sleeps: bool,
@@ -160,6 +162,7 @@ impl Default for Settings {
             color_shortcut: None,
             text_shortcut: None,
             history_shortcut: None,
+            change_shortcut: None,
             then: Then::Choose,
             delay: 0,
             highlight_windows: true,
@@ -180,6 +183,7 @@ impl Default for Settings {
             color_picker: false,
             color_format: ColorFormat::Hex,
             copy_text: false,
+            change_text: false,
             keep_awake: false,
             display_sleeps: false,
             clipboard_history: false,
@@ -294,12 +298,14 @@ pub enum Switch {
     CopyText,
     KeepAwake,
     ClipboardHistory,
+    ChangeText,
 }
 
 impl Switch {
     /// The tools, in the order in which the user sees them: by name, so that none comes first for being
     /// more important.
-    pub const TOOLS: [Self; 6] = [
+    pub const TOOLS: [Self; 7] = [
+        Self::ChangeText,
         Self::ClipboardHistory,
         Self::ColorPicker,
         Self::CopyText,
@@ -308,7 +314,7 @@ impl Switch {
         Self::Screenshots,
     ];
 
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::HighlightWindows,
         Self::Magnifier,
         Self::Pointer,
@@ -331,6 +337,7 @@ impl Switch {
         Self::CleanLinks,
         Self::RecentCaptures,
         Self::Scrolling,
+        Self::ChangeText,
     ];
 
     /// What the user reads. Only the tools have a name.
@@ -342,6 +349,7 @@ impl Switch {
             Self::CopyText => "Copy Text",
             Self::KeepAwake => "Keep Awake",
             Self::ClipboardHistory => "Clipboard History",
+            Self::ChangeText => "Change Text",
             _ => "",
         }
     }
@@ -365,6 +373,7 @@ impl Switch {
             Self::Recording => ("toolbox", "recording"),
             Self::ColorPicker => ("toolbox", "color_picker"),
             Self::CopyText => ("toolbox", "copy_text"),
+            Self::ChangeText => ("toolbox", "change_text"),
             Self::KeepAwake => ("toolbox", "keep_awake"),
             Self::DisplaySleeps => ("awake", "display_sleeps"),
             Self::ClipboardHistory => ("toolbox", "clipboard_history"),
@@ -387,6 +396,7 @@ pub struct Tools {
     pub copy_text: bool,
     pub keep_awake: bool,
     pub clipboard_history: bool,
+    pub change_text: bool,
 }
 
 impl Tools {
@@ -395,7 +405,7 @@ impl Tools {
     }
 
     pub fn have_shortcuts(self) -> bool {
-        self.use_screen() || self.clipboard_history
+        self.use_screen() || self.clipboard_history || self.change_text
     }
 
     /// Whether one is on that looks at the screen.
@@ -420,6 +430,7 @@ const SHORTCUT_KEYS: [&str; Purpose::COUNT] = [
     "color_shortcut",
     "text_shortcut",
     "history_shortcut",
+    "change_shortcut",
 ];
 
 impl Settings {
@@ -440,6 +451,7 @@ impl Settings {
             Switch::Recording => self.recording,
             Switch::ColorPicker => self.color_picker,
             Switch::CopyText => self.copy_text,
+            Switch::ChangeText => self.change_text,
             Switch::KeepAwake => self.keep_awake,
             Switch::DisplaySleeps => self.display_sleeps,
             Switch::ClipboardHistory => self.clipboard_history,
@@ -467,6 +479,7 @@ impl Settings {
             Switch::Recording => &mut self.recording,
             Switch::ColorPicker => &mut self.color_picker,
             Switch::CopyText => &mut self.copy_text,
+            Switch::ChangeText => &mut self.change_text,
             Switch::KeepAwake => &mut self.keep_awake,
             Switch::DisplaySleeps => &mut self.display_sleeps,
             Switch::ClipboardHistory => &mut self.clipboard_history,
@@ -510,6 +523,7 @@ impl Settings {
             Purpose::Color => self.color_shortcut,
             Purpose::Text => self.text_shortcut,
             Purpose::History => self.history_shortcut,
+            Purpose::Change => self.change_shortcut,
         }
     }
 
@@ -528,15 +542,15 @@ impl Settings {
             Purpose::Record => Then::Record,
             Purpose::Color => Then::Color,
             Purpose::Text => Then::Text,
-            Purpose::History => return None,
+            Purpose::History | Purpose::Change => return None,
         })
     }
 
     /// How long to wait after this shortcut, in seconds. The delay is for pictures of open menus.
     pub fn delay_for(&self, purpose: Purpose) -> u32 {
         match purpose {
-            Purpose::Record | Purpose::Color | Purpose::Text | Purpose::History => 0,
             Purpose::Choose | Purpose::Copy | Purpose::Save => self.delay,
+            _ => 0,
         }
     }
 
@@ -549,6 +563,7 @@ impl Settings {
             copy_text: self.copy_text,
             keep_awake: self.keep_awake,
             clipboard_history: self.clipboard_history,
+            change_text: self.change_text,
         }
     }
 
@@ -576,6 +591,7 @@ impl Settings {
             Change::Shortcut(Purpose::Color, shortcut) => self.color_shortcut = *shortcut,
             Change::Shortcut(Purpose::Text, shortcut) => self.text_shortcut = *shortcut,
             Change::Shortcut(Purpose::History, shortcut) => self.history_shortcut = *shortcut,
+            Change::Shortcut(Purpose::Change, shortcut) => self.change_shortcut = *shortcut,
             Change::Then(then) => self.then = *then,
             Change::Delay(seconds) => self.delay = *seconds,
             Change::Amount(amount, new) => *self.amount_mut(*amount) = *new,
@@ -618,6 +634,7 @@ impl Settings {
             (SHORTCUT_KEYS[4], &mut settings.color_shortcut),
             (SHORTCUT_KEYS[5], &mut settings.text_shortcut),
             (SHORTCUT_KEYS[6], &mut settings.history_shortcut),
+            (SHORTCUT_KEYS[7], &mut settings.change_shortcut),
         ] {
             let get = |item: &Item| match item.as_str()? {
                 "" => Some(None),
@@ -1205,6 +1222,21 @@ mod tests {
         assert!(settings.active_shortcut(Purpose::Text).is_some());
         assert_eq!(settings.then_for(Purpose::Text), Some(Then::Text));
         assert_eq!(settings.delay_for(Purpose::Text), 0);
+    }
+
+    #[test]
+    fn changing_text_has_to_be_turned_on() {
+        let off =
+            "change_shortcut = \"ctrl+alt+g\"\n[toolbox]\nscreenshots = false\nrecording = false\n";
+        let (settings, bad) = Settings::parse(off).unwrap();
+        assert!(bad.is_empty() && !settings.tools().any());
+        assert_eq!(settings.active_shortcut(Purpose::Change), None);
+        let new = edit(off, &Change::Switch(Switch::ChangeText, true)).unwrap();
+        let (settings, _) = Settings::parse(&new).unwrap();
+        assert!(settings.active_shortcut(Purpose::Change).is_some());
+        assert_eq!(settings.then_for(Purpose::Change), None);
+        let tools = settings.tools();
+        assert!(tools.any() && tools.have_shortcuts() && !tools.use_screen());
     }
 
     #[test]

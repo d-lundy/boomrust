@@ -266,6 +266,7 @@ impl ShortcutField {
                     Purpose::Color => "color",
                     Purpose::Text => "text",
                     Purpose::History => "history",
+                    Purpose::Change => "change",
                     Purpose::Choose | Purpose::Copy | Purpose::Save => "capture",
                 };
                 let other = if self.outside.has_tray() {
@@ -273,6 +274,7 @@ impl ShortcutField {
                         Purpose::Color => "pick a color",
                         Purpose::Text => "copy text",
                         Purpose::History => "open the clipboard history",
+                        Purpose::Change => "change text",
                         _ => action,
                     };
                     format!("{verb} from the {} icon", words::TRAY)
@@ -321,6 +323,7 @@ fn describe(purpose: Purpose) -> (&'static str, &'static str) {
         Purpose::Color => "the color shortcut",
         Purpose::Text => "the text shortcut",
         Purpose::History => "the history shortcut",
+        Purpose::Change => "the change shortcut",
     };
     (purpose.name(), name)
 }
@@ -459,6 +462,12 @@ impl ShortcutField {
                 "history",
                 "shows what you copied",
                 "It shows what you copied before.",
+            ),
+            (
+                Purpose::Change,
+                "change",
+                "changes copied text",
+                "It shows what can be done with the text that you copied.",
             ),
         ]
         .into_iter()

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/images/icon.png" width="112" alt="">
   <h1>boomrust</h1>
-  <p><b>A small, fast toolbox for macOS, Windows and Linux: screenshots, screen recordings, a color picker, text from the screen, and a clipboard history.</b></p>
+  <p><b>A small, fast toolbox for macOS, Windows and Linux: screenshots, screen recordings, a color picker, text from the screen, a clipboard history, and quick changes to copied text.</b></p>
   <p>
     <a href="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
     <a href="https://github.com/d-lundy/boomrust/actions/workflows/release.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/release.yml/badge.svg?branch=main" alt="Release build"></a>
@@ -31,11 +31,12 @@
 
 ## What it does
 
-boomrust has six tools. Turn on only what you need, in Settings under **Tools**. A tool that is off is not in the menu, its
+boomrust has seven tools. Turn on only what you need, in Settings under **Tools**. A tool that is off is not in the menu, its
 shortcut is free for other apps, and nothing of it runs.
 
 | Tool | | On at first |
 | --- | --- | --- |
+| **Change Text** | Tidy up what you copied: letters, lines, JSON and more | no |
 | **Clipboard History** | Find, pin and copy again what you copied before | no |
 | **Color Picker** | Click anywhere on the screen to copy its color | no |
 | **Copy Text** | Copy the text or the QR code in a part of the screen | no |
@@ -118,6 +119,21 @@ of about two. **Save as GIF** in the same window makes a GIF of up to one minute
 what it says.
 
 **Keep the computer awake** for an hour, for two, or until you stop it. The menu shows how much time is left.
+
+### Change text
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/change-dark.webp">
+  <img src="docs/images/change-light.webp" width="420" alt="A list of changes, and the new text next to it">
+</picture>
+
+Copy some text and choose **Change Copied Text** in the menu. You see at once what each change does. `Return` copies the new
+text, and `Shift+Return` goes on with it, for another change.
+
+- **Letters:** upper case, lower case, capitalize words or sentences.
+- **Lines:** sort, reverse, join, or remove empty ones, repeated ones and spaces at the edges.
+- **JSON:** format or shorten. Numbers and the order stay exactly as they are.
+- **Encodings:** Base64 and links, both ways.
 
 ### Clipboard history
 
@@ -211,7 +227,7 @@ What boomrust can do depends on the desktop:
 | `Ctrl+Shift+X` | works at once | from KDE 6, KDE asks you | from GNOME 48, GNOME asks you | set it yourself |
 | Icon in the panel | if the panel shows such icons | yes | only with an extension, which Ubuntu has | if the bar shows such icons |
 | Highlight the window under the pointer | yes | no | no | no |
-| Color Picker, Copy Text, Keep Awake | yes | yes | yes | yes |
+| Color Picker, Copy Text, Change Text, Keep Awake | yes | yes | yes | yes |
 | Clipboard History | yes | yes | no | yes |
 
 - **Set the key yourself:** where boomrust can't have a shortcut, add one for the command `boomrust capture` in your

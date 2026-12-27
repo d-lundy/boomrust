@@ -30,10 +30,12 @@ pub enum Purpose {
     Text,
     /// Show what was copied before.
     History,
+    /// Change the text on the clipboard.
+    Change,
 }
 
 impl Purpose {
-    pub const COUNT: usize = 7;
+    pub const COUNT: usize = 8;
     pub const ALL: [Self; Self::COUNT] = [
         Self::Choose,
         Self::Copy,
@@ -42,6 +44,7 @@ impl Purpose {
         Self::Color,
         Self::Text,
         Self::History,
+        Self::Change,
     ];
 
     /// What the user reads.
@@ -54,6 +57,7 @@ impl Purpose {
             Self::Color => "Pick a color",
             Self::Text => "Copy text",
             Self::History => "Clipboard history",
+            Self::Change => "Change text",
         }
     }
 
@@ -69,6 +73,7 @@ impl Purpose {
             Self::Color => Switch::ColorPicker,
             Self::Text => Switch::CopyText,
             Self::History => Switch::ClipboardHistory,
+            Self::Change => Switch::ChangeText,
             Self::Choose | Self::Copy | Self::Save => Switch::Screenshots,
         }
     }
@@ -82,6 +87,7 @@ impl Purpose {
             Self::Color => "color",
             Self::Text => "text",
             Self::History => "history",
+            Self::Change => "change",
         }
     }
 

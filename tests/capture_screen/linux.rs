@@ -1249,6 +1249,30 @@ fn make_wallet(desktop: &Desktop) {
     println!("ok: KDE asks for a password, and has a place for the key then");
 }
 
+/// Sorts the lines of a copied text, with the keyboard only.
+fn change_text(desktop: &Desktop, program: &Program) {
+    copy("text", b"pears\napples\nbananas");
+    program.run(&["change"]);
+    wait_until("the window", || {
+        program.helper("--window change").is_some() && has_window(desktop)
+    });
+    sleep(Duration::from_secs(3));
+    for _ in 0..7 {
+        desktop.keys(&[DOWN]);
+    }
+    sleep(Duration::from_millis(500));
+    desktop.keep("5-change");
+    desktop.keys(&[ENTER]);
+    wait_until("the window to close", || {
+        program.helper("--window change").is_none()
+    });
+    wait_until("the end of the window", || desktop.is_free());
+    wait_until("the new text", || {
+        clipboard::text().is_some_and(|text| text == "apples\nbananas\npears")
+    });
+    println!("ok: copied text is changed");
+}
+
 /// Finds an old copy in the window and copies it again, with the keyboard only.
 fn clipboard_history(desktop: &Desktop) {
     if let Some(problem) = boomrust::platform::clipboard_watch::problem() {
@@ -1349,10 +1373,10 @@ fn tray(program: &mut Program) {
     };
     let answer = call("GetLayout", (0, -1, Vec::new()));
     let (_, (_, _, lines)): (u32, panel::Layout) = answer.body().deserialize().unwrap();
-    assert_eq!(lines.len(), 16);
+    assert_eq!(lines.len(), 17);
     println!("ok: a panel gets the icon and its menu");
     // The last line is "Quit".
-    let body = (18, "clicked", zbus::Variant::from(0), 0u32);
+    let body = (19, "clicked", zbus::Variant::from(0), 0u32);
     let to = Some(name.as_str());
     let on = Some("com.canonical.dbusmenu");
     // It may be gone before it has answered.
@@ -1449,6 +1473,7 @@ pub fn main() {
     command_line(&desktop, &program);
     pick_colors(&desktop, &program);
     copy_text(&desktop, &program);
+    change_text(&desktop, &program);
     pin(&desktop, &program);
     measure(&desktop, &program);
     if let Some(captures) = std::env::var("BOOMRUST_SOAK")

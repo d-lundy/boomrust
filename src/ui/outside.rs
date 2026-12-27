@@ -13,6 +13,7 @@ use std::{
 
 use crate::{
     core::{
+        clip::Clip,
         files::{self, Format, LocalTime},
         history::{Look, Source},
         message::{self, FromWindow},
@@ -44,6 +45,8 @@ pub trait Outside {
     fn pin(&self, picture: &Picture) -> Result<(), String>;
     fn paste_picture(&self) -> Result<Picture, String>;
     fn copy_text(&self, text: &str) -> Result<(), String>;
+    /// The text on the clipboard. Not if it is a secret, or too long.
+    fn copied_text(&self) -> Option<String>;
     fn copy_with_look(&self, text: &str, look: Option<&Look>) -> Result<(), String>;
     /// A whole picture that was copied or captured.
     fn kept_picture(&self, source: Source, key: &Key, id: u64) -> Option<Picture>;
@@ -140,6 +143,13 @@ impl Outside for Computer {
 
     fn copy_text(&self, text: &str) -> Result<(), String> {
         platform::clipboard::copy_text(text)
+    }
+
+    fn copied_text(&self) -> Option<String> {
+        match platform::clipboard::copied() {
+            Clip::Text(text, _) => Some(text),
+            _ => None,
+        }
     }
 
     fn copy_with_look(&self, text: &str, look: Option<&Look>) -> Result<(), String> {

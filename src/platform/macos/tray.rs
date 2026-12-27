@@ -36,6 +36,8 @@ pub enum Command {
     Record,
     PickColor,
     CopyText,
+    /// Changes the text on the clipboard.
+    ChangeText,
     /// Shows what was copied before.
     History,
     /// Shows the last captures.
@@ -74,6 +76,7 @@ pub struct Tray {
     record: MenuItem,
     pick_color: MenuItem,
     copy_text: MenuItem,
+    change_text: MenuItem,
     history: MenuItem,
     recent: MenuItem,
     clear_history: MenuItem,
@@ -113,6 +116,7 @@ impl Tray {
         let record = item("Record");
         let pick_color = item("Pick a Color");
         let copy_text = item("Copy Text from Screen");
+        let change_text = item("Change Copied Text");
         let history = item("Clipboard History");
         let recent = item("Recent Captures");
         let clear_history = item("Clear Clipboard History");
@@ -133,6 +137,7 @@ impl Tray {
             (record.id().clone(), Command::Record),
             (pick_color.id().clone(), Command::PickColor),
             (copy_text.id().clone(), Command::CopyText),
+            (change_text.id().clone(), Command::ChangeText),
             (history.id().clone(), Command::History),
             (trim.id().clone(), Command::Trim),
             (recent.id().clone(), Command::Recent),
@@ -202,6 +207,7 @@ impl Tray {
             record,
             pick_color,
             copy_text,
+            change_text,
             history,
             recent,
             clear_history,
@@ -293,7 +299,8 @@ impl Tray {
         }
         // One line for each tool, in the same order as in Settings.
         for (is_on, item) in [
-            (tools.clipboard_history, &self.history as &dyn IsMenuItem),
+            (tools.change_text, &self.change_text as &dyn IsMenuItem),
+            (tools.clipboard_history, &self.history),
             (tools.color_picker, &self.pick_color),
             (tools.copy_text, &self.copy_text),
             (tools.keep_awake, &self.keep_awake),

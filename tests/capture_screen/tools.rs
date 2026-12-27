@@ -20,6 +20,7 @@ const RECORD: &str = "cmd+ctrl+alt+shift+f20";
 const COLOR: &str = "cmd+ctrl+alt+shift+f18";
 const TEXT: &str = "cmd+ctrl+alt+shift+f17";
 const HISTORY: &str = "cmd+ctrl+alt+shift+f16";
+const CHANGE: &str = "cmd+ctrl+alt+shift+f15";
 
 struct Running(Child);
 
@@ -30,17 +31,23 @@ impl Drop for Running {
     }
 }
 
-/// All but Keep Awake, which has no shortcut and never listens.
-const WITH_SHORTCUTS: [Switch; 5] = [
+/// All but Keep Awake, which has no shortcut and never listens. The first ones need the screen.
+const WITH_SHORTCUTS: [Switch; 6] = [
     Switch::Screenshots,
     Switch::Recording,
     Switch::ColorPicker,
     Switch::CopyText,
     Switch::ClipboardHistory,
+    Switch::ChangeText,
 ];
+const NEED_SCREEN: usize = 4;
 
 /// Which of them are on.
 type Mix = [bool; WITH_SHORTCUTS.len()];
+
+fn only(tool: Switch) -> Mix {
+    WITH_SHORTCUTS.map(|other| other == tool)
+}
 
 /// It has this folder only while it is on, and looks at the clipboard only then.
 const HISTORY_FOLDER: &str = "clipboard";
@@ -101,6 +108,7 @@ pub fn check(program: &str, each: usize, listeners: usize) {
         (Purpose::Color, COLOR),
         (Purpose::Text, TEXT),
         (Purpose::History, HISTORY),
+        (Purpose::Change, CHANGE),
     ] {
         let keys = keys.parse::<Shortcut>().unwrap();
         file.save(&Change::Shortcut(purpose, Some(keys))).unwrap();
@@ -109,11 +117,10 @@ pub fn check(program: &str, each: usize, listeners: usize) {
         let line = said.recv_timeout(Duration::from_secs(30));
         // Each of them has one.
         let count = mix.into_iter().filter(|on| *on).count();
-        // The clipboard history is the last one. It needs no screen.
-        let listeners = match mix {
-            [false, false, false, false, false] => 0,
-            [false, false, false, false, true] => listeners.min(1),
-            _ => listeners,
+        let listeners = if mix[..NEED_SCREEN].contains(&true) {
+            listeners
+        } else {
+            listeners.min(count.min(1))
         };
         let right = format!("{} shortcuts, {listeners} listeners", each * count);
         assert_eq!(line, Ok(right), "{mix:?}");
@@ -122,21 +129,29 @@ pub fn check(program: &str, each: usize, listeners: usize) {
     };
     file.save(&Change::Switch(Switch::KeepAwake, true)).unwrap();
     // From the start.
-    let mix_of = |number: usize| std::array::from_fn(|tool| number >> tool & 1 == 1);
-    turn(&file, mix_of(0));
+    let none: Mix = [false; _];
+    turn(&file, none);
     let (running, said) = start(program, folder.path());
-    expect(&said, mix_of(0));
-    // While it runs. Every mix once, and each after one with nothing on and after one with others on.
-    let all = 1 << WITH_SHORTCUTS.len();
-    for number in (1..all).flat_map(|number| [number, 0]).chain(1..all) {
-        turn(&file, mix_of(number));
+    expect(&said, none);
+    // While it runs: each alone, after nothing and after another one, then one more each time until all are
+    // on, and all without one.
+    let up_to = |tool| std::array::from_fn(|other| other <= tool);
+    let without = |tool| std::array::from_fn(|other| other != tool);
+    let tools = || 0..WITH_SHORTCUTS.len();
+    let mixes = tools()
+        .flat_map(|tool| [only(WITH_SHORTCUTS[tool]), none])
+        .chain(WITH_SHORTCUTS.map(only))
+        .chain(tools().map(up_to))
+        .chain(tools().map(without));
+    for mix in mixes {
+        turn(&file, mix);
         // It reads the settings before it answers.
         let asked = Command::new(program)
             .arg("settings")
             .env("BOOMRUST_DATA", folder.path())
             .status();
         assert!(asked.unwrap().success());
-        expect(&said, mix_of(number));
+        expect(&said, mix);
     }
     drop(running);
     println!(
@@ -170,7 +185,7 @@ pub fn recent_captures(program: &str) {
     let file = SettingsFile::new(folder.path().join("settings.toml"));
     file.create().unwrap();
     let set = |switch, on| file.save(&Change::Switch(switch, on)).unwrap();
-    turn(&file, [true, false, false, false, false]);
+    turn(&file, only(Switch::Screenshots));
     set(Switch::Updates, false);
     // What a crash left behind goes away.
     std::fs::create_dir(&kept).unwrap();
@@ -202,6 +217,50 @@ pub fn recent_captures(program: &str) {
     println!("ok: recent captures are kept if the user wants that, encrypted");
 }
 
+/// Changes copied text in the real window, which presses its keys itself. `copy_secret` is as below.
+#[cfg(not(target_os = "linux"))]
+pub fn change_text(
+    program: &str,
+    copy_text: impl Fn(&str),
+    text_now: impl Fn() -> Option<String>,
+    copy_secret: Option<&dyn Fn(&str)>,
+) {
+    let folder = tempfile::tempdir().unwrap();
+    let file = SettingsFile::new(folder.path().join("settings.toml"));
+    file.create().unwrap();
+    turn(&file, only(Switch::ChangeText));
+    file.save(&Change::Switch(Switch::Updates, false)).unwrap();
+    let start = |arguments: &[&str], keys: &str| {
+        let mut command = Command::new(program);
+        command
+            .args(arguments)
+            .env("BOOMRUST_DATA", folder.path())
+            .env("BOOMRUST_KEYS", keys)
+            // It closes when this does.
+            .stdin(Stdio::piped());
+        Running(command.spawn().unwrap())
+    };
+    copy_text("pears\napples\nbananas");
+    let running = start(&[], "s o r t enter");
+    std::thread::sleep(Duration::from_secs(2));
+    let mut asked = Command::new(program);
+    let asked = asked.arg("change").env("BOOMRUST_DATA", folder.path());
+    assert!(asked.status().unwrap().success());
+    wait_until("the new text", || {
+        text_now().is_some_and(|text| text == "apples\nbananas\npears")
+    });
+    drop(running);
+    if let Some(copy_secret) = copy_secret {
+        copy_secret("secret");
+        let mut window = start(&["--window", "change"], "enter escape");
+        wait_until("the window to close", || {
+            window.0.try_wait().unwrap().is_some()
+        });
+        assert_eq!(text_now(), None, "a secret stays one");
+    }
+    println!("ok: copied text is changed");
+}
+
 /// Copies things while the real program keeps a history. `copy_secret` copies a text the way a password
 /// manager does, where the test can.
 pub fn clipboard_history(
@@ -215,7 +274,7 @@ pub fn clipboard_history(
     let files = || std::fs::read_dir(&kept).map_or(0, |files| files.count());
     let file = SettingsFile::new(folder.path().join("settings.toml"));
     file.create().unwrap();
-    turn(&file, [false, false, false, false, true]);
+    turn(&file, only(Switch::ClipboardHistory));
     file.save(&Change::Switch(Switch::Updates, false)).unwrap();
     // What a crash left behind goes away.
     std::fs::create_dir(&kept).unwrap();
@@ -286,7 +345,7 @@ pub fn saved_history(program: &str, copy_text: impl Fn(&str), copy_picture: impl
     let list = kept.join("0.list");
     let file = SettingsFile::new(folder.path().join("settings.toml"));
     file.create().unwrap();
-    turn(&file, [false, false, false, false, true]);
+    turn(&file, only(Switch::ClipboardHistory));
     let set = |switch, on| file.save(&Change::Switch(switch, on)).unwrap();
     set(Switch::Updates, false);
     set(Switch::SaveHistory, true);

@@ -10,6 +10,7 @@ use std::{
 
 use boomrust::{
     core::{
+        clip::Clip,
         color::ColorFormat,
         picture::Picture,
         selection::{PixelRect, PointRect},
@@ -97,6 +98,15 @@ pub fn main() {
             env!("CARGO_BIN_EXE_boomrust"),
             |text| again(|| clipboard::copy_text(text)),
             |picture| again(|| clipboard::copy_picture(picture)),
+            Some(&|text| again(|| copy_secret(text))),
+        );
+        super::tools::change_text(
+            env!("CARGO_BIN_EXE_boomrust"),
+            |text| again(|| clipboard::copy_text(text)),
+            || match clipboard::copied() {
+                Clip::Text(text, _) => Some(text),
+                _ => None,
+            },
             Some(&|text| again(|| copy_secret(text))),
         );
         super::tools::saved_history(

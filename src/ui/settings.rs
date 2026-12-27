@@ -51,6 +51,7 @@ pub const UPDATES_NOTE: &str = "Once a day, on GitHub. Nothing about you or your
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
     Tools,
+    ChangeText,
     ClipboardHistory,
     ColorPicker,
     CopyText,
@@ -63,8 +64,9 @@ enum Tab {
 }
 
 /// In the order of the list on the side: all tools together, each tool, and what is for several.
-const TABS: [(Tab, &str, &str); 10] = [
+const TABS: [(Tab, &str, &str); 11] = [
     (Tab::Tools, "Tools", icons::TOOLS),
+    (Tab::ChangeText, "Change Text", icons::LETTERS),
     (Tab::ClipboardHistory, "Clipboard History", icons::CLIPBOARD),
     (Tab::ColorPicker, "Color Picker", icons::PIPETTE),
     (Tab::CopyText, "Copy Text", icons::SCAN_TEXT),
@@ -94,6 +96,7 @@ impl Tab {
             Self::Recording => tools.recording,
             Self::ColorPicker => tools.color_picker,
             Self::CopyText => tools.copy_text,
+            Self::ChangeText => tools.change_text,
             Self::ClipboardHistory => tools.clipboard_history,
             Self::KeepAwake => tools.keep_awake,
             Self::Shortcuts => tools.have_shortcuts(),
@@ -648,6 +651,25 @@ impl SettingsWindow {
         sections
     }
 
+    /// It has nothing to set.
+    fn change_text(&self, colors: Colors) -> Div {
+        let start = self.how_to_start("Change Copied Text", "change");
+        let help = format!(
+            "Copy some text first. {start} Then choose what to do, and see the new text at once. {} \
+             copies it, and you paste it where you want.",
+            symbols("enter")
+        );
+        let secrets =
+            "What a password manager marks as secret is left alone. Nothing leaves this computer.";
+        div().children(
+            [("change-help", help), ("change-secrets", secrets.into())].map(|(id, text)| {
+                div()
+                    .pb(px(12.0))
+                    .child(words(id, text).text_color(colors.quiet))
+            }),
+        )
+    }
+
     /// How much is kept and for how long, and what never is.
     fn clipboard_history(&self, colors: Colors, cx: &mut Context<Self>) -> Vec<Div> {
         let row = |name: &'static str,
@@ -840,6 +862,7 @@ impl Render for SettingsWindow {
                 sections.push(tools::list(
                     &self.settings,
                     self.outside.history_problem(),
+                    false,
                     colors,
                     |tool| self.shortcut.read(cx).keys(tool),
                     |tool, on| {
@@ -988,6 +1011,7 @@ impl Render for SettingsWindow {
                 }
             }
             Tab::ColorPicker => sections.extend(self.color_picker(colors, cx)),
+            Tab::ChangeText => sections.push(self.change_text(colors)),
             Tab::CopyText => sections.extend(self.copy_text(colors, cx)),
             Tab::ClipboardHistory => sections.extend(self.clipboard_history(colors, cx)),
             Tab::KeepAwake => sections.extend(self.keep_awake(colors, cx)),

@@ -18,6 +18,8 @@ pub enum Request {
     Open,
     /// Show what was copied before.
     History,
+    /// Show what can be done with the copied text.
+    Change,
     /// Show the last captures.
     Recent,
     Settings,
@@ -45,6 +47,7 @@ boomrust trim VIDEO          ... or off this MP4 video
 boomrust color               pick a color from the screen and copy it
 boomrust text                copy the text or the QR code in a part of the screen
 boomrust history             find and copy again what you copied before
+boomrust change              change the text that you copied
 boomrust awake               keep the computer awake, or stop it
 boomrust awake 1h            ... for 1 hour, also 2h, on and off
 boomrust open                choose a picture to edit
@@ -69,6 +72,7 @@ boomrust trim VIDEO          ... or off this MP4 video
 boomrust color               pick a color from the screen and copy it
 boomrust text                copy the text or the QR code in a part of the screen
 boomrust history             find and copy again what you copied before
+boomrust change              change the text that you copied
 boomrust awake               keep the computer awake, or stop it
 boomrust awake 1h            ... for 1 hour, also 2h, on and off
 boomrust open                choose a picture to edit
@@ -85,6 +89,7 @@ pub fn parse(arguments: &[String], folder: &Path) -> Result<Request, String> {
     match words[..] {
         ["open"] => Ok(Request::Open),
         ["history"] => Ok(Request::History),
+        ["change"] => Ok(Request::Change),
         ["recent"] => Ok(Request::Recent),
         ["settings"] => Ok(Request::Settings),
         ["record"] => Ok(Request::Capture(Then::Record)),
@@ -136,6 +141,7 @@ impl Request {
             #[cfg(target_os = "linux")]
             Self::Clipboard => Some(Switch::Screenshots),
             Self::History => Some(Switch::ClipboardHistory),
+            Self::Change => Some(Switch::ChangeText),
             Self::Settings => None,
             #[cfg(target_os = "linux")]
             Self::Quit => None,
@@ -155,6 +161,7 @@ impl Request {
             }
             Self::Open => "open".into(),
             Self::History => "history".into(),
+            Self::Change => "change".into(),
             Self::Recent => "recent".into(),
             Self::Settings => "settings".into(),
             #[cfg(target_os = "linux")]
@@ -173,6 +180,7 @@ impl Request {
             ("trim", path) => Self::Trim(Some(full(path)?)),
             ("open", "") => Self::Open,
             ("history", "") => Self::History,
+            ("change", "") => Self::Change,
             ("recent", "") => Self::Recent,
             ("settings", "") => Self::Settings,
             #[cfg(target_os = "linux")]

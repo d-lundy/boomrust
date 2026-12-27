@@ -29,6 +29,8 @@ pub struct StandIn {
     pub copied: RefCell<Vec<Picture>>,
     pub pinned: RefCell<Vec<Picture>>,
     pub copied_text: RefCell<Vec<String>>,
+    /// What another program copied.
+    pub from_outside: RefCell<Option<String>>,
     /// The last text was copied with this.
     pub look: RefCell<Option<Look>>,
     pub history_problem: RefCell<Option<&'static str>>,
@@ -58,6 +60,7 @@ impl StandIn {
             copied: RefCell::default(),
             pinned: RefCell::default(),
             copied_text: RefCell::default(),
+            from_outside: RefCell::default(),
             look: RefCell::default(),
             history_problem: RefCell::default(),
             save_history_problem: RefCell::default(),
@@ -124,6 +127,10 @@ impl Outside for StandIn {
     fn copy_text(&self, text: &str) -> Result<(), String> {
         self.copied_text.borrow_mut().push(text.into());
         self.result()
+    }
+
+    fn copied_text(&self) -> Option<String> {
+        self.from_outside.borrow().clone()
     }
 
     fn copy_with_look(&self, text: &str, look: Option<&Look>) -> Result<(), String> {

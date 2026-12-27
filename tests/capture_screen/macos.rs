@@ -7,6 +7,7 @@ use std::{cell::Cell, time::Duration};
 
 use boomrust::{
     core::{
+        clip::Clip,
         color::ColorFormat,
         picture::Picture,
         selection::{PixelRect, PointRect},
@@ -82,6 +83,12 @@ pub fn main() {
         |picture| clipboard::copy_picture(picture).unwrap(),
         Some(&copy_secret),
     );
+    super::tools::change_text(
+        env!("CARGO_BIN_EXE_boomrust"),
+        |text| clipboard::copy_text(text).unwrap(),
+        text_now,
+        Some(&copy_secret),
+    );
     super::tools::saved_history(
         env!("CARGO_BIN_EXE_boomrust"),
         |text| clipboard::copy_text(text).unwrap(),
@@ -104,6 +111,13 @@ pub fn main() {
             has("PreventUserIdleDisplaySleep"),
         )
     });
+}
+
+fn text_now() -> Option<String> {
+    match clipboard::copied() {
+        Clip::Text(text, _) => Some(text),
+        _ => None,
+    }
 }
 
 type Test = fn(&Driver);
