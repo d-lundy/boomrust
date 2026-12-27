@@ -7,6 +7,8 @@ use std::{
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    thread,
+    time::Duration,
 };
 
 use super::system;
@@ -66,6 +68,10 @@ pub fn prepare(download: &Path, version: Version) -> Result<PathBuf, String> {
     prepare_for(download, version, &system::bundle().ok_or(NOT_AN_APP)?)
 }
 
+/// How often an image is opened again if that failed, and how long to wait before.
+const TRIES: usize = 3;
+const PAUSE: Duration = Duration::from_secs(1);
+
 fn prepare_for(download: &Path, version: Version, own: &Path) -> Result<PathBuf, String> {
     let failed = |error: io::Error| cannot_open(&files::reason(&error));
     let new = own.with_file_name(format!(".boomrust-{version}.app"));
@@ -88,7 +94,16 @@ fn prepare_for(download: &Path, version: Version, own: &Path) -> Result<PathBuf,
     .map(|words| words.iter().map(OsStr::new).collect::<Vec<_>>());
     let hdiutil =
         |words: &[&OsStr], paths: &[&OsStr]| ask("/usr/bin/hdiutil", &[words, paths].concat());
-    hdiutil(&attach, &[mount.as_os_str(), download.as_os_str()])?;
+    let mut opened = hdiutil(&attach, &[mount.as_os_str(), download.as_os_str()]);
+    // Right after something else, macOS sometimes says that it can't do this now.
+    for _ in 0..TRIES {
+        if opened.is_ok() {
+            break;
+        }
+        thread::sleep(PAUSE);
+        opened = hdiutil(&attach, &[mount.as_os_str(), download.as_os_str()]);
+    }
+    opened?;
     let app = mount.join("boomrust.app");
     let copied = ask("/usr/bin/ditto", &[app.as_os_str(), new.as_os_str()]);
     let _ = hdiutil(&detach, &[mount.as_os_str()]);
