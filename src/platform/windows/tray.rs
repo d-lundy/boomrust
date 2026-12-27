@@ -1,6 +1,9 @@
 //! The icon in the taskbar and its menu.
 
-use std::cell::{Cell, RefCell};
+use std::{
+    cell::{Cell, RefCell},
+    time::SystemTime,
+};
 
 use windows::{
     Win32::{
@@ -30,6 +33,7 @@ use super::{
     system::{user_number, wide},
 };
 use crate::core::{
+    awake::{self, Awake, Length, Wish},
     mark,
     recording::time_text,
     settings::{Settings, Switch, Tools},
@@ -44,6 +48,7 @@ pub enum Command {
     Record,
     PickColor,
     CopyText,
+    Awake(Wish),
     OpenImage,
     EditClipboard,
     ShowLastSaved,
@@ -73,6 +78,7 @@ pub struct Tray {
     run: fn(Command),
     icon: Cell<HICON>,
     recorded: Cell<Option<u64>>,
+    awake: Cell<Option<Awake>>,
     has_last_saved: Cell<bool>,
     has_pins: Cell<bool>,
     switches: RefCell<[bool; 5]>,
@@ -89,6 +95,7 @@ impl Tray {
             run,
             icon: Cell::default(),
             recorded: Cell::default(),
+            awake: Cell::default(),
             has_last_saved: Cell::default(),
             has_pins: Cell::default(),
             switches: RefCell::default(),
@@ -131,6 +138,7 @@ impl Tray {
         };
         let tip = match self.recorded.get() {
             Some(seconds) => format!("boomrust is recording, {}", time_text(seconds)),
+            None if self.awake.get().is_some() => "boomrust keeps the computer awake".into(),
             None => "boomrust".into(),
         };
         for (to, from) in data.szTip.iter_mut().zip(wide(tip)) {
@@ -145,7 +153,9 @@ impl Tray {
             None if is_taskbar_light() => [24, 24, 27],
             None => [255; 3],
         };
-        let old = self.icon.replace(icon(color).unwrap_or_default());
+        let old = self
+            .icon
+            .replace(icon(color, self.awake.get().is_some()).unwrap_or_default());
         if !old.is_invalid() {
             // SAFETY: made below, and the taskbar has a copy of its own.
             let _ = unsafe { DestroyIcon(old) };
@@ -160,6 +170,7 @@ impl Tray {
             run: self.run,
             at,
             is_recording: self.recorded.get().is_some(),
+            awake: self.awake.get(),
             has_last_saved: self.has_last_saved.get(),
             has_pins: self.has_pins.get(),
             switches: *self.switches.borrow(),
@@ -171,6 +182,12 @@ impl Tray {
     /// Shows how long a recording has been running, or that there is none.
     pub fn show_recording(&self, seconds: Option<u64>) {
         self.recorded.set(seconds);
+        self.update();
+    }
+
+    /// Shows that the computer is kept awake, or that it is not.
+    pub fn show_awake(&self, awake: Option<Awake>) {
+        self.awake.set(awake);
         self.update();
     }
 
@@ -214,6 +231,7 @@ pub struct Request {
     run: fn(Command),
     at: (i32, i32),
     is_recording: bool,
+    awake: Option<Awake>,
     has_last_saved: bool,
     has_pins: bool,
     switches: [bool; 5],
@@ -277,6 +295,7 @@ impl Request {
                 recording,
                 color_picker,
                 copy_text,
+                keep_awake,
             } = self.tools;
             if screenshots {
                 let capture = usable(!self.is_recording);
@@ -303,6 +322,29 @@ impl Request {
             }
             if copy_text {
                 add(menu, "Copy Te&xt from Screen", MF_STRING, Command::CopyText);
+            }
+            if keep_awake && let Ok(lengths) = CreatePopupMenu() {
+                if self.awake.is_some() {
+                    add(lengths, "&Stop", MF_STRING, Command::Awake(Wish::Stop));
+                    let _ = AppendMenuW(lengths, MF_SEPARATOR, 0, None);
+                }
+                for (length, title) in [
+                    (Length::Hour, "&1 Hour"),
+                    (Length::TwoHours, "&2 Hours"),
+                    (Length::UntilStopped, "&Until I Stop It"),
+                ] {
+                    add(
+                        lengths,
+                        title,
+                        MF_STRING,
+                        Command::Awake(Wish::Start(length)),
+                    );
+                }
+                // The menu is made each time it opens, so the time is right.
+                let title =
+                    awake::title(self.awake, SystemTime::now()).replacen("wake", "&wake", 1);
+                let title = wide(title);
+                let _ = AppendMenuW(menu, MF_POPUP, lengths.0 as usize, PCWSTR(title.as_ptr()));
             }
             if self.tools.any() {
                 line();
@@ -358,12 +400,17 @@ fn is_taskbar_light() -> bool {
     ) == Some(1)
 }
 
-/// boomrust's mark, the same as in the app icon.
-fn icon([r, g, b]: [u8; 3]) -> Option<HICON> {
+/// boomrust's mark, the same as in the app icon. It has a dot while the computer is kept awake.
+fn icon([r, g, b]: [u8; 3], has_dot: bool) -> Option<HICON> {
     // SAFETY: plain values. The icon has copies of both pictures, so they are freed.
     unsafe {
         let side = GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForSystem()).clamp(16, 256);
-        let pixels: Vec<[u8; 4]> = mark::draw(side as u32)
+        let draw = if has_dot {
+            mark::draw_with_dot
+        } else {
+            mark::draw
+        };
+        let pixels: Vec<[u8; 4]> = draw(side as u32)
             .into_iter()
             .map(|opacity| [b, g, r, opacity])
             .collect();

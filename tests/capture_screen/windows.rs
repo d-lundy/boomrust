@@ -18,6 +18,7 @@ use boomrust::{
     },
     platform::{
         MainThread,
+        awake::REASON,
         capture::{Display, Shot},
         capture_screen::{CaptureScreen, Options, Outcome},
         main_thread,
@@ -82,6 +83,26 @@ pub fn main() {
     a_pinned_picture_listens(mt);
     println!("ok: a pinned picture listens");
     super::tools::check(env!("CARGO_BIN_EXE_boomrust"), 1, 0);
+    let requests = || {
+        let answer = std::process::Command::new("powercfg")
+            .arg("/requests")
+            .output();
+        String::from_utf8_lossy(&answer.unwrap().stdout).into_owned()
+    };
+    // Only administrators may ask.
+    if !requests().contains("SYSTEM:") {
+        println!("skipped: this account may not see what keeps the computer awake");
+        return;
+    }
+    super::tools::keep_awake(env!("CARGO_BIN_EXE_boomrust"), |_| {
+        let answer = requests();
+        let part = |from: &str, to: &str| {
+            let rest = answer.split_once(from).map_or("", |(_, rest)| rest);
+            let part = rest.split_once(to).map_or(rest, |(part, _)| part);
+            part.contains(REASON)
+        };
+        (part("SYSTEM:", "AWAYMODE:"), part("DISPLAY:", "SYSTEM:"))
+    });
 }
 
 type Test = fn(&Driver);

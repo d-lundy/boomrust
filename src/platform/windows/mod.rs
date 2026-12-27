@@ -27,6 +27,8 @@ pub mod recorder;
 pub mod recording_frame;
 pub mod requests;
 mod sound;
+#[doc(hidden)]
+pub mod stay_awake;
 pub mod system;
 pub mod text;
 pub mod timing;

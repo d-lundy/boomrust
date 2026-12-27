@@ -31,7 +31,7 @@
 
 ## What it does
 
-boomrust has four tools. Turn on only what you need, in Settings under **Tools**. A tool that is off is not in the menu, its
+boomrust has five tools. Turn on only what you need, in Settings under **Tools**. A tool that is off is not in the menu, its
 shortcut is free for other apps, and nothing of it runs.
 
 | Tool | | On at first |
@@ -40,6 +40,7 @@ shortcut is free for other apps, and nothing of it runs.
 | **Recording** | Record a part of the screen as a video | yes |
 | **Color Picker** | Click anywhere on the screen to copy its color | no |
 | **Copy Text** | Copy the text or the QR code in a part of the screen | no |
+| **Keep Awake** | Stop the computer from going to sleep, for a while or until you stop it | no |
 
 Press **Ctrl+Shift+X**, then drag an area or click a window. On the Mac, that is Control, not Command. You can choose
 another key in Settings. On some Linux desktops, you set the key in the desktop's own settings:
@@ -207,6 +208,7 @@ boomrust capture --copy    # capture and copy at once; also --save
 boomrust record            # choose an area and record it
 boomrust color             # click a color to copy it
 boomrust text              # select an area to copy its text
+boomrust awake 1h          # keep the computer awake for an hour, "off" stops it
 boomrust --help            # everything else
 ```
 

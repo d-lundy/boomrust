@@ -303,6 +303,35 @@ fn copying_text_works_without_the_others(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn keeping_awake_needs_no_screen(cx: &mut TestAppContext) {
+    cx.update(keys::bind);
+    let outside = with_tools((false, false));
+    let on = Change::Switch(Switch::KeepAwake, true);
+    outside.settings_file().save(&on).unwrap();
+    let shared: Shared = outside.clone();
+    let (_, cx) = cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
+    cx.simulate_resize(size(px(720.0), px(900.0)));
+    let tree = shown(cx);
+    assert!(
+        tree.contains("It also ends when you quit"),
+        "its page is the first"
+    );
+    assert!(named(&tree, &["Saving", "Shortcuts"]).is_empty());
+    check_controls(cx, 5);
+    check_texts(cx, "keeping awake");
+    click(cx, "Let the display turn off");
+    assert!(saved(&outside).display_sleeps);
+
+    let shared: Shared = outside.clone();
+    let (_, cx) = cx.add_window_view(|window, cx| Welcome::new(shared, window, cx));
+    cx.simulate_resize(size(px(520.0), px(900.0)));
+    let tree = shown(cx);
+    assert!(tree.contains("Keep the computer awake"));
+    assert!(tree.contains("Choose Keep Awake in"));
+    assert!(!tree.contains("see the screen"));
+}
+
+#[gpui::test]
 fn tools_are_turned_on_and_off_at_once(cx: &mut TestAppContext) {
     let (view, outside, cx) = open(cx);
     // Something of each tool, which has to stay.

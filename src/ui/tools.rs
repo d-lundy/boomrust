@@ -20,6 +20,7 @@ fn describe(tool: Switch) -> (&'static str, &'static str) {
             "Copy the text or the QR code in a part of the screen",
             icons::SCAN_TEXT,
         ),
+        Switch::KeepAwake => ("Stop the computer from going to sleep", icons::COFFEE),
         _ => (
             "Capture a part of the screen and draw on it",
             icons::CAPTURE,

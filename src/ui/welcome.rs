@@ -180,6 +180,7 @@ impl Render for Welcome {
             None if tools.recording => "Record a part of the screen",
             None if tools.color_picker => "Pick a color from the screen",
             None if tools.copy_text => "Copy text from the screen",
+            None if tools.keep_awake => "Keep the computer awake",
             None => "Turn on what you want to use",
         };
         let computer = words::COMPUTER;
@@ -189,6 +190,9 @@ impl Render for Welcome {
         };
         let text = match sees_windows {
             _ if !tools.any() => "While all tools are off, nothing of them runs.".into(),
+            _ if !tools.use_screen() => {
+                format!("Choose Keep Awake in the {menu}, and for how long.")
+            }
             _ if !tools.saves() && !tools.color_picker => {
                 format!("Choose Copy Text from Screen in the {menu}, then drag over the text.")
             }
@@ -226,7 +230,7 @@ impl Render for Welcome {
                 .text_color(colors.quiet)
             }));
         // Only one button at a time should stand out.
-        let needs_permission = tools.any() && self.permission.read(cx).needs_help();
+        let needs_permission = tools.use_screen() && self.permission.read(cx).needs_help();
         let is_ready = !self.shortcut.read(cx).needs_help() && !needs_permission;
         let done = if is_ready { main_button } else { button };
         let done = done("done", "Done", colors);
@@ -240,7 +244,7 @@ impl Render for Welcome {
             cx.listener(move |this, _, _, cx| this.set(tool, on, cx))
         });
         sections.push(step("Tools", list));
-        if needs_permission || tools.any() && permission::is_needed() {
+        if needs_permission || tools.use_screen() && permission::is_needed() {
             sections.push(step("Let boomrust see the screen", self.permission.clone()));
         }
         if tools.screenshots {

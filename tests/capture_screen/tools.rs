@@ -28,8 +28,11 @@ impl Drop for Running {
     }
 }
 
+/// Keep Awake is the last one. It has no shortcut and never listens.
+const WITH_SHORTCUTS: usize = Switch::TOOLS.len() - 1;
+
 /// Which are on, in the order of `Switch::TOOLS`.
-type Mix = [bool; Switch::TOOLS.len()];
+type Mix = [bool; WITH_SHORTCUTS];
 
 fn turn(file: &SettingsFile, mix: Mix) {
     for (tool, on) in Switch::TOOLS.into_iter().zip(mix) {
@@ -79,13 +82,14 @@ pub fn check(program: &str, each: usize, listeners: usize) {
         let right = format!("{} shortcuts, {listeners} listeners", each * count);
         assert_eq!(line, Ok(right), "{mix:?}");
     };
+    file.save(&Change::Switch(Switch::KeepAwake, true)).unwrap();
     // From the start.
     let mix_of = |number: usize| std::array::from_fn(|tool| number >> tool & 1 == 1);
     turn(&file, mix_of(0));
     let (running, said) = start(program, folder.path());
     expect(&said, mix_of(0));
     // While it runs. Every mix once, and each after one with nothing on and after one with others on.
-    let all = 1 << Switch::TOOLS.len();
+    let all = 1 << WITH_SHORTCUTS;
     for number in (1..all).flat_map(|number| [number, 0]).chain(1..all) {
         turn(&file, mix_of(number));
         // It reads the settings before it answers.
@@ -100,4 +104,58 @@ pub fn check(program: &str, each: usize, listeners: usize) {
     println!(
         "ok: tools are turned on and off while it runs, and nothing listens for one that is off"
     );
+}
+
+/// Keeps the computer awake with the real program. `list` asks the system what the process with this
+/// number has asked for: whether the computer stays awake, and whether the display does.
+#[cfg(not(target_os = "linux"))]
+pub fn keep_awake(program: &str, list: impl Fn(u32) -> (bool, bool)) {
+    let folder = tempfile::tempdir().unwrap();
+    let file = SettingsFile::new(folder.path().join("settings.toml"));
+    file.create().unwrap();
+    let set = |switch, on| file.save(&Change::Switch(switch, on)).unwrap();
+    turn(&file, [false; WITH_SHORTCUTS]);
+    set(Switch::Confirmations, false);
+    set(Switch::KeepAwake, true);
+    let (running, said) = start(program, folder.path());
+    let nothing = said.recv_timeout(Duration::from_secs(30));
+    assert_eq!(nothing, Ok("0 shortcuts, 0 listeners".into()));
+    let ask = |words: &[&str]| {
+        let mut command = Command::new(program);
+        let command = command.args(words).env("BOOMRUST_DATA", folder.path());
+        assert!(command.status().unwrap().success());
+    };
+    let number = running.0.id();
+    let expect = |right: (bool, bool), when: &str| {
+        let mut now = (false, false);
+        for _ in 0..50 {
+            now = list(number);
+            if now == right {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert_eq!(now, right, "{when}");
+    };
+    expect((false, false), "before");
+    ask(&["awake", "1h"]);
+    expect((true, true), "for an hour");
+    set(Switch::DisplaySleeps, true);
+    ask(&["awake", "2h"]);
+    expect((true, false), "without the display");
+    ask(&["awake"]);
+    expect((false, false), "stopped");
+    ask(&["awake"]);
+    expect((true, false), "until it is stopped");
+    set(Switch::KeepAwake, false);
+    // It reads the settings before it answers.
+    ask(&["settings"]);
+    expect((false, false), "with the tool off");
+    set(Switch::KeepAwake, true);
+    ask(&["awake", "on"]);
+    expect((true, false), "again");
+    // This ends it without any chance to clean up.
+    drop(running);
+    expect((false, false), "after a crash");
+    println!("ok: the system lists boomrust while it keeps the computer awake, and not after that");
 }

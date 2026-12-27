@@ -38,6 +38,8 @@ mod screencast;
 pub mod select;
 mod shared;
 mod shortcuts;
+#[doc(hidden)]
+pub mod stay_awake;
 pub mod system;
 pub mod text;
 mod timing;

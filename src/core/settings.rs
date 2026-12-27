@@ -111,6 +111,9 @@ pub struct Settings {
     /// How the color picker writes a color.
     pub color_format: ColorFormat,
     pub copy_text: bool,
+    pub keep_awake: bool,
+    /// Lets the display turn off while the computer is kept awake.
+    pub display_sleeps: bool,
     /// The user's own shell command, which runs after each copy or save.
     pub command: Option<String>,
     /// Where to save. `None` asks every time.
@@ -159,6 +162,8 @@ impl Default for Settings {
             color_picker: false,
             color_format: ColorFormat::Hex,
             copy_text: false,
+            keep_awake: false,
+            display_sleeps: false,
             command: None,
             folder: None,
             last_folder: None,
@@ -229,23 +234,26 @@ pub enum Switch {
     Updates,
     RecordSound,
     RecordMicrophone,
+    DisplaySleeps,
     /// These are whole tools. While one is off, nothing of it runs.
     Screenshots,
     Recording,
     ColorPicker,
     CopyText,
+    KeepAwake,
 }
 
 impl Switch {
     /// The tools, in the order in which the user sees them.
-    pub const TOOLS: [Self; 4] = [
+    pub const TOOLS: [Self; 5] = [
         Self::Screenshots,
         Self::Recording,
         Self::ColorPicker,
         Self::CopyText,
+        Self::KeepAwake,
     ];
 
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 17] = [
         Self::HighlightWindows,
         Self::Magnifier,
         Self::Pointer,
@@ -261,6 +269,8 @@ impl Switch {
         Self::Recording,
         Self::ColorPicker,
         Self::CopyText,
+        Self::KeepAwake,
+        Self::DisplaySleeps,
     ];
 
     /// What the user reads. Only the tools have a name.
@@ -270,6 +280,7 @@ impl Switch {
             Self::Recording => "Recording",
             Self::ColorPicker => "Color Picker",
             Self::CopyText => "Copy Text",
+            Self::KeepAwake => "Keep Awake",
             _ => "",
         }
     }
@@ -293,6 +304,8 @@ impl Switch {
             Self::Recording => ("toolbox", "recording"),
             Self::ColorPicker => ("toolbox", "color_picker"),
             Self::CopyText => ("toolbox", "copy_text"),
+            Self::KeepAwake => ("toolbox", "keep_awake"),
+            Self::DisplaySleeps => ("awake", "display_sleeps"),
         }
     }
 }
@@ -304,10 +317,16 @@ pub struct Tools {
     pub recording: bool,
     pub color_picker: bool,
     pub copy_text: bool,
+    pub keep_awake: bool,
 }
 
 impl Tools {
     pub fn any(self) -> bool {
+        self.use_screen() || self.keep_awake
+    }
+
+    /// Whether one is on that looks at the screen. Only those have shortcuts.
+    pub fn use_screen(self) -> bool {
         self.saves() || self.color_picker || self.copy_text
     }
 
@@ -347,6 +366,8 @@ impl Settings {
             Switch::Recording => self.recording,
             Switch::ColorPicker => self.color_picker,
             Switch::CopyText => self.copy_text,
+            Switch::KeepAwake => self.keep_awake,
+            Switch::DisplaySleeps => self.display_sleeps,
         }
     }
 
@@ -367,6 +388,8 @@ impl Settings {
             Switch::Recording => &mut self.recording,
             Switch::ColorPicker => &mut self.color_picker,
             Switch::CopyText => &mut self.copy_text,
+            Switch::KeepAwake => &mut self.keep_awake,
+            Switch::DisplaySleeps => &mut self.display_sleeps,
         }
     }
 
@@ -413,6 +436,7 @@ impl Settings {
             recording: self.recording,
             color_picker: self.color_picker,
             copy_text: self.copy_text,
+            keep_awake: self.keep_awake,
         }
     }
 
@@ -981,6 +1005,18 @@ mod tests {
                 prop_assert!(Settings::parse(&new).is_ok());
             }
         }
+    }
+
+    #[test]
+    fn keeping_awake_has_to_be_turned_on() {
+        let (settings, _) = Settings::parse("[awake]\ndisplay_sleeps = true\n").unwrap();
+        assert!(settings.display_sleeps && !settings.tools().keep_awake);
+        let all_off = "[toolbox]\nscreenshots = false\nrecording = false\n";
+        let on = edit(all_off, &Change::Switch(Switch::KeepAwake, true)).unwrap();
+        let (settings, bad) = Settings::parse(&on).unwrap();
+        assert!(bad.is_empty());
+        // It never looks at the screen.
+        assert!(settings.tools().any() && !settings.tools().use_screen());
     }
 
     #[test]

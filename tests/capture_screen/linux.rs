@@ -970,6 +970,143 @@ mod panel {
     pub type Layout = (i32, HashMap<String, OwnedVariant>, Vec<OwnedVariant>);
 }
 
+/// Stands in for the services of a desktop that keep the computer awake.
+mod services {
+    use std::sync::{Arc, Mutex};
+    use zbus::interface;
+
+    /// What was asked for and not taken back yet, with its kinds for GNOME.
+    pub type Asked = Arc<Mutex<Vec<(&'static str, u32)>>>;
+
+    fn note(asked: &Asked, name: &'static str, kinds: u32, reason: &str) -> u32 {
+        assert_eq!(reason, boomrust::platform::awake::REASON);
+        asked.lock().unwrap().push((name, kinds));
+        7
+    }
+
+    fn take_back(asked: &Asked, name: &'static str, number: u32) {
+        assert_eq!(number, 7);
+        let mut asked = asked.lock().unwrap();
+        let at = asked.iter().position(|(other, _)| *other == name);
+        asked.remove(at.unwrap());
+    }
+
+    pub struct Session(pub Asked);
+
+    #[interface(name = "org.gnome.SessionManager")]
+    impl Session {
+        fn inhibit(&self, _app: String, _window: u32, reason: String, kinds: u32) -> u32 {
+            note(&self.0, "session", kinds, &reason)
+        }
+
+        fn uninhibit(&self, number: u32) {
+            take_back(&self.0, "session", number);
+        }
+    }
+
+    pub struct Power(pub Asked);
+
+    #[interface(name = "org.freedesktop.PowerManagement.Inhibit")]
+    impl Power {
+        fn inhibit(&self, _app: String, reason: String) -> u32 {
+            note(&self.0, "power", 0, &reason)
+        }
+
+        fn un_inhibit(&self, number: u32) {
+            take_back(&self.0, "power", number);
+        }
+    }
+
+    pub struct Display(pub Asked);
+
+    #[interface(name = "org.freedesktop.ScreenSaver")]
+    impl Display {
+        fn inhibit(&self, _app: String, reason: String) -> u32 {
+            note(&self.0, "display", 0, &reason)
+        }
+
+        fn un_inhibit(&self, number: u32) {
+            take_back(&self.0, "display", number);
+        }
+    }
+}
+
+/// Keeps the computer awake in every way that desktops have, and crashes at the end.
+fn keep_awake(program: &mut Program) {
+    use services::{Asked, Display, Power, Session};
+    use zbus::connection::Builder;
+    let file = SettingsFile::new(program.folder.path().join("settings.toml"));
+    let set = |switch, on| file.save(&Change::Switch(switch, on)).unwrap();
+    set(Switch::KeepAwake, true);
+    let check = |asked: &Asked, with_display: &[(&str, u32)], without: &[(&str, u32)]| {
+        let now = |right: &[(&str, u32)]| *asked.lock().unwrap() == *right;
+        set(Switch::DisplaySleeps, false);
+        program.run(&["awake", "1h"]);
+        wait_until("it to stay awake", || now(with_display));
+        set(Switch::DisplaySleeps, true);
+        program.run(&["awake", "on"]);
+        wait_until("the display to be let go", || now(without));
+        program.run(&["awake"]);
+        wait_until("it to be over", || now(&[]));
+    };
+    let asked = Asked::default();
+    let gnome = zbus::block_on(async {
+        Builder::session()
+            .serve_at("/org/gnome/SessionManager", Session(asked.clone()))
+            .name("org.gnome.SessionManager")
+            .build()
+            .await
+    });
+    match gnome {
+        Ok(_gnome) => check(&asked, &[("session", 12)], &[("session", 4)]),
+        Err(error) => println!("skipped: this desktop has the one of GNOME itself: {error}"),
+    }
+    let others = zbus::block_on(async {
+        Builder::session()
+            .serve_at(
+                "/org/freedesktop/PowerManagement/Inhibit",
+                Power(asked.clone()),
+            )
+            .serve_at("/org/freedesktop/ScreenSaver", Display(asked.clone()))
+            .name("org.freedesktop.PowerManagement")
+            .name("org.freedesktop.ScreenSaver")
+            .build()
+            .await
+    });
+    match others {
+        Ok(_others) => check(&asked, &[("power", 0), ("display", 0)], &[("power", 0)]),
+        Err(error) => println!("skipped: this desktop has the other two itself: {error}"),
+    }
+    let list = || {
+        let answer = Command::new("systemd-inhibit").arg("--list").output();
+        answer.map_or_else(
+            |_| String::new(),
+            |answer| String::from_utf8_lossy(&answer.stdout).into_owned(),
+        )
+    };
+    if list().is_empty() {
+        println!("skipped: there is no logind that could keep it awake");
+        return;
+    }
+    let number = program.child.id().to_string();
+    let is_listed = || {
+        let list = list();
+        let mut lines = list.lines().filter(|line| line.contains("boomrust"));
+        lines.any(|line| line.split_whitespace().any(|word| word == number))
+    };
+    assert!(!is_listed());
+    program.run(&["awake", "2h"]);
+    wait_until("logind to list it", is_listed);
+    program.run(&["awake", "off"]);
+    wait_until("logind to forget it", || !is_listed());
+    program.run(&["awake", "on"]);
+    wait_until("logind to list it again", is_listed);
+    program.child.kill().unwrap();
+    program.child.wait().unwrap();
+    wait_until("logind to forget it after a crash", || !is_listed());
+    println!("ok: the system knows that boomrust keeps the computer awake, and when it is over");
+}
+
 fn tray(program: &mut Program) {
     use zbus::connection::Builder;
     let (sender, names) = mpsc::channel();
@@ -988,10 +1125,10 @@ fn tray(program: &mut Program) {
     };
     let answer = call("GetLayout", (0, -1, Vec::new()));
     let (_, (_, _, lines)): (u32, panel::Layout) = answer.body().deserialize().unwrap();
-    assert_eq!(lines.len(), 16);
+    assert_eq!(lines.len(), 17);
     println!("ok: a panel gets the icon and its menu");
     // The last line is "Quit".
-    let body = (17, "clicked", zbus::Variant::from(0), 0u32);
+    let body = (18, "clicked", zbus::Variant::from(0), 0u32);
     let to = Some(name.as_str());
     let on = Some("com.canonical.dbusmenu");
     // It may be gone before it has answered.
@@ -1102,6 +1239,7 @@ pub fn main() {
     tools_off(&desktop, &program);
     tray(&mut program);
     start_again(&desktop, &mut program);
+    keep_awake(&mut program);
     drop(program);
     if desktop_keys::keeper() == Keeper::Boomrust {
         super::tools::check(&self::program(), 1, 0);

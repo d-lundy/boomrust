@@ -29,6 +29,10 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **boomrust shows what a QR code says and never opens it,** because nobody can see where a code leads. Signs that turn or hide letters are not shown.
 - **On a Mac, Vision reads QR codes. Windows and Linux use `rqrr`.** Neither system has something of its own that is always there.
 - **The first text after an update takes about 13 s on a Mac.** macOS prepares its engine once for each version of a program. After that it takes 0.2 s. boomrust says that it is still reading.
+- **Keep Awake asks the system once and sets one timer.** The system lists boomrust as the reason, and ends it when boomrust is gone, also after a crash.
+- **Keep Awake has no shortcut.** It is used a few times a day, and `boomrust awake` can be put on any key in the desktop's settings.
+- **The end of Keep Awake is a time of day.** Timers stand still while a computer sleeps, so an hour could take until the next morning.
+- **An update waits until Keep Awake is over.** The restart would let the computer sleep, and nobody would notice.
 - **The capture screen belongs to all tools that need the screen.** It chooses the area. Its buttons and keys follow the tools that are on.
 - **A tool that is off keeps its settings and its keys.** So turning it on again brings everything back. Another shortcut can't take its keys in the meantime, because then two would want the same ones.
 - **A video that was left over waits** while Recording is off. boomrust offers it at the first start with Recording on.

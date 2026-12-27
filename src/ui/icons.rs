@@ -212,6 +212,13 @@ pub const SCAN_TEXT: &str = lines!(
     r#"<path d="M7 12h10"/>"#
     r#"<path d="M7 16h6"/>"#
 );
+/// `coffee`
+pub const COFFEE: &str = lines!(
+    r#"<path d="M10 2v2"/>"#
+    r#"<path d="M14 2v2"/>"#
+    r#"<path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/>"#
+    r#"<path d="M6 2v2"/>"#
+);
 /// `pipette`
 pub const PIPETTE: &str = lines!(
     r#"<path d="m12 9-8.414 8.414A2 2 0 0 0 3 18.828v1.344a2 2 0 0 1-.586 1.414A2 2 0 0 1 3.828 21h1.344a2 2 0 0 0 1.414-.586L15 12"/>"#

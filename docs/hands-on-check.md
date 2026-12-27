@@ -23,6 +23,9 @@ These need a person at the Mac. It takes about ten minutes. Open `dist/boomrust.
 - [ ] Pick a color while a recording runs. The recording goes on.
 - [ ] Turn on Copy Text, and choose **Copy Text from Screen** in the menu. Drag over a paragraph and paste it. boomrust said how many lines it copied. Do it again over an empty place: it says that there is nothing, and the clipboard is as before.
 - [ ] Do it over a QR code with a link. boomrust shows the link and does not open it. Paste it.
+- [ ] Turn on Keep Awake, and choose **1 Hour** in the menu. The icon gets a dot. Open the menu a few minutes later: the time is right. The computer and the display stay on longer than usual. The system lists boomrust: `pmset -g assertions` on a Mac, `powercfg /requests` as administrator on Windows, the battery menu in KDE, `systemd-inhibit --list` in Sway.
+- [ ] Turn on **Let the display turn off**. The display turns off, and the computer goes on. Choose **Stop**: it sleeps as usual again.
+- [ ] Close a laptop for longer than the time, and open it. Keep Awake is over.
 
 ## 3. Capture
 

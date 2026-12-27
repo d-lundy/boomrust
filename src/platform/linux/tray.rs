@@ -7,6 +7,7 @@ use std::{
     borrow::Cow,
     collections::HashMap,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::SystemTime,
 };
 
 use zbus::{MatchRule, ObjectPath, OwnedVariant, Variant, fdo, interface, message::Type};
@@ -16,6 +17,7 @@ use super::{
     events::on_main_thread,
 };
 use crate::core::{
+    awake::{self, Awake, Length, Wish},
     mark,
     recording::time_text,
     settings::{Settings, Switch, Tools},
@@ -30,6 +32,7 @@ pub enum Command {
     Record,
     PickColor,
     CopyText,
+    Awake(Wish),
     OpenImage,
     EditClipboard,
     ShowLastSaved,
@@ -69,6 +72,8 @@ struct State {
     update: Option<(String, bool)>,
     /// For how many seconds a recording has been running.
     recorded: Option<u64>,
+    /// While the computer is kept awake.
+    awake: Option<Awake>,
     tools: Tools,
     /// Counts the changes, so that the panel knows whether its copy is old.
     revision: u32,
@@ -105,7 +110,7 @@ impl Entry {
         }
     }
 
-    fn menu(title: &'static str, inside: Vec<Self>) -> Self {
+    fn menu(title: impl Into<Cow<'static, str>>, inside: Vec<Self>) -> Self {
         Self {
             command: None,
             inside,
@@ -156,12 +161,27 @@ fn entries(state: &State) -> Vec<Entry> {
         Some(_) => "Stop _Recording",
         None => "_Record",
     };
+    let lengths = [
+        (Length::Hour, "_1 Hour"),
+        (Length::TwoHours, "_2 Hours"),
+        (Length::UntilStopped, "_Until I Stop It"),
+    ];
+    let lengths =
+        lengths.map(|(length, title)| Entry::new(title, Command::Awake(Wish::Start(length))));
+    let is_awake = state.awake.is_some();
+    let mut awake = vec![
+        Entry::new("_Stop", Command::Awake(Wish::Stop)).shown(is_awake),
+        line().shown(is_awake),
+    ];
+    awake.extend(lengths);
+    let awake_title = awake::title(state.awake, SystemTime::now()).replacen("wake", "_wake", 1);
     let is_free = state.recorded.is_none();
     let Tools {
         screenshots,
         recording,
         color_picker,
         copy_text,
+        keep_awake,
     } = state.tools;
     let saves = state.tools.saves();
     let any = state.tools.any();
@@ -178,6 +198,7 @@ fn entries(state: &State) -> Vec<Entry> {
         Entry::new(record, Command::Record).shown(recording),
         Entry::new("Pic_k a Color", Command::PickColor).shown(color_picker),
         Entry::new("Copy Te_xt from Screen", Command::CopyText).shown(copy_text),
+        Entry::menu(awake_title, awake).shown(keep_awake),
         line().shown(any),
         Entry::new("_Open Image…", Command::OpenImage).shown(screenshots),
         Entry::new("_Edit Clipboard Image", Command::EditClipboard).shown(screenshots),
@@ -208,13 +229,12 @@ fn find(entries: Vec<Entry>, number: i32) -> Option<Entry> {
     if !entry.is_shown {
         return None;
     }
-    match inner {
-        Some(inner) => entry
-            .inside
-            .into_iter()
-            .nth(usize::try_from(inner).ok()?.checked_sub(1)?),
-        None => Some(entry),
-    }
+    let Some(inner) = inner else {
+        return Some(entry);
+    };
+    let at = usize::try_from(inner).ok()?.checked_sub(1)?;
+    let entry = entry.inside.into_iter().nth(at)?;
+    entry.is_shown.then_some(entry)
 }
 
 /// A line with its number, its look and the lines inside it.
@@ -240,6 +260,10 @@ impl Item {
     fn recorded(&self) -> Option<u64> {
         read(&self.state).recorded
     }
+
+    fn is_awake(&self) -> bool {
+        read(&self.state).awake.is_some()
+    }
 }
 
 #[interface(name = "org.kde.StatusNotifierItem")]
@@ -261,6 +285,7 @@ impl Item {
     fn title(&self) -> String {
         match self.recorded() {
             Some(seconds) => format!("boomrust is recording, {}", time_text(seconds)),
+            None if self.is_awake() => "boomrust keeps the computer awake".into(),
             None => "boomrust".into(),
         }
     }
@@ -286,6 +311,7 @@ impl Item {
     fn icon_name(&self) -> String {
         match self.recorded() {
             Some(_) => String::new(),
+            None if self.is_awake() => format!("{APP_ID}-awake-symbolic"),
             None => format!("{APP_ID}-symbolic"),
         }
     }
@@ -297,9 +323,13 @@ impl Item {
             Some(_) => [232, 60, 60],
             None => [255; 3],
         };
+        let draw = match self.is_awake() {
+            true => mark::draw_with_dot,
+            false => mark::draw,
+        };
         let sizes = [22u32, 32, 48].into_iter();
         let pictures = sizes.map(|side| {
-            let opacity = mark::draw(side).into_iter();
+            let opacity = draw(side).into_iter();
             let argb = opacity.flat_map(|opacity| [opacity, red, green, blue]);
             (side as i32, side as i32, argb.collect())
         });
@@ -377,13 +407,20 @@ impl Menu {
         Vec::new()
     }
 
-    /// The panel's copy is never old, because every change is announced.
-    fn about_to_show(&self, _number: i32) -> bool {
-        false
+    /// Every change is announced, so the panel's copy is never old. Only the time that the computer stays
+    /// awake is not, because nothing here runs like a clock.
+    fn about_to_show(&self, number: i32) -> bool {
+        let mut state = read(&self.state);
+        let is_old = number == 0 && state.awake.is_some_and(|awake| awake.until().is_some());
+        if is_old {
+            state.revision += 1;
+        }
+        is_old
     }
 
-    fn about_to_show_group(&self, _numbers: Vec<i32>) -> (Vec<i32>, Vec<i32>) {
-        Default::default()
+    fn about_to_show_group(&self, numbers: Vec<i32>) -> (Vec<i32>, Vec<i32>) {
+        let is_old = numbers.contains(&0) && self.about_to_show(0);
+        (if is_old { vec![0] } else { Vec::new() }, Vec::new())
     }
 
     #[zbus(property)]
@@ -469,6 +506,16 @@ impl Tray {
             emit(ITEM_PATH, ITEM, "NewTitle", &());
             let label = seconds.map_or_else(String::new, time_text);
             emit(ITEM_PATH, ITEM, "XAyatanaNewLabel", &(label, LABEL_GUIDE));
+        });
+    }
+
+    /// Shows that the computer is kept awake, and in the menu for how long, or that it is not.
+    pub fn show_awake(&self, awake: Option<Awake>) {
+        self.change(|state| state.awake = awake);
+        std::thread::spawn(|| {
+            const ITEM: &str = "org.kde.StatusNotifierItem";
+            emit(ITEM_PATH, ITEM, "NewIcon", &());
+            emit(ITEM_PATH, ITEM, "NewTitle", &());
         });
     }
 
@@ -573,17 +620,19 @@ mod tests {
         recording: true,
         color_picker: true,
         copy_text: true,
+        keep_awake: true,
     };
 
     #[test]
     fn only_tools_that_are_on_are_in_the_menu() {
-        let shown = |screenshots, recording, color_picker, copy_text| -> Vec<String> {
+        let shown = |[screenshots, recording, color_picker, copy_text, keep_awake]: [bool; 5]| -> Vec<String> {
             let state = State {
                 tools: Tools {
                     screenshots,
                     recording,
                     color_picker,
                     copy_text,
+                    keep_awake,
                 },
                 ..State::default()
             };
@@ -596,11 +645,11 @@ mod tests {
             shown.map(|entry| entry.title.replace('_', "")).collect()
         };
         assert_eq!(
-            shown(false, false, false, false),
+            shown([false; 5]),
             ["Tools…", "Settings…", "", "Quit boomrust"]
         );
         assert_eq!(
-            shown(false, true, false, false),
+            shown([false, true, false, false, false]),
             [
                 "Record",
                 "",
@@ -613,10 +662,11 @@ mod tests {
             ]
         );
         assert_eq!(
-            shown(false, false, true, true),
+            shown([false, false, true, true, true]),
             [
                 "Pick a Color",
                 "Copy Text from Screen",
+                "Keep Awake",
                 "",
                 "Tools…",
                 "Settings…",
@@ -624,8 +674,8 @@ mod tests {
                 "Quit boomrust"
             ]
         );
-        assert!(!shown(true, false, false, false).contains(&"Record".into()));
-        assert_eq!(shown(true, true, true, true).len(), 16);
+        assert!(!shown([true, false, false, false, false]).contains(&"Record".into()));
+        assert_eq!(shown([true; 5]).len(), 17);
     }
 
     #[test]
@@ -640,8 +690,21 @@ mod tests {
         assert_eq!(title(203), Some("_10 Seconds".into()));
         assert_eq!(title(3), Some("_Record".into()));
         assert_eq!(title(4), Some("Pic_k a Color".into()));
-        assert_eq!(title(1205), Some("Play Sound".into()));
-        for wrong in [0, -1, 15, 18, 101, 200, 204, i32::MIN, i32::MAX] {
+        assert_eq!(title(1305), Some("Play Sound".into()));
+        for wrong in [
+            0,
+            -1,
+            16,
+            19,
+            101,
+            601,
+            602,
+            606,
+            200,
+            204,
+            i32::MIN,
+            i32::MAX,
+        ] {
             assert_eq!(title(wrong), None, "{wrong}");
         }
         let recording = State {
@@ -652,17 +715,34 @@ mod tests {
         assert!(!entries(&recording)[0].is_usable);
         let all = Entry::menu("boomrust", entries(&state));
         let (_, _, lines) = layout(0, &all, -1);
-        assert_eq!(lines.len(), 16);
+        assert_eq!(lines.len(), 17);
         let (_, _, lines) = layout(0, &all, 0);
         assert!(lines.is_empty());
+        assert_eq!(title(6), Some("Keep A_wake".into()));
+        let awake = State {
+            awake: Some(Awake::new(Length::TwoHours, SystemTime::now())),
+            ..state.clone()
+        };
+        let entry = |number| find(entries(&awake), number).unwrap();
+        assert_eq!(entry(6).title, "A_wake: 2 h left");
+        assert_eq!(entry(601).command, Some(Command::Awake(Wish::Stop)));
+        let one = Command::Awake(Wish::Start(Length::Hour));
+        assert_eq!(entry(603).command, Some(one));
+        let menu = Menu {
+            state: Arc::new(Mutex::new(awake)),
+            run: |_| {},
+        };
+        assert!(menu.about_to_show(0) && !menu.about_to_show(2));
+        assert_eq!(menu.about_to_show_group(vec![2, 0]).0, [0]);
+        assert_eq!(read(&menu.state).revision, 2);
         let update = State {
             update: Some(("Download…".into(), true)),
             ..state.clone()
         };
         let command = |number| find(entries(&update), number).and_then(|entry| entry.command);
-        assert_eq!(command(15), Some(Command::Update));
-        assert_eq!(command(17), Some(Command::Quit));
-        let look = find(entries(&state), 9).unwrap().look();
+        assert_eq!(command(16), Some(Command::Update));
+        assert_eq!(command(18), Some(Command::Quit));
+        let look = find(entries(&state), 10).unwrap().look();
         assert_eq!(look.get("enabled"), Some(&OwnedVariant::from(false)));
     }
 }

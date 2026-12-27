@@ -46,17 +46,19 @@ enum Tab {
     Recording,
     ColorPicker,
     CopyText,
+    KeepAwake,
     Shortcuts,
     Saving,
     General,
 }
 
-const TABS: [(Tab, &str, &str); 8] = [
+const TABS: [(Tab, &str, &str); 9] = [
     (Tab::Tools, "Tools", icons::TOOLS),
     (Tab::Screenshots, "Screenshots", icons::CAPTURE),
     (Tab::Recording, "Recording", icons::RECORD),
     (Tab::ColorPicker, "Color Picker", icons::PIPETTE),
     (Tab::CopyText, "Copy Text", icons::SCAN_TEXT),
+    (Tab::KeepAwake, "Keep Awake", icons::COFFEE),
     (Tab::Shortcuts, "Shortcuts", icons::KEYBOARD),
     (Tab::Saving, "Saving", icons::SAVE),
     (Tab::General, "General", icons::SLIDERS),
@@ -71,7 +73,8 @@ impl Tab {
             Self::Recording => tools.recording,
             Self::ColorPicker => tools.color_picker,
             Self::CopyText => tools.copy_text,
-            Self::Shortcuts => tools.any(),
+            Self::KeepAwake => tools.keep_awake,
+            Self::Shortcuts => tools.use_screen(),
             Self::Saving => tools.saves(),
         }
     }
@@ -118,6 +121,8 @@ impl SettingsWindow {
             Tab::ColorPicker
         } else if tools.copy_text {
             Tab::CopyText
+        } else if tools.keep_awake {
+            Tab::KeepAwake
         } else {
             Tab::Tools
         };
@@ -183,7 +188,7 @@ impl SettingsWindow {
             let chosen = self.tab == tab;
             let needs_help = match tab {
                 Tab::Shortcuts => self.shortcut.read(cx).needs_help(),
-                Tab::General => tools.any() && self.permission.read(cx).needs_help(),
+                Tab::General => tools.use_screen() && self.permission.read(cx).needs_help(),
                 _ => false,
             };
             let has_update = tab == Tab::General && matches!(self.update, Stage::Found(..));
@@ -597,7 +602,7 @@ impl SettingsWindow {
                 .child(words("color-example", example).text_color(colors.quiet))
                 .into_any_element(),
         ];
-        all.extend(self.confirmations(colors, cx));
+        all.extend(self.confirmations("Say when it is done", colors, cx));
         let mut help = self.how_to_start("Pick a Color", "color");
         help.push_str(" Then click the color. Esc cancels.");
         if self.settings.screenshots {
@@ -611,8 +616,13 @@ impl SettingsWindow {
 
     /// How to copy text, and what is missing for it.
     fn copy_text(&self, colors: Colors, cx: &mut Context<Self>) -> Vec<Div> {
-        let mut sections: Vec<_> =
-            rows(self.confirmations(colors, cx).into_iter().collect(), colors).collect();
+        let mut sections: Vec<_> = rows(
+            self.confirmations("Say when it is done", colors, cx)
+                .into_iter()
+                .collect(),
+            colors,
+        )
+        .collect();
         let mut help = self.how_to_start("Copy Text from Screen", "text");
         help.push_str(
             " Then drag over the text, or click a window. If there is a QR code, what it says is \
@@ -626,11 +636,42 @@ impl SettingsWindow {
         sections
     }
 
+    /// How to keep the computer awake, and what ends it.
+    fn keep_awake(&self, colors: Colors, cx: &mut Context<Self>) -> Vec<Div> {
+        const NAME: &str = "Let the display turn off";
+        const NOTE: &str = "Only the computer stays awake";
+        let mut all = vec![self.switch(Switch::DisplaySleeps, NAME, Some(NOTE), colors, cx)];
+        all.extend(self.confirmations("Say when it starts and stops", colors, cx));
+        let computer = words::COMPUTER;
+        let start = if self.outside.has_tray() {
+            format!(
+                "Choose Keep Awake in the {}, and for how long. ",
+                words::TRAY_MENU
+            )
+        } else {
+            "Use the command “boomrust awake”, with “1h” or “2h” for a set time. Without one, the same \
+             command stops it. "
+                .into()
+        };
+        let help = format!(
+            "{start}It also ends when you quit boomrust. A laptop still goes to sleep when you close it, \
+             and so does this {computer} when you send it to sleep."
+        );
+        let help = words("awake-help", help).text_color(colors.quiet);
+        let mut sections: Vec<_> = rows(all, colors).collect();
+        sections.push(div().pt(px(12.0)).child(help));
+        sections
+    }
+
     /// For tools that save nothing. With others, this is on the page for saving, and counts for all.
-    fn confirmations(&self, colors: Colors, cx: &mut Context<Self>) -> Option<AnyElement> {
-        const NAME: &str = "Say when it is done";
+    fn confirmations(
+        &self,
+        name: &'static str,
+        colors: Colors,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let is_here = !self.settings.tools().saves();
-        is_here.then(|| self.switch(Switch::Confirmations, NAME, None, colors, cx))
+        is_here.then(|| self.switch(Switch::Confirmations, name, None, colors, cx))
     }
 
     fn how_to_start(&self, entry: &str, command: &str) -> String {
@@ -834,6 +875,7 @@ impl Render for SettingsWindow {
             }
             Tab::ColorPicker => sections.extend(self.color_picker(colors, cx)),
             Tab::CopyText => sections.extend(self.copy_text(colors, cx)),
+            Tab::KeepAwake => sections.extend(self.keep_awake(colors, cx)),
             Tab::General => {
                 let mut all = vec![
                     switch("login", "Start at login", None, login, colors)
@@ -848,7 +890,7 @@ impl Render for SettingsWindow {
                 }
                 all.push(self.version(colors, cx));
                 all.extend(self.about(colors, cx));
-                if permission::is_needed() && self.settings.tools().any() {
+                if permission::is_needed() && self.settings.tools().use_screen() {
                     sections.push(
                         div()
                             .pb(px(24.0))

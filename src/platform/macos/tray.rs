@@ -1,7 +1,18 @@
 //! The menu bar icon and its menu.
 
-use std::cell::Cell;
+use std::{
+    cell::{Cell, RefCell},
+    ptr::NonNull,
+    time::SystemTime,
+};
 
+use block2::RcBlock;
+use objc2::{
+    rc::Retained,
+    runtime::{NSObjectProtocol, ProtocolObject},
+};
+use objc2_app_kit::NSMenuDidBeginTrackingNotification;
+use objc2_foundation::{NSNotification, NSNotificationCenter};
 use tray_icon::{
     Icon, TrayIcon, TrayIconBuilder,
     menu::{
@@ -10,6 +21,8 @@ use tray_icon::{
 };
 
 use crate::core::{
+    awake::{self, Awake, Length, Wish},
+    mark,
     recording::time_text,
     settings::{Settings, Switch, Tools},
     update::Stage,
@@ -23,6 +36,7 @@ pub enum Command {
     Record,
     PickColor,
     CopyText,
+    Awake(Wish),
     OpenImage,
     EditClipboard,
     ShowLastSaved,
@@ -54,6 +68,12 @@ pub struct Tray {
     record: MenuItem,
     pick_color: MenuItem,
     copy_text: MenuItem,
+    keep_awake: Submenu,
+    stop_awake: MenuItem,
+    /// Between stopping and the lengths.
+    awake_line: PredefinedMenuItem,
+    /// Only while the computer is kept awake.
+    opening: RefCell<Option<Opening>>,
     open: MenuItem,
     clipboard: MenuItem,
     last_saved: MenuItem,
@@ -82,6 +102,12 @@ impl Tray {
         let record = item("Record");
         let pick_color = item("Pick a Color");
         let copy_text = item("Copy Text from Screen");
+        let stop_awake = item("Stop");
+        let lengths = [
+            (item("1 Hour"), Length::Hour),
+            (item("2 Hours"), Length::TwoHours),
+            (item("Until I Stop It"), Length::UntilStopped),
+        ];
         let tools = item("Tools…");
         let settings = item("Settings…");
         let quit = item("Quit boomrust");
@@ -93,6 +119,7 @@ impl Tray {
             (record.id().clone(), Command::Record),
             (pick_color.id().clone(), Command::PickColor),
             (copy_text.id().clone(), Command::CopyText),
+            (stop_awake.id().clone(), Command::Awake(Wish::Stop)),
             (open.id().clone(), Command::OpenImage),
             (clipboard.id().clone(), Command::EditClipboard),
             (last_saved.id().clone(), Command::ShowLastSaved),
@@ -109,13 +136,18 @@ impl Tray {
         );
 
         commands.extend(
+            lengths
+                .iter()
+                .map(|(item, length)| (item.id().clone(), Command::Awake(Wish::Start(*length)))),
+        );
+        commands.extend(
             switches
                 .iter()
                 .zip(SWITCHES)
                 .map(|(item, (switch, _))| (item.id().clone(), Command::Switch(switch))),
         );
 
-        let build = || -> tray_icon::menu::Result<(Submenu, Submenu)> {
+        let build = || -> tray_icon::menu::Result<[Submenu; 3]> {
             let later = Submenu::with_items(
                 "Capture After",
                 true,
@@ -125,9 +157,12 @@ impl Tray {
             for item in &switches {
                 options.append(item)?;
             }
-            Ok((later, options))
+            let awake = awake::title(None, SystemTime::now());
+            let awake =
+                Submenu::with_items(awake, true, &[&lengths[0].0, &lengths[1].0, &lengths[2].0])?;
+            Ok([later, options, awake])
         };
-        let (later, options) = build().map_err(|_| refused())?;
+        let [later, options, keep_awake] = build().map_err(|_| refused())?;
         let menu = Menu::new();
         MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| {
             if let Some((_, command)) = commands.iter().find(|(id, _)| *id == event.id) {
@@ -137,7 +172,7 @@ impl Tray {
 
         let icon = TrayIconBuilder::new()
             .with_menu(Box::new(menu.clone()))
-            .with_icon_templated(icon())
+            .with_icon_templated(icon(false))
             .with_tooltip("boomrust")
             .build()
             .map_err(|_| refused())?;
@@ -148,6 +183,10 @@ impl Tray {
             record,
             pick_color,
             copy_text,
+            keep_awake,
+            stop_awake,
+            awake_line: PredefinedMenuItem::separator(),
+            opening: RefCell::default(),
             open,
             clipboard,
             last_saved,
@@ -177,6 +216,34 @@ impl Tray {
         self.later.set_enabled(!is_recording);
     }
 
+    /// Shows that the computer is kept awake, and in the menu for how long, or that it is not.
+    pub fn show_awake(&self, awake: Option<Awake>) {
+        self.keep_awake
+            .set_text(awake::title(awake, SystemTime::now()));
+        let has_stop = self.opening.borrow().is_some();
+        // Without the entry, choosing a time again, turning the tool off or quitting stops it, too.
+        let _ = match (awake.is_some(), has_stop) {
+            (true, false) => self
+                .keep_awake
+                .insert_items(&[&self.stop_awake, &self.awake_line], 0),
+            (false, true) => self
+                .keep_awake
+                .remove(&self.stop_awake)
+                .and_then(|()| self.keep_awake.remove(&self.awake_line)),
+            _ => Ok(()),
+        };
+        let menu = self.keep_awake.clone();
+        self.opening.replace(
+            awake.map(|awake| Opening::new(move || menu.set_text(awake.title(SystemTime::now())))),
+        );
+        let _ = self.icon.set_icon_templated(Some(icon(awake.is_some())));
+        let tip = match awake {
+            Some(_) => "boomrust keeps this Mac awake",
+            None => "boomrust",
+        };
+        let _ = self.icon.set_tooltip(Some(tip));
+    }
+
     /// Fills the menu with what the tools that are on can do.
     pub fn show_tools(&self, tools: Tools) {
         while self.menu.remove_at(0).is_some() {}
@@ -198,6 +265,9 @@ impl Tray {
         }
         if tools.copy_text {
             items.push(&self.copy_text);
+        }
+        if tools.keep_awake {
+            items.push(&self.keep_awake);
         }
         if tools.any() {
             items.push(&after_tools);
@@ -264,11 +334,43 @@ fn refused() -> String {
     "macOS did not accept the menu bar icon.".into()
 }
 
-/// boomrust's mark, the same as in the app icon.
+/// Runs something each time a menu of boomrust opens, however that happens.
+struct Opening(Retained<ProtocolObject<dyn NSObjectProtocol>>);
+
+impl Opening {
+    fn new(run: impl Fn() + 'static) -> Self {
+        let block = RcBlock::new(move |_: NonNull<NSNotification>| run());
+        // SAFETY: AppKit sends this on the main thread, where the menu was made, and without a queue the
+        // block runs there at once.
+        let observer = unsafe {
+            NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+                Some(NSMenuDidBeginTrackingNotification),
+                None,
+                None,
+                &block,
+            )
+        };
+        Self(observer)
+    }
+}
+
+impl Drop for Opening {
+    fn drop(&mut self) {
+        // SAFETY: it is what the center gave for the block.
+        unsafe { NSNotificationCenter::defaultCenter().removeObserver(self.0.as_ref()) };
+    }
+}
+
+/// boomrust's mark, the same as in the app icon. It has a dot while the computer is kept awake.
 /// macOS uses only the opacity and picks the color.
-fn icon() -> Icon {
+fn icon(has_dot: bool) -> Icon {
     const SIZE: u32 = 36;
-    let rgba = crate::core::mark::draw(SIZE)
+    let draw = if has_dot {
+        mark::draw_with_dot
+    } else {
+        mark::draw
+    };
+    let rgba = draw(SIZE)
         .into_iter()
         .flat_map(|alpha| [0, 0, 0, alpha])
         .collect();

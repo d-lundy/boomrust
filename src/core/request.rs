@@ -2,12 +2,14 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{settings::Switch, shortcut::Then};
+use super::{awake::Wish, settings::Switch, shortcut::Then};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Request {
     /// Also records, picks colors and copies text.
     Capture(Then),
+    /// Keep the computer awake, or no longer.
+    Awake(Wish),
     /// Edit this picture.
     Edit(PathBuf),
     /// Choose a picture to edit.
@@ -33,6 +35,8 @@ boomrust capture --save      ... and save it at once (both work together)
 boomrust record              record a part of the screen, or stop recording
 boomrust color               pick a color from the screen and copy it
 boomrust text                copy the text or the QR code in a part of the screen
+boomrust awake               keep the computer awake, or stop it
+boomrust awake 1h            ... for 1 hour, also 2h, on and off
 boomrust open                choose a picture to edit
 boomrust settings            show Settings
 boomrust --version           print the version
@@ -51,6 +55,8 @@ boomrust capture --save      ... and save it at once (both work together)
 boomrust record              record a part of the screen, or stop recording
 boomrust color               pick a color from the screen and copy it
 boomrust text                copy the text or the QR code in a part of the screen
+boomrust awake               keep the computer awake, or stop it
+boomrust awake 1h            ... for 1 hour, also 2h, on and off
 boomrust open                choose a picture to edit
 boomrust clipboard           edit the picture on the clipboard
 boomrust settings            show Settings
@@ -68,6 +74,10 @@ pub fn parse(arguments: &[String], folder: &Path) -> Result<Request, String> {
         ["record"] => Ok(Request::Capture(Then::Record)),
         ["color"] => Ok(Request::Capture(Then::Color)),
         ["text"] => Ok(Request::Capture(Then::Text)),
+        ["awake"] => Ok(Request::Awake(Wish::Toggle)),
+        ["awake", length] => Wish::from_key(length)
+            .map(Request::Awake)
+            .ok_or_else(|| format!("\"awake\" does not know {length}.")),
         #[cfg(target_os = "linux")]
         ["clipboard"] => Ok(Request::Clipboard),
         #[cfg(target_os = "linux")]
@@ -102,6 +112,7 @@ impl Request {
     pub fn tool(&self) -> Option<Switch> {
         match self {
             Self::Capture(then) => Some(then.tool()),
+            Self::Awake(_) => Some(Switch::KeepAwake),
             Self::Edit(_) | Self::Open => Some(Switch::Screenshots),
             #[cfg(target_os = "linux")]
             Self::Clipboard => Some(Switch::Screenshots),
@@ -114,6 +125,7 @@ impl Request {
     pub fn to_line(&self) -> String {
         match self {
             Self::Capture(then) => format!("capture {}", then.key()),
+            Self::Awake(wish) => format!("awake {}", wish.key()),
             Self::Edit(path) => {
                 format!("edit {}", super::message::escape(&path.to_string_lossy()))
             }
@@ -129,6 +141,7 @@ impl Request {
     pub fn from_line(line: &str) -> Option<Self> {
         Some(match line.split_once(' ').unwrap_or((line, "")) {
             ("capture", then) => Self::Capture(Then::from_key(then)?),
+            ("awake", wish) => Self::Awake(Wish::from_key(wish)?),
             ("edit", path) => {
                 let path = PathBuf::from(super::message::unescape(path));
                 if !path.is_absolute() {
@@ -170,6 +183,8 @@ mod tests {
             Ok(Request::Capture(Then::Both))
         );
         assert_eq!(ask("record"), Ok(Request::Capture(Then::Record)));
+        assert_eq!(ask("awake"), Ok(Request::Awake(Wish::Toggle)));
+        assert_eq!(ask("awake off"), Ok(Request::Awake(Wish::Stop)));
         assert_eq!(ask("open"), Ok(Request::Open));
         assert_eq!(ask("settings"), Ok(Request::Settings));
         assert_eq!(ask("a.png"), Ok(Request::Edit("/here/a.png".into())));
@@ -180,6 +195,8 @@ mod tests {
             "a.png b.png",
             "capture --what",
             "record --copy",
+            "awake 3h",
+            "awake 1h 2h",
             "",
         ] {
             assert!(ask(wrong).is_err(), "{wrong}");
@@ -195,6 +212,10 @@ mod tests {
             for then in Then::ALL.into_iter().chain([Then::Record]) {
                 let capture = Request::Capture(then);
                 prop_assert_eq!(Request::from_line(&capture.to_line()), Some(capture));
+            }
+            for wish in Wish::ALL {
+                let awake = Request::Awake(wish);
+                prop_assert_eq!(Request::from_line(&awake.to_line()), Some(awake));
             }
             if let Some(request) = Request::from_line(&line) {
                 prop_assert_eq!(Request::from_line(&request.to_line()), Some(request));

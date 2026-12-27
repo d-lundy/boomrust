@@ -14,6 +14,7 @@ use boomrust::{
         shortcut::Then,
     },
     platform::{
+        awake::REASON,
         capture::Shot,
         capture_screen::{CaptureScreen, Options, Outcome},
         permission,
@@ -64,6 +65,22 @@ pub fn main() {
     // The keys, and the displays if boomrust may see them.
     let listeners = 1 + usize::from(permission::granted());
     super::tools::check(env!("CARGO_BIN_EXE_boomrust"), 1, listeners);
+    super::tools::keep_awake(env!("CARGO_BIN_EXE_boomrust"), |number| {
+        let answer = std::process::Command::new("pmset")
+            .args(["-g", "assertions"])
+            .output()
+            .unwrap();
+        let answer = String::from_utf8_lossy(&answer.stdout).into_owned();
+        let process = format!("pid {number}(");
+        let has = |kind: &str| {
+            let mut lines = answer.lines().filter(|line| line.contains(&process));
+            lines.any(|line| line.contains(kind) && line.contains(REASON))
+        };
+        (
+            has("PreventUserIdleSystemSleep"),
+            has("PreventUserIdleDisplaySleep"),
+        )
+    });
 }
 
 type Test = fn(&Driver);

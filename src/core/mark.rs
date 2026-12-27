@@ -44,6 +44,28 @@ pub fn draw(size: u32) -> Vec<u8> {
     mask.data().to_vec()
 }
 
+/// The same with a dot in the lower right corner, for while the computer is kept awake. The dot has a
+/// clear ring around it, so that it can be seen in one color, too.
+pub fn draw_with_dot(size: u32) -> Vec<u8> {
+    let mut mark = draw(size);
+    let unit = size as f32 / 36.0;
+    let middle = size as f32 / 2.0 + 10.5 * unit;
+    let circle = |radius: f32| {
+        let mut mask = Mask::new(size, size)?;
+        let path = PathBuilder::from_circle(middle, middle, radius * unit)?;
+        mask.fill_path(&path, FillRule::Winding, true, Transform::identity());
+        Some(mask)
+    };
+    if let (Some(ring), Some(dot)) = (circle(9.0), circle(6.3)) {
+        let around = ring.data().iter().zip(dot.data());
+        for (pixel, (ring, dot)) in mark.iter_mut().zip(around) {
+            let kept = u16::from(*pixel) * u16::from(255 - ring) / 255;
+            *pixel = dot.saturating_add(kept as u8);
+        }
+    }
+    mark
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -51,5 +73,10 @@ mod tests {
         let mark = super::draw(36);
         assert_eq!(mark.len(), 36 * 36);
         assert_eq!((mark[0], mark[18 * 36 + 18]), (0, 255));
+        let dotted = super::draw_with_dot(36);
+        assert_eq!(dotted[28 * 36 + 28], 255);
+        // The ring takes the lower right corner away, the others stay.
+        assert_eq!((mark[32 * 36 + 20], dotted[32 * 36 + 20]), (0, 0));
+        assert_eq!(dotted[4 * 36 + 4], mark[4 * 36 + 4]);
     }
 }

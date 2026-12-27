@@ -44,7 +44,7 @@ use crate::core::{
     shortcut::{Purpose, Shortcut, Then},
     update,
 };
-use crate::platform::{reader, updates};
+use crate::platform::{awake, reader, updates};
 
 enum Capture {
     Idle,
@@ -169,6 +169,7 @@ pub fn run(after_restart: bool, request: Option<Request>) {
     }));
 
     use_looks(&loaded.settings);
+    awake::start(AWAKE, &loaded.settings);
 
     let bench = timing::bench_runs() > 0;
     // Dialogs need the event loop, so they wait for it to start.
@@ -213,6 +214,7 @@ pub fn run(after_restart: bool, request: Option<Request>) {
 fn use_switches(settings: &Settings) {
     use_looks(settings);
     explain_refused(use_tools(settings));
+    awake::follow(settings);
 }
 
 fn use_looks(settings: &Settings) {
@@ -295,6 +297,7 @@ fn answer(request: Request) {
         // Without options it is like the main shortcut.
         Request::Capture(Then::Choose) => start_capture(),
         Request::Capture(then) => start_capture_for(then),
+        Request::Awake(wish) => awake::answer(wish),
         Request::Edit(path) => {
             if let Some(window) = open_window("file") {
                 window.send(&ToWindow::Open(path));
@@ -376,6 +379,7 @@ fn run_command_now(command: Command) {
         Command::Record => after(MENU_FADE, || start_capture_for(Then::Record)),
         Command::PickColor => after(MENU_FADE, || start_capture_for(Then::Color)),
         Command::CopyText => after(MENU_FADE, || start_capture_for(Then::Text)),
+        Command::Awake(wish) => awake::answer(wish),
         Command::OpenImage => {
             open_window("open");
         }
@@ -850,6 +854,20 @@ fn restart() {
 
 // Updates
 
+const AWAKE: awake::Host = awake::Host {
+    show: |awake| {
+        with_app(|app| app.tray.show_awake(awake));
+    },
+    tell: |text| {
+        // A countdown or a capture keeps its place on the screen. The icon says it as well.
+        if with_app(|app| matches!(app.capture, Capture::Idle)) == Some(true) {
+            let screen = capture::under_pointer();
+            tell(screen, text);
+        }
+    },
+    failed: |reason| say("The computer can't be kept awake", reason),
+};
+
 const UPDATES: updates::Host = updates::Host {
     run_soon: |work| run_soon(work),
     after: |milliseconds, work| after(milliseconds, work),
@@ -864,7 +882,8 @@ const UPDATES: updates::Host = updates::Host {
                 // These two hold nothing of the user's, and close with the icon.
                 || app.windows.iter().any(|(_, kind)| !matches!(*kind, "settings" | "welcome"))
         });
-        is_busy != Some(false) || dialog::is_open()
+        // A restart would also let the computer sleep.
+        is_busy != Some(false) || dialog::is_open() || awake::is_running()
     },
     show: |stage| {
         with_app(|app| {
