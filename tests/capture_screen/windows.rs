@@ -10,6 +10,7 @@ use std::{
 
 use boomrust::{
     core::{
+        color::ColorFormat,
         picture::Picture,
         selection::{PixelRect, PointRect},
         settings::Switch,
@@ -66,6 +67,8 @@ pub fn main() {
     println!("ok: shortcuts can say what to do");
     a_tool_that_is_off_can_not_be_used(mt);
     println!("ok: a tool that is off can not be used");
+    a_color_can_be_picked(mt);
+    println!("ok: a color can be picked");
     the_last_area_can_be_taken_again(mt);
     println!("ok: the last area can be taken again");
     let options = Options {
@@ -121,6 +124,47 @@ fn a_tool_that_is_off_can_not_be_used(mt: MainThread) {
     assert_eq!(screen.key(VK_RETURN.0, &[]), None);
     screen.send(WM_LBUTTONUP, 0, (599, 399));
     assert_eq!(OUTCOME.take(), Some(Outcome::Record(DRAGGED)));
+}
+
+/// Nothing is selected. A click takes the color of one pixel.
+fn a_color_can_be_picked(mt: MainThread) {
+    let options = Options {
+        then: Then::Color,
+        magnifier: false,
+        last: Some(DRAGGED),
+        ..ALL_ON
+    };
+    // The pixel at (240, 240) of the made-up picture.
+    let first = [34 + 40, 48 + 40, 120];
+    let screen = Driver::open(mt, options);
+    for key in b"RWM" {
+        assert_eq!(screen.key((*key).into(), &[]), None);
+    }
+    for key in b"ACSR" {
+        assert_eq!(screen.key((*key).into(), &[CONTROL]), None);
+    }
+    assert_eq!(SELECTED.get(), 0);
+    // It takes what is under the pointer when the button goes up.
+    screen.send(WM_LBUTTONDOWN, 1, (100, 80));
+    screen.send(WM_MOUSEMOVE, 1, (240, 240));
+    assert_eq!(OUTCOME.take(), None);
+    screen.send(WM_LBUTTONUP, 0, (240, 240));
+    assert_eq!(OUTCOME.take(), Some(Outcome::Color(first)));
+    drop(screen);
+
+    let screen = Driver::open(mt, options);
+    screen.send(WM_MOUSEMOVE, 0, (240, 240));
+    for _ in 0..2 {
+        assert_eq!(screen.key(VK_RIGHT.0, &[]), None);
+    }
+    assert_eq!(screen.key(ENTER, &[]), Some(Outcome::Color(first)));
+    // Twice ten pixels further there is another square.
+    for _ in 0..2 {
+        assert_eq!(screen.key(VK_RIGHT.0, &[SHIFT]), None);
+    }
+    let color = Outcome::Color([37, 48, 120]);
+    assert_eq!(screen.key(b'C'.into(), &[]), Some(color));
+    assert_eq!(screen.key(VK_ESCAPE.0, &[]), Some(Outcome::Cancel));
 }
 
 fn the_last_area_can_be_taken_again(mt: MainThread) {
@@ -395,6 +439,7 @@ const ALL_ON: Options = Options {
     icon_buttons: false,
     can_record: true,
     then: Then::Choose,
+    colors: ColorFormat::Hex,
     last: None,
 };
 const DRAGGED: PixelRect = PixelRect {

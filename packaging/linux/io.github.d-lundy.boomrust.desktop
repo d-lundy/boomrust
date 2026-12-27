@@ -9,10 +9,10 @@ Terminal=false
 StartupNotify=false
 StartupWMClass=io.github.d-lundy.boomrust
 Categories=Graphics;Utility;
-Keywords=screenshot;capture;snapshot;screen;record;video;tools;
+Keywords=screenshot;capture;snapshot;screen;record;video;color;picker;tools;
 MimeType=image/png;image/jpeg;image/webp;
 X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
-Actions=capture;record;open;clipboard;settings;quit;
+Actions=capture;record;color;open;clipboard;settings;quit;
 
 [Desktop Action capture]
 Name=Capture
@@ -21,6 +21,10 @@ Exec=boomrust capture
 [Desktop Action record]
 Name=Record
 Exec=boomrust record
+
+[Desktop Action color]
+Name=Pick a Color
+Exec=boomrust color
 
 [Desktop Action open]
 Name=Open Image…

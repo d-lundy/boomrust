@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/images/icon.png" width="112" alt="">
   <h1>boomrust</h1>
-  <p><b>A small, fast toolbox for macOS, Windows and Linux: screenshots and screen recordings.</b></p>
+  <p><b>A small, fast toolbox for macOS, Windows and Linux: screenshots, screen recordings and a color picker.</b></p>
   <p>
     <a href="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
     <a href="https://github.com/d-lundy/boomrust/actions/workflows/release.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/release.yml/badge.svg?branch=main" alt="Release build"></a>
@@ -31,8 +31,9 @@
 
 ## What it does
 
-boomrust has two tools, **Screenshots** and **Recording**. Turn off what you don't need, in Settings under **Tools**: it
-leaves the menu, its shortcut is free for other apps, and nothing of it runs.
+boomrust has three tools: **Screenshots**, **Recording** and **Color Picker**. Turn on only what you need, in Settings under
+**Tools**. A tool that is off is not in the menu, its shortcut is free for other apps, and nothing of it runs. The color
+picker is off at first.
 
 Press **Ctrl+Shift+X**, then drag an area or click a window. On the Mac, that is Control, not Command. You can choose
 another key in Settings. On some Linux desktops, you set the key in the desktop's own settings:
@@ -198,6 +199,7 @@ alias boomrust=/Applications/boomrust.app/Contents/MacOS/boomrust
 boomrust picture.png       # edit a picture
 boomrust capture --copy    # capture and copy at once; also --save
 boomrust record            # choose an area and record it
+boomrust color             # click a color to copy it
 boomrust --help            # everything else
 ```
 

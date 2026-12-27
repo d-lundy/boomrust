@@ -24,11 +24,19 @@ pub enum Purpose {
     Save,
     /// Start or stop a recording.
     Record,
+    /// Pick a color from the screen.
+    Color,
 }
 
 impl Purpose {
-    pub const COUNT: usize = 4;
-    pub const ALL: [Self; Self::COUNT] = [Self::Choose, Self::Copy, Self::Save, Self::Record];
+    pub const COUNT: usize = 5;
+    pub const ALL: [Self; Self::COUNT] = [
+        Self::Choose,
+        Self::Copy,
+        Self::Save,
+        Self::Record,
+        Self::Color,
+    ];
 
     /// What the user reads.
     pub fn name(self) -> &'static str {
@@ -37,6 +45,7 @@ impl Purpose {
             Self::Copy => "Capture and copy",
             Self::Save => "Capture and save",
             Self::Record => "Record",
+            Self::Color => "Pick a color",
         }
     }
 
@@ -49,7 +58,8 @@ impl Purpose {
     pub fn tool(self) -> Switch {
         match self {
             Self::Record => Switch::Recording,
-            _ => Switch::Screenshots,
+            Self::Color => Switch::ColorPicker,
+            Self::Choose | Self::Copy | Self::Save => Switch::Screenshots,
         }
     }
 
@@ -59,6 +69,7 @@ impl Purpose {
             Self::Copy => "copy",
             Self::Save => "save",
             Self::Record => "record",
+            Self::Color => "color",
         }
     }
 
@@ -89,6 +100,8 @@ pub enum Then {
     Both,
     /// Record it. The only one that belongs to Recording.
     Record,
+    /// Nothing is selected. A click copies the color of one pixel.
+    Color,
 }
 
 impl Then {
@@ -102,11 +115,12 @@ impl Then {
             Self::Save => "save",
             Self::Both => "copy-and-save",
             Self::Record => "record",
+            Self::Color => "color",
         }
     }
 
     pub fn from_key(key: &str) -> Option<Self> {
-        let mut all = Self::ALL.into_iter().chain([Self::Record]);
+        let mut all = Self::ALL.into_iter().chain([Self::Record, Self::Color]);
         all.find(|then| then.key() == key)
     }
 
@@ -114,7 +128,8 @@ impl Then {
     pub fn tool(self) -> Switch {
         match self {
             Self::Record => Switch::Recording,
-            _ => Switch::Screenshots,
+            Self::Color => Switch::ColorPicker,
+            Self::Choose | Self::Copy | Self::Save | Self::Both => Switch::Screenshots,
         }
     }
 }

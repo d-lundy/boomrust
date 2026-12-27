@@ -6,7 +6,7 @@ use super::{settings::Switch, shortcut::Then};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Request {
-    /// Also records.
+    /// Also records and picks colors.
     Capture(Then),
     /// Edit this picture.
     Edit(PathBuf),
@@ -23,7 +23,7 @@ pub enum Request {
 
 #[cfg(not(target_os = "linux"))]
 pub const HELP: &str = "\
-boomrust, a small toolbox: screenshots and screen recordings
+boomrust, a small toolbox: screenshots, screen recordings and a color picker
 
 boomrust                     start it, or show Settings if it runs
 boomrust PICTURE             edit a PNG, JPEG or WebP picture
@@ -31,6 +31,7 @@ boomrust capture             capture a part of the screen
 boomrust capture --copy      ... and copy it at once
 boomrust capture --save      ... and save it at once (both work together)
 boomrust record              record a part of the screen, or stop recording
+boomrust color               pick a color from the screen and copy it
 boomrust open                choose a picture to edit
 boomrust settings            show Settings
 boomrust --version           print the version
@@ -39,7 +40,7 @@ boomrust --help              print this
 
 #[cfg(target_os = "linux")]
 pub const HELP: &str = "\
-boomrust, a small toolbox: screenshots and screen recordings
+boomrust, a small toolbox: screenshots, screen recordings and a color picker
 
 boomrust                     start it, or show Settings if it runs
 boomrust PICTURE             edit a PNG, JPEG or WebP picture
@@ -47,6 +48,7 @@ boomrust capture             capture a part of the screen
 boomrust capture --copy      ... and copy it at once
 boomrust capture --save      ... and save it at once (both work together)
 boomrust record              record a part of the screen, or stop recording
+boomrust color               pick a color from the screen and copy it
 boomrust open                choose a picture to edit
 boomrust clipboard           edit the picture on the clipboard
 boomrust settings            show Settings
@@ -62,6 +64,7 @@ pub fn parse(arguments: &[String], folder: &Path) -> Result<Request, String> {
         ["open"] => Ok(Request::Open),
         ["settings"] => Ok(Request::Settings),
         ["record"] => Ok(Request::Capture(Then::Record)),
+        ["color"] => Ok(Request::Capture(Then::Color)),
         #[cfg(target_os = "linux")]
         ["clipboard"] => Ok(Request::Clipboard),
         #[cfg(target_os = "linux")]

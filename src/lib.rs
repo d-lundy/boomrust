@@ -1,4 +1,4 @@
-//! boomrust, a small toolbox: screenshots and screen recordings.
+//! boomrust, a small toolbox: screenshots, screen recordings and a color picker.
 
 pub mod core;
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]

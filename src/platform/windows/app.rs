@@ -39,7 +39,7 @@ use crate::core::{
     recording::Recording,
     request::Request,
     selection::{PixelRect, PointRect},
-    settings::{Change, Settings, Switch, Tools, color_text},
+    settings::{Change, Settings, Switch, Tools},
     shortcut::{Purpose, Shortcut, Then},
     update,
 };
@@ -373,6 +373,7 @@ fn run_command_now(command: Command) {
         Command::Capture => after(MENU_FADE, start_capture),
         Command::CaptureIn(seconds) => count_down(seconds, settings().then),
         Command::Record => after(MENU_FADE, || start_capture_for(Then::Record)),
+        Command::PickColor => after(MENU_FADE, || start_capture_for(Then::Color)),
         Command::OpenImage => {
             open_window("open");
         }
@@ -934,7 +935,8 @@ fn start_capture() {
 
 fn start_capture_for(then: Then) {
     timing::mark("trigger");
-    if stop_recording(false) {
+    // A color can also be picked during a recording.
+    if then != Then::Color && stop_recording(false) {
         return;
     }
     // A dialog would be in the picture, and under the capture screen.
@@ -964,20 +966,22 @@ fn start_capture_for(then: Then) {
 
 fn show_capture(mt: MainThread) {
     let settings = settings();
-    match capture::take(settings.pointer) {
+    let then = with_app(|app| app.then).unwrap_or_default();
+    // The pointer would hide the pixel under it.
+    match capture::take(settings.pointer && then != Then::Color) {
         Ok(shot) => {
             // They may have been changed by hand.
             use_switches(&settings);
             log::size("captured", shot.pixels());
             let name = shot.display_name();
-            let (then, last) =
-                with_app(|app| (app.then, app.last_areas.get(&name))).unwrap_or_default();
+            let last = with_app(|app| app.last_areas.get(&name)).flatten();
             let options = Options {
                 highlight_windows: settings.highlight_windows,
                 magnifier: settings.magnifier,
                 icon_buttons: settings.icon_buttons,
                 can_record: settings.recording,
                 then,
+                colors: settings.copies_colors_as(),
                 // The display may have another size now.
                 last: last.filter(|area| area.is_inside(shot.pixels())),
             };
@@ -1031,7 +1035,7 @@ fn finish_now(outcome: Outcome) {
     let area = match outcome {
         Outcome::Cancel | Outcome::Selected | Outcome::Switched(..) => return,
         Outcome::Color(color) => {
-            let name = color_text(color).to_uppercase();
+            let name = settings().copies_colors_as().write(color);
             let frame = screen.shot().display;
             drop((screen, next_editor));
             return match clipboard::copy_text(&name) {

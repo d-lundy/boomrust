@@ -31,7 +31,7 @@ use crate::core::{
     picture::Picture,
     request::Request,
     selection::PointRect,
-    settings::{Change, Settings, Switch, Tools, color_text},
+    settings::{Change, Settings, Switch, Tools},
     shortcut::{Keeper, Purpose, Shortcut, Then},
     update,
 };
@@ -333,6 +333,7 @@ fn run_command_now(command: Command) {
         Command::Capture => after(MENU_FADE, start_capture),
         Command::CaptureIn(seconds) => count_down(seconds, settings().then),
         Command::Record => after(MENU_FADE, || start_capture_for(Then::Record)),
+        Command::PickColor => after(MENU_FADE, || start_capture_for(Then::Color)),
         Command::OpenImage => {
             open_window("open");
         }
@@ -949,7 +950,8 @@ fn start_capture_for(then: Then) {
 /// The token lets the capture screen have the keyboard on desktops that are strict about that.
 fn start_capture_with(then: Then, token: Option<String>) {
     timing::mark("trigger");
-    if stop_recording(false) {
+    // A color can also be picked during a recording.
+    if then != Then::Color && stop_recording(false) {
         return;
     }
     // A dialog would be in the picture, and under the capture screen.
@@ -1024,7 +1026,7 @@ fn selected(news: News, picture: Option<Picture>) {
             return start_recording(&order);
         }
         News::Color(color) => {
-            let name = color_text(color).to_uppercase();
+            let name = settings().copies_colors_as().write(color);
             end_selecting();
             return match clipboard::copy_text(&name) {
                 Ok(()) => tell(&format!("Copied {name}")),

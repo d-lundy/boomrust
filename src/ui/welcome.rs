@@ -178,16 +178,20 @@ impl Render for Welcome {
             Some(_) => "Press these keys to capture",
             None if tools.screenshots => "Capture a part of the screen",
             None if tools.recording => "Record a part of the screen",
+            None if tools.color_picker => "Pick a color from the screen",
             None => "Turn on what you want to use",
         };
         let computer = words::COMPUTER;
+        let menu = match self.has_tray {
+            true => words::TRAY_MENU,
+            false => "menu that you get with a right-click on boomrust",
+        };
         let text = match sees_windows {
             _ if !tools.any() => "While all tools are off, nothing of them runs.".into(),
+            _ if !tools.screenshots && !tools.recording => {
+                format!("Choose Pick a Color in the {menu}, then click the color to copy it.")
+            }
             _ if !tools.screenshots => {
-                let menu = match self.has_tray {
-                    true => words::TRAY_MENU,
-                    false => "menu that you get with a right-click on boomrust",
-                };
                 format!(
                     "Choose Record in the {menu}, then drag over what you want. Videos stay on this \
                      {computer}."

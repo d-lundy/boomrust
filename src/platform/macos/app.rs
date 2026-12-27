@@ -41,7 +41,7 @@ use crate::core::{
     recording::Recording,
     request::Request,
     selection::PixelRect,
-    settings::{Change, Settings, Switch, Tools, color_text},
+    settings::{Change, Settings, Switch, Tools},
     shortcut::{Purpose, Shortcut, Then},
     update,
 };
@@ -397,6 +397,7 @@ fn run_command_now(command: Command) {
         Command::Capture => after(MENU_FADE, start_capture),
         Command::CaptureIn(seconds) => count_down(seconds, settings().then),
         Command::Record => after(MENU_FADE, || start_capture_for(Then::Record)),
+        Command::PickColor => after(MENU_FADE, || start_capture_for(Then::Color)),
         Command::OpenImage => {
             open_window("open");
         }
@@ -973,7 +974,8 @@ fn start_capture() {
 
 fn start_capture_for(then: Then) {
     timing::mark("trigger");
-    if stop_recording(false) {
+    // A color can also be picked during a recording.
+    if then != Then::Color && stop_recording(false) {
         return;
     }
     // A dialog would be in the picture, and under the capture screen.
@@ -1009,7 +1011,8 @@ fn start_capture_for(then: Then) {
         return;
     };
     after(LONGEST_WAIT, move || give_up(number));
-    let with_pointer = settings().pointer;
+    // The pointer would hide the pixel under it.
+    let with_pointer = then != Then::Color && settings().pointer;
     capture::display_under_pointer(mtm, with_pointer, move |mtm, shot| {
         let shot = Cell::new(Some(shot));
         run_now(move || {
@@ -1095,6 +1098,7 @@ fn show_capture(mtm: MainThreadMarker, number: u32, shot: Result<Shot, String>) 
                 icon_buttons: settings.icon_buttons,
                 can_record: settings.recording,
                 then,
+                colors: settings.copies_colors_as(),
                 // The display may have another size now.
                 last: last.filter(|area| area.is_inside(shot.pixels())),
             };
@@ -1148,7 +1152,7 @@ fn finish_now(outcome: Outcome) {
     let area = match outcome {
         Outcome::Cancel | Outcome::Selected | Outcome::Switched(..) => return,
         Outcome::Color(color) => {
-            let name = color_text(color).to_uppercase();
+            let name = settings().copies_colors_as().write(color);
             let frame = screen.shot().frame;
             drop((screen, next_editor));
             return match clipboard::copy_text(&name) {

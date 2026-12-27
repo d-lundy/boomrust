@@ -99,6 +99,10 @@ pub fn png() -> Option<Vec<u8>> {
     read(&[PNG]).ok().flatten()
 }
 
+pub fn text() -> Option<String> {
+    String::from_utf8(read(&TEXTS).ok().flatten()?).ok()
+}
+
 fn read(kinds: &[&str]) -> Result<Option<Vec<u8>>, String> {
     let found = match system::has_wayland() {
         true => wayland::read(kinds),

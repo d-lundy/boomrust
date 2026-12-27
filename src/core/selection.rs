@@ -211,6 +211,17 @@ impl PixelRect {
     }
 }
 
+/// Moves a point, but never off the screen. It ends in the middle of a pixel, of which `scale` fit
+/// into 1.
+pub fn nudged(at: (f64, f64), by: (f64, f64), screen: (f64, f64), scale: f64) -> (f64, f64) {
+    let place = |at: f64, by: f64, screen: f64| {
+        let last = (screen * scale).ceil() - 1.0;
+        let pixel = ((at + by) * scale).floor().min(last).max(0.0);
+        (pixel + 0.5) / scale
+    };
+    (place(at.0, by.0, screen.0), place(at.1, by.1, screen.1))
+}
+
 fn shift(value: u32, by: i32, low: u32, high: u32) -> u32 {
     value.saturating_add_signed(by).clamp(low, high.max(low))
 }
@@ -280,6 +291,31 @@ mod tests {
                 prop_assert!(left >= 0.0 && left + size.0 <= screen.0);
                 prop_assert!(top >= 0.0 && top + size.1 <= screen.1);
             }
+        }
+    }
+
+    #[test]
+    fn arrow_keys_go_from_pixel_to_pixel() {
+        let screen = (100.0, 50.0);
+        for scale in [1.0, 1.5, 2.0] {
+            let step = 1.0 / scale;
+            let pixel = |at: (f64, f64)| ((at.0 * scale) as i32, (at.1 * scale) as i32);
+            let mut at = (10.0, 10.0);
+            let first = pixel(at);
+            for steps in 1..=20 {
+                at = nudged(at, (step, 0.0), screen, scale);
+                assert_eq!(pixel(at), (first.0 + steps, first.1));
+            }
+            at = nudged(at, (1e4, 1e4), screen, scale);
+            assert_eq!(
+                pixel(at),
+                ((100.0 * scale) as i32 - 1, (50.0 * scale) as i32 - 1)
+            );
+            // Also from outside.
+            assert_eq!(
+                pixel(nudged((-1.0, -1.0), (0.0, 0.0), screen, scale)),
+                (0, 0)
+            );
         }
     }
 

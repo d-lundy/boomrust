@@ -12,6 +12,10 @@ use crate::core::settings::{Settings, Switch};
 fn describe(tool: Switch) -> (&'static str, &'static str) {
     match tool {
         Switch::Recording => ("Record a part of the screen as a video", icons::RECORD),
+        Switch::ColorPicker => (
+            "Click anywhere on the screen to copy its color",
+            icons::PIPETTE,
+        ),
         _ => (
             "Capture a part of the screen and draw on it",
             icons::CAPTURE,

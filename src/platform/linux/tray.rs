@@ -28,6 +28,7 @@ pub enum Command {
     CaptureIn(u32),
     /// Also stops a recording.
     Record,
+    PickColor,
     OpenImage,
     EditClipboard,
     ShowLastSaved,
@@ -158,7 +159,9 @@ fn entries(state: &State) -> Vec<Entry> {
     let Tools {
         screenshots,
         recording,
+        color_picker,
     } = state.tools;
+    let saves = state.tools.saves();
     let any = state.tools.any();
     let last = Entry::new("Show _Last Saved File", Command::ShowLastSaved);
     let pins = Entry::new("Close _Pinned Pictures", Command::ClosePins);
@@ -171,12 +174,13 @@ fn entries(state: &State) -> Vec<Entry> {
             .usable(is_free)
             .shown(screenshots),
         Entry::new(record, Command::Record).shown(recording),
+        Entry::new("Pic_k a Color", Command::PickColor).shown(color_picker),
         line().shown(any),
         Entry::new("_Open Image…", Command::OpenImage).shown(screenshots),
         Entry::new("_Edit Clipboard Image", Command::EditClipboard).shown(screenshots),
-        last.usable(state.has_last_saved).shown(any),
+        last.usable(state.has_last_saved).shown(saves),
         pins.usable(state.has_pins).shown(screenshots),
-        line().shown(any),
+        line().shown(saves),
         Entry::menu("Opt_ions", options.collect()).shown(screenshots),
         Entry::new("_Tools…", Command::Tools),
         Entry::new("_Settings…", Command::Settings),
@@ -561,18 +565,20 @@ pub fn has_panel() -> bool {
 mod tests {
     use super::*;
 
-    const BOTH: Tools = Tools {
+    const ALL: Tools = Tools {
         screenshots: true,
         recording: true,
+        color_picker: true,
     };
 
     #[test]
     fn only_tools_that_are_on_are_in_the_menu() {
-        let shown = |screenshots, recording| -> Vec<String> {
+        let shown = |screenshots, recording, color_picker| -> Vec<String> {
             let state = State {
                 tools: Tools {
                     screenshots,
                     recording,
+                    color_picker,
                 },
                 ..State::default()
             };
@@ -585,11 +591,11 @@ mod tests {
             shown.map(|entry| entry.title.replace('_', "")).collect()
         };
         assert_eq!(
-            shown(false, false),
+            shown(false, false, false),
             ["Tools…", "Settings…", "", "Quit boomrust"]
         );
         assert_eq!(
-            shown(false, true),
+            shown(false, true, false),
             [
                 "Record",
                 "",
@@ -601,23 +607,35 @@ mod tests {
                 "Quit boomrust"
             ]
         );
-        assert!(!shown(true, false).contains(&"Record".into()));
-        assert_eq!(shown(true, true).len(), 14);
+        assert_eq!(
+            shown(false, false, true),
+            [
+                "Pick a Color",
+                "",
+                "Tools…",
+                "Settings…",
+                "",
+                "Quit boomrust"
+            ]
+        );
+        assert!(!shown(true, false, false).contains(&"Record".into()));
+        assert_eq!(shown(true, true, true).len(), 15);
     }
 
     #[test]
     fn every_line_is_found_by_its_number() {
         let state = State {
             has_pins: true,
-            tools: BOTH,
+            tools: ALL,
             ..State::default()
         };
         let title = |number| find(entries(&state), number).map(|entry| entry.title.into_owned());
         assert_eq!(title(1), Some("_Capture".into()));
         assert_eq!(title(203), Some("_10 Seconds".into()));
         assert_eq!(title(3), Some("_Record".into()));
-        assert_eq!(title(1005), Some("Play Sound".into()));
-        for wrong in [0, -1, 13, 16, 101, 200, 204, i32::MIN, i32::MAX] {
+        assert_eq!(title(4), Some("Pic_k a Color".into()));
+        assert_eq!(title(1105), Some("Play Sound".into()));
+        for wrong in [0, -1, 14, 17, 101, 200, 204, i32::MIN, i32::MAX] {
             assert_eq!(title(wrong), None, "{wrong}");
         }
         let recording = State {
@@ -628,7 +646,7 @@ mod tests {
         assert!(!entries(&recording)[0].is_usable);
         let all = Entry::menu("boomrust", entries(&state));
         let (_, _, lines) = layout(0, &all, -1);
-        assert_eq!(lines.len(), 14);
+        assert_eq!(lines.len(), 15);
         let (_, _, lines) = layout(0, &all, 0);
         assert!(lines.is_empty());
         let update = State {
@@ -636,9 +654,9 @@ mod tests {
             ..state.clone()
         };
         let command = |number| find(entries(&update), number).and_then(|entry| entry.command);
-        assert_eq!(command(13), Some(Command::Update));
-        assert_eq!(command(15), Some(Command::Quit));
-        let look = find(entries(&state), 7).unwrap().look();
+        assert_eq!(command(14), Some(Command::Update));
+        assert_eq!(command(16), Some(Command::Quit));
+        let look = find(entries(&state), 8).unwrap().look();
         assert_eq!(look.get("enabled"), Some(&OwnedVariant::from(false)));
     }
 }

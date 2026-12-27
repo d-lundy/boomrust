@@ -55,11 +55,12 @@ use super::{
     timing,
 };
 use crate::core::{
+    color::ColorFormat,
     document::Color,
     parts::parts_at,
     picture::Picture,
     selection::{self, PixelRect, PointRect},
-    settings::{Switch, color_text},
+    settings::Switch,
     shortcut::Then,
 };
 
@@ -115,6 +116,8 @@ pub struct Options {
     /// Whether an area can be recorded from here.
     pub can_record: bool,
     pub then: Then,
+    /// How a color is written.
+    pub colors: ColorFormat,
     /// The area that was selected last time on this display.
     pub last: Option<PixelRect>,
 }
@@ -365,14 +368,20 @@ impl View {
         let font = Font::new(LETTERS, LABEL_FONT_SIZE * scale, 400);
         let mut words = String::from(match options.then {
             Then::Record => "To record, drag, or click a window        Alt  part of it",
+            Then::Color => {
+                "Click to copy the color        ← ↑ ↓ →  by one pixel        Esc  cancel"
+            }
             _ => "Drag, or click a window        Alt  part of it",
         });
-        if options.last.is_some() {
+        let is_picking = options.then == Then::Color;
+        if !is_picking && options.last.is_some() {
             words.push_str("        R  last area");
         }
-        words.push_str(
-            "        C  copy color        W  windows        M  magnifier        Esc  cancel",
-        );
+        if !is_picking {
+            words.push_str(
+                "        C  copy color        W  windows        M  magnifier        Esc  cancel",
+            );
+        }
         let long = f64::from(font.measure(&words).0) + 24.0 * scale;
         let high = LABEL_HEIGHT * scale;
         let hint = rect(PointRect {
@@ -388,8 +397,8 @@ impl View {
             back: Canvas::new(width, height)?.into(),
             shot,
             options,
-            highlights: Cell::new(options.highlight_windows),
-            magnifies: Cell::new(options.magnifier),
+            highlights: Cell::new(options.highlight_windows && !is_picking),
+            magnifies: Cell::new(options.magnifier || is_picking),
             scale,
             press: Cell::new(Press::Up),
             pointer: Cell::new((-1.0, -1.0)),
@@ -418,7 +427,13 @@ impl View {
         self.back.borrow_mut().warm_up();
         self.shot.finish()?;
         timing::mark("picture");
-        dimmed.dim(self.shot.picture(), DIMMED);
+        if self.is_picking() {
+            // A color is picked from the screen as it is.
+            let all = whole_rect(PixelRect::whole(self.pixels));
+            self.shot.picture().copy_to(dimmed.dc, all, (0, 0));
+        } else {
+            dimmed.dim(self.shot.picture(), DIMMED);
+        }
         Ok(())
     }
 
@@ -505,6 +520,18 @@ impl View {
         (self.done)(main_thread(), outcome);
     }
 
+    /// Whether a click takes a color instead of an area.
+    fn is_picking(&self) -> bool {
+        self.options.then == Then::Color
+    }
+
+    /// Copies the color under the pointer.
+    fn pick(&self) {
+        if let Some((color, _)) = self.color_at(self.pointer.get()) {
+            self.finish(Outcome::Color(color));
+        }
+    }
+
     /// Something is selected. A shortcut may already say what to do with it.
     fn selected(&self) {
         self.finish_with(match self.options.then {
@@ -513,6 +540,8 @@ impl View {
             Then::Save => Outcome::Save,
             Then::Both => Outcome::CopyAndSave,
             Then::Record => Outcome::Record,
+            // Then nothing can be selected.
+            Then::Color => return,
         });
     }
 
@@ -551,6 +580,9 @@ impl View {
 
     /// With the button down.
     fn mouse_dragged(&self, end: (f64, f64)) {
+        if self.is_picking() {
+            return self.point_at(end);
+        }
         let start = match self.press.get() {
             Press::Up => return,
             Press::Click(start)
@@ -573,7 +605,17 @@ impl View {
     }
 
     fn mouse_up(&self, at: (f64, f64)) {
-        match self.press.replace(Press::Up) {
+        let press = self.press.replace(Press::Up);
+        if self.is_picking() {
+            if !matches!(press, Press::Up) {
+                // SAFETY: no arguments. `press` is up already.
+                let _ = unsafe { ReleaseCapture() };
+                self.point_at(at);
+                self.pick();
+            }
+            return;
+        }
+        match press {
             Press::Click(at) => {
                 // A click on a window takes the window, a click on the desktop everything.
                 let window = self.part_at(at).or_else(|| {
@@ -611,6 +653,7 @@ impl View {
         let step = if held(VK_SHIFT) { 10 } else { 1 };
         match key {
             VK_ESCAPE => self.finish(Outcome::Cancel),
+            VK_RETURN | VK_SPACE if self.is_picking() => self.pick(),
             VK_RETURN => self.finish_with(Outcome::Copy),
             VK_LEFT => self.arrow(-step, 0, option),
             VK_RIGHT => self.arrow(step, 0, option),
@@ -620,6 +663,7 @@ impl View {
             VK_TAB => self.next_button(held(VK_SHIFT)),
             VK_MENU => self.want_parts(true),
             _ if option => return false,
+            _ if control && self.is_picking() => return false,
             _ if control => return self.command(key),
             _ => return self.letter(key),
         }
@@ -635,6 +679,7 @@ impl View {
     }
 
     fn want_parts(&self, is_on: bool) {
+        let is_on = is_on && !self.is_picking();
         let was_on = std::mem::replace(&mut self.parts.borrow_mut().is_on, is_on);
         if was_on != is_on {
             self.point_at(self.pointer.get());
@@ -664,11 +709,8 @@ impl View {
             return false;
         }
         match key.0 as u8 {
-            b'C' => {
-                if let Some((color, _)) = self.color_at(self.pointer.get()) {
-                    self.finish(Outcome::Color(color));
-                }
-            }
+            b'C' => self.pick(),
+            _ if self.is_picking() => return false,
             b'R' => {
                 if let Some(last) = self.options.last {
                     self.select(Some(last));
@@ -689,8 +731,13 @@ impl View {
         self.finish(Outcome::Switched(which, now.get()));
     }
 
-    /// Moves the selection by 1 pixel, or 10 with Shift. With Alt, changes its size.
+    /// Moves the selection by 1 pixel, or 10 with Shift. With Alt, changes its size. While a color is
+    /// picked, moves the pixel that is looked at.
     fn arrow(&self, x: i32, y: i32, resize: bool) {
+        if self.is_picking() {
+            let by = (x.into(), y.into());
+            return self.point_at(selection::nudged(self.pointer.get(), by, self.size(), 1.0));
+        }
         if let Some(area) = self.selection.get() {
             self.select(Some(if resize {
                 area.resized(x, y, self.pixels)
@@ -1035,7 +1082,7 @@ impl View {
             top: place.top + side,
             ..place
         };
-        let text = color_text(color).to_uppercase();
+        let text = self.options.colors.write_short(color);
         self.font.write(dc, words, &text, WHITE);
         paint::frame(dc, place, line, WHITE);
     }

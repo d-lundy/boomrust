@@ -11,6 +11,7 @@ use std::{
 use toml_edit::{DocumentMut, Item, Table, value};
 
 use super::{
+    color::ColorFormat,
     document::{Color, Font},
     files::{self, Format},
     shortcut::{Purpose, Shortcut, Then},
@@ -80,6 +81,7 @@ pub struct Settings {
     pub copy_shortcut: Option<Shortcut>,
     pub save_shortcut: Option<Shortcut>,
     pub record_shortcut: Option<Shortcut>,
+    pub color_shortcut: Option<Shortcut>,
     /// What the main shortcut does with a selection.
     pub then: Then,
     /// Seconds to wait after a shortcut.
@@ -104,6 +106,9 @@ pub struct Settings {
     /// The tools that are on.
     pub screenshots: bool,
     pub recording: bool,
+    pub color_picker: bool,
+    /// How the color picker writes a color.
+    pub color_format: ColorFormat,
     /// The user's own shell command, which runs after each copy or save.
     pub command: Option<String>,
     /// Where to save. `None` asks every time.
@@ -132,6 +137,7 @@ impl Default for Settings {
             copy_shortcut: None,
             save_shortcut: None,
             record_shortcut: None,
+            color_shortcut: None,
             then: Then::Choose,
             delay: 0,
             highlight_windows: true,
@@ -147,6 +153,8 @@ impl Default for Settings {
             record_microphone: false,
             screenshots: true,
             recording: true,
+            color_picker: false,
+            color_format: ColorFormat::Hex,
             command: None,
             folder: None,
             last_folder: None,
@@ -199,6 +207,7 @@ pub enum Change {
     Size(Tool, f32),
     Style(Tool, Part),
     LastTool(Tool),
+    ColorFormat(ColorFormat),
     Font(Font),
 }
 
@@ -216,16 +225,17 @@ pub enum Switch {
     Updates,
     RecordSound,
     RecordMicrophone,
-    /// These two are whole tools. While one is off, nothing of it runs.
+    /// These are whole tools. While one is off, nothing of it runs.
     Screenshots,
     Recording,
+    ColorPicker,
 }
 
 impl Switch {
     /// The tools, in the order in which the user sees them.
-    pub const TOOLS: [Self; 2] = [Self::Screenshots, Self::Recording];
+    pub const TOOLS: [Self; 3] = [Self::Screenshots, Self::Recording, Self::ColorPicker];
 
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::HighlightWindows,
         Self::Magnifier,
         Self::Pointer,
@@ -239,6 +249,7 @@ impl Switch {
         Self::RecordMicrophone,
         Self::Screenshots,
         Self::Recording,
+        Self::ColorPicker,
     ];
 
     /// What the user reads. Only the tools have a name.
@@ -246,6 +257,7 @@ impl Switch {
         match self {
             Self::Screenshots => "Screenshots",
             Self::Recording => "Recording",
+            Self::ColorPicker => "Color Picker",
             _ => "",
         }
     }
@@ -267,6 +279,7 @@ impl Switch {
             // `tools` was taken by the ones of the editor.
             Self::Screenshots => ("toolbox", "screenshots"),
             Self::Recording => ("toolbox", "recording"),
+            Self::ColorPicker => ("toolbox", "color_picker"),
         }
     }
 }
@@ -276,10 +289,16 @@ impl Switch {
 pub struct Tools {
     pub screenshots: bool,
     pub recording: bool,
+    pub color_picker: bool,
 }
 
 impl Tools {
     pub fn any(self) -> bool {
+        self.saves() || self.color_picker
+    }
+
+    /// Whether one is on that saves files.
+    pub fn saves(self) -> bool {
         self.screenshots || self.recording
     }
 }
@@ -292,6 +311,7 @@ const SHORTCUT_KEYS: [&str; Purpose::COUNT] = [
     "copy_shortcut",
     "save_shortcut",
     "record_shortcut",
+    "color_shortcut",
 ];
 
 impl Settings {
@@ -310,6 +330,7 @@ impl Settings {
             Switch::RecordMicrophone => self.record_microphone,
             Switch::Screenshots => self.screenshots,
             Switch::Recording => self.recording,
+            Switch::ColorPicker => self.color_picker,
         }
     }
 
@@ -328,6 +349,7 @@ impl Settings {
             Switch::RecordMicrophone => &mut self.record_microphone,
             Switch::Screenshots => &mut self.screenshots,
             Switch::Recording => &mut self.recording,
+            Switch::ColorPicker => &mut self.color_picker,
         }
     }
 
@@ -337,6 +359,7 @@ impl Settings {
             Purpose::Copy => self.copy_shortcut,
             Purpose::Save => self.save_shortcut,
             Purpose::Record => self.record_shortcut,
+            Purpose::Color => self.color_shortcut,
         }
     }
 
@@ -353,14 +376,15 @@ impl Settings {
             Purpose::Copy => Then::Copy,
             Purpose::Save => Then::Save,
             Purpose::Record => Then::Record,
+            Purpose::Color => Then::Color,
         }
     }
 
     /// How long to wait after this shortcut, in seconds. The delay is for pictures of open menus.
     pub fn delay_for(&self, purpose: Purpose) -> u32 {
         match purpose {
-            Purpose::Record => 0,
-            _ => self.delay,
+            Purpose::Record | Purpose::Color => 0,
+            Purpose::Choose | Purpose::Copy | Purpose::Save => self.delay,
         }
     }
 
@@ -368,6 +392,16 @@ impl Settings {
         Tools {
             screenshots: self.screenshots,
             recording: self.recording,
+            color_picker: self.color_picker,
+        }
+    }
+
+    /// How a copied color is written. Without the color picker, nobody can see or change its setting.
+    pub fn copies_colors_as(&self) -> ColorFormat {
+        if self.color_picker {
+            self.color_format
+        } else {
+            ColorFormat::Hex
         }
     }
 
@@ -383,6 +417,7 @@ impl Settings {
             Change::Shortcut(Purpose::Copy, shortcut) => self.copy_shortcut = *shortcut,
             Change::Shortcut(Purpose::Save, shortcut) => self.save_shortcut = *shortcut,
             Change::Shortcut(Purpose::Record, shortcut) => self.record_shortcut = *shortcut,
+            Change::Shortcut(Purpose::Color, shortcut) => self.color_shortcut = *shortcut,
             Change::Then(then) => self.then = *then,
             Change::Delay(seconds) => self.delay = *seconds,
             Change::Switch(switch, on) => *self.switch(*switch) = *on,
@@ -393,6 +428,7 @@ impl Settings {
             Change::JpegQuality(quality) => self.jpeg_quality = *quality,
             Change::Color(tool, color) => self.tools[*tool as usize].color = *color,
             Change::LastTool(tool) => self.last_tool = *tool,
+            Change::ColorFormat(format) => self.color_format = *format,
             Change::Font(font) => self.font = font.clone(),
             Change::Size(tool, size) => self.tools[*tool as usize].size = *size,
             Change::Style(tool, part) => self.tools[*tool as usize].style.set(*part),
@@ -420,6 +456,7 @@ impl Settings {
             (SHORTCUT_KEYS[1], &mut settings.copy_shortcut),
             (SHORTCUT_KEYS[2], &mut settings.save_shortcut),
             (SHORTCUT_KEYS[3], &mut settings.record_shortcut),
+            (SHORTCUT_KEYS[4], &mut settings.color_shortcut),
         ] {
             let get = |item: &Item| match item.as_str()? {
                 "" => Some(None),
@@ -491,6 +528,12 @@ impl Settings {
                     .filter(|quality| (1..=100).contains(quality))
             },
             &mut settings.jpeg_quality,
+        );
+        reader.read(
+            "format",
+            "color_picker",
+            |item| ColorFormat::from_key(item.as_str()?),
+            &mut settings.color_format,
         );
         reader.read(
             "last_tool",
@@ -658,6 +701,7 @@ pub fn edit(text: &str, change: &Change) -> Result<String, String> {
             set(root, &["save"], "jpeg_quality", value(i64::from(*quality)))
         }
         Change::LastTool(tool) => set(root, &[], "last_tool", value(tool.key())),
+        Change::ColorFormat(format) => set(root, &["color_picker"], "format", value(format.key())),
         Change::Font(font) => {
             let table = ["tools", Tool::Text.key()];
             set(
@@ -877,6 +921,7 @@ mod tests {
             prop::sample::select(Format::ALL.to_vec()).prop_map(Change::Format),
             (1u8..=100).prop_map(Change::JpegQuality),
             prop::sample::select(Tool::ALL.to_vec()).prop_map(Change::LastTool),
+            prop::sample::select(ColorFormat::ALL.to_vec()).prop_map(Change::ColorFormat),
             ("[ -~é日]{0,12}", any::<bool>(), any::<bool>()).prop_map(
                 |(family, is_bold, is_italic)| Change::Font(Font {
                     family: (!family.is_empty()).then(|| family.into()),
@@ -914,6 +959,22 @@ mod tests {
                 prop_assert!(Settings::parse(&new).is_ok());
             }
         }
+    }
+
+    #[test]
+    fn the_color_picker_has_to_be_turned_on() {
+        let on = "color_shortcut = \"ctrl+alt+k\"\n[color_picker]\nformat = \"rgb\"\n";
+        let (settings, bad) = Settings::parse(on).unwrap();
+        assert!(bad.is_empty() && !settings.tools().color_picker);
+        assert_eq!(settings.active_shortcut(Purpose::Color), None);
+        assert_eq!(settings.copies_colors_as(), ColorFormat::Hex);
+        let new = edit(on, &Change::Switch(Switch::ColorPicker, true)).unwrap();
+        let (settings, _) = Settings::parse(&new).unwrap();
+        assert!(settings.active_shortcut(Purpose::Color).is_some());
+        assert_eq!(settings.copies_colors_as(), ColorFormat::Rgb);
+        assert_eq!(settings.then_for(Purpose::Color), Then::Color);
+        let (_, bad) = Settings::parse("[color_picker]\nformat = \"cmyk\"").unwrap();
+        assert_eq!(bad, ["color_picker.format"]);
     }
 
     #[test]

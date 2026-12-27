@@ -1,6 +1,7 @@
 //! Everything that needs no window and no system call, apart from files and
 //! `curl` for updates. Tested and fuzzed on its own.
 
+pub mod color;
 pub mod command;
 pub mod document;
 pub mod files;

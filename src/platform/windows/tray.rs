@@ -42,6 +42,7 @@ pub enum Command {
     CaptureIn(u32),
     /// Also stops a recording.
     Record,
+    PickColor,
     OpenImage,
     EditClipboard,
     ShowLastSaved,
@@ -273,6 +274,7 @@ impl Request {
             let Tools {
                 screenshots,
                 recording,
+                color_picker,
             } = self.tools;
             if screenshots {
                 let capture = usable(!self.is_recording);
@@ -294,6 +296,9 @@ impl Request {
                 };
                 add(menu, record, MF_STRING, Command::Record);
             }
+            if color_picker {
+                add(menu, "Pic&k a Color", MF_STRING, Command::PickColor);
+            }
             if self.tools.any() {
                 line();
             }
@@ -302,7 +307,7 @@ impl Request {
                 let clipboard = "&Edit Clipboard Image";
                 add(menu, clipboard, MF_STRING, Command::EditClipboard);
             }
-            if self.tools.any() {
+            if self.tools.saves() {
                 let last = usable(self.has_last_saved);
                 add(menu, "Show &Last Saved File", last, Command::ShowLastSaved);
             }
@@ -310,7 +315,7 @@ impl Request {
                 let pins = usable(self.has_pins);
                 add(menu, "Close &Pinned Pictures", pins, Command::ClosePins);
             }
-            if self.tools.any() {
+            if self.tools.saves() {
                 line();
             }
             if screenshots && let Ok(options) = CreatePopupMenu() {

@@ -26,11 +26,12 @@ use objc2_quartz_core::{
 
 use super::{capture::Shot, push_button::PushButton};
 use crate::core::{
+    color::ColorFormat,
     document::Color,
     parts::parts_at,
     picture::Picture,
     selection::{self, PixelRect, PointRect},
-    settings::{Switch, color_text},
+    settings::Switch,
     shortcut::Then,
 };
 
@@ -75,6 +76,8 @@ pub struct Options {
     /// Whether an area can be recorded from here.
     pub can_record: bool,
     pub then: Then,
+    /// How a color is written.
+    pub colors: ColorFormat,
     /// The area that was selected last time on this display.
     pub last: Option<PixelRect>,
 }
@@ -264,7 +267,8 @@ define_class!(
         // Option goes from the window to a part of it.
         #[unsafe(method(flagsChanged:))]
         fn flags_changed(&self, event: &NSEvent) {
-            let is_on = event.modifierFlags().contains(NSEventModifierFlags::Option);
+            let is_on = event.modifierFlags().contains(NSEventModifierFlags::Option)
+                && !self.is_picking();
             let was_on = std::mem::replace(&mut self.ivars().parts.borrow_mut().is_on, is_on);
             if was_on != is_on {
                 self.point_at(self.ivars().pointer.get());
@@ -289,6 +293,9 @@ define_class!(
         fn mouse_dragged(&self, event: &NSEvent) {
             let state = self.ivars();
             let end = self.location(event);
+            if self.is_picking() {
+                return self.point_at(end);
+            }
             let start = match state.press.get() {
                 Press::Up => return,
                 Press::Click(start) if (end.0 - start.0).hypot(end.1 - start.1) < DRAG_START => {
@@ -309,6 +316,13 @@ define_class!(
         fn mouse_up(&self, event: &NSEvent) {
             let state = self.ivars();
             let press = state.press.replace(Press::Up);
+            if self.is_picking() {
+                if !matches!(press, Press::Up) {
+                    self.point_at(self.location(event));
+                    self.pick();
+                }
+                return;
+            }
             match press {
                 Press::Click(at) => {
                     // A click on a window takes the window, a click on the desktop everything.
@@ -344,6 +358,7 @@ define_class!(
             const UP: u16 = 126;
             const SPACE: u16 = 49;
             match event.keyCode() {
+                RETURN | KEYPAD_ENTER | SPACE if self.is_picking() => self.pick(),
                 ESCAPE => self.finish(Outcome::Cancel),
                 RETURN | KEYPAD_ENTER => self.finish_with(Outcome::Copy),
                 LEFT => self.arrow(event, -1, 0),
@@ -369,7 +384,7 @@ define_class!(
             let held = event.modifierFlags() & NSEventModifierFlags::DeviceIndependentFlagsMask;
             let held = held - NSEventModifierFlags::CapsLock;
             let key = event.charactersIgnoringModifiers();
-            if held != NSEventModifierFlags::Command {
+            if held != NSEventModifierFlags::Command || self.is_picking() {
                 return Bool::NO;
             }
             match key.map(|key| key.to_string().to_lowercase()).as_deref() {
@@ -406,8 +421,8 @@ impl View {
             size: (size.width, size.height),
             pixels: shot.pixels(),
             shot,
-            highlights: Cell::new(options.highlight_windows),
-            magnifies: Cell::new(options.magnifier),
+            highlights: Cell::new(options.highlight_windows && options.then != Then::Color),
+            magnifies: Cell::new(options.magnifier || options.then == Then::Color),
             options,
             press: Cell::new(Press::Up),
             pointer: Cell::new((-1.0, -1.0)),
@@ -430,9 +445,11 @@ impl View {
         view.setLayer(Some(&picture));
         view.setWantsLayer(true);
         view.setAccessibilityElement(true);
-        view.setAccessibilityLabel(Some(&NSString::from_str(
-            "Frozen screen. Drag to select an area, or click a window. With Option, click a part of it.",
-        )));
+        view.setAccessibilityLabel(Some(&NSString::from_str(if options.then == Then::Color {
+            "Frozen screen. Click to copy the color under the pointer."
+        } else {
+            "Frozen screen. Drag to select an area, or click a window. With Option, click a part of it."
+        })));
         // SAFETY: the owner is the view itself and handles mouse movement.
         let tracking = unsafe {
             NSTrackingArea::initWithRect_options_owner_userInfo(
@@ -521,6 +538,18 @@ impl View {
         (self.ivars().done)(self.mtm(), outcome);
     }
 
+    /// Whether a click takes a color instead of an area.
+    fn is_picking(&self) -> bool {
+        self.ivars().options.then == Then::Color
+    }
+
+    /// Copies the color under the pointer.
+    fn pick(&self) {
+        if let Some((color, _)) = self.color_at(self.ivars().pointer.get()) {
+            self.finish(Outcome::Color(color));
+        }
+    }
+
     /// Something is selected. A shortcut may already say what to do with it.
     fn selected(&self) {
         self.finish_with(match self.ivars().options.then {
@@ -529,6 +558,8 @@ impl View {
             Then::Save => Outcome::Save,
             Then::Both => Outcome::CopyAndSave,
             Then::Record => Outcome::Record,
+            // Then nothing can be selected.
+            Then::Color => return,
         });
     }
 
@@ -544,11 +575,8 @@ impl View {
         }
         let key = event.charactersIgnoringModifiers();
         match key.map(|key| key.to_string().to_lowercase()).as_deref() {
-            Some("c") => {
-                if let Some((color, _)) = self.color_at(state.pointer.get()) {
-                    self.finish(Outcome::Color(color));
-                }
-            }
+            Some("c") => self.pick(),
+            _ if self.is_picking() => {}
             Some("r") => {
                 if let Some(last) = state.options.last {
                     self.select(Some(last));
@@ -604,17 +632,24 @@ impl View {
         }
     }
 
-    /// Moves the selection by 1 pixel, or 10 with Shift. With Option, changes its size.
+    /// Moves the selection by 1 pixel, or 10 with Shift. With Option, changes its size. While a color
+    /// is picked, moves the pixel that is looked at.
     fn arrow(&self, event: &NSEvent, x: i32, y: i32) {
         let state = self.ivars();
-        let Some(area) = state.selection.get() else {
-            return;
-        };
         let held = event.modifierFlags();
         let step = if held.contains(NSEventModifierFlags::Shift) {
             10
         } else {
             1
+        };
+        if self.is_picking() {
+            let by = |by: i32| f64::from(by * step) / state.shot.scale;
+            let at = state.pointer.get();
+            let at = selection::nudged(at, (by(x), by(y)), state.size, state.shot.scale);
+            return self.point_at(at);
+        }
+        let Some(area) = state.selection.get() else {
+            return;
         };
         let area = if held.contains(NSEventModifierFlags::Option) {
             area.resized(x * step, y * step, state.pixels)
@@ -636,6 +671,8 @@ impl View {
             });
             let around = selection::surroundings(points, state.size);
             for (layer, rect) in layers.dim.iter().zip(around) {
+                // A color is picked from the screen as it is.
+                layer.setHidden(self.is_picking());
                 layer.setFrame(frame(rect));
             }
             layers.border.setHidden(area.is_none());
@@ -793,7 +830,7 @@ impl View {
             width: f64::from(state.pixels.0) * MAGNIFIER_ZOOM,
             height: f64::from(state.pixels.1) * MAGNIFIER_ZOOM,
         }));
-        set_text(&layers.color, &color_text(color).to_uppercase());
+        set_text(&layers.color, &state.options.colors.write_short(color));
     }
 }
 
@@ -846,14 +883,20 @@ impl Layers {
         let hint = text();
         let mut words = String::from(match options.then {
             Then::Record => "To record, drag, or click a window        ⌥  part of it",
+            Then::Color => {
+                "Click to copy the color        ← ↑ ↓ →  by one pixel        Esc  cancel"
+            }
             _ => "Drag, or click a window        ⌥  part of it",
         });
-        if options.last.is_some() {
+        let is_picking = options.then == Then::Color;
+        if !is_picking && options.last.is_some() {
             words.push_str("        R  last area");
         }
-        words.push_str(
-            "        C  copy color        W  windows        M  magnifier        Esc  cancel",
-        );
+        if !is_picking {
+            words.push_str(
+                "        C  copy color        W  windows        M  magnifier        Esc  cancel",
+            );
+        }
         set_text(&hint, &words);
         let size = shot.frame.size;
         let width = text_width(&words, &font) + 24.0;

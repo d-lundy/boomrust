@@ -5,10 +5,11 @@ shows how to use it, [AGENTS.md](AGENTS.md) how to work on it, and [docs/design.
 
 ## Goal
 
-A small toolbox for everyday use on macOS, Windows and Linux. It has two tools, and each can be turned off:
+A small toolbox for everyday use on macOS, Windows and Linux. It has three tools, and each can be turned on and off:
 
 - **Screenshots:** capture a part of the screen, draw on it, copy, save or pin it.
 - **Recording:** record a part of the screen as a video.
+- **Color Picker:** click anywhere on the screen to copy its color.
 
 What counts for all of it:
 
@@ -31,17 +32,18 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 
 ### Tools
 
-- Settings has a page **Tools** with a switch for each tool. The first window has the same switches. Both are on at first.
+- Settings has a page **Tools** with a switch for each tool. The first window has the same switches.
+  Screenshots and Recording are on at first.
 - A switch works at once. The settings of a tool stay while it is off.
 - Off means off: the tool has no entry in the menu, no shortcut and no page in Settings, asks for no permission, and nothing
-  of it runs. If both are off, boomrust listens for no keys.
-- Each works without the other. Without Recording, the capture screen has no **Record**. Without Screenshots, it only records.
+  of it runs. If all are off, boomrust listens for no keys.
+- Each works without the others. Without Recording, the capture screen has no **Record**. Without Screenshots, it only records.
 - If a command asks for a tool that is off, boomrust says so and where to turn it on.
 
 ### Menu bar or taskbar
 
 - One copy runs at a time. Starting boomrust again does not add a second icon.
-- The menu can capture, also after 3, 5 or 10 seconds, record, open an image, edit the image on the clipboard, turn common
+- The menu can capture, also after 3, 5 or 10 seconds, record, pick a color, open an image, edit the image on the clipboard, turn common
   options on and off, open Tools and Settings, and quit. It has only what the tools that are on can do. It can show the last saved file in Finder or Explorer, also after a restart.
 - On Linux, some desktops have no place for the icon. There, opening boomrust again shows Settings, and the command line
   does everything else.
@@ -80,9 +82,17 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 - Arrow keys move and resize the selection by 1 or 10 pixels. Holding space while dragging moves all of it.
 - After selecting: copy, save, edit, pin, record or cancel, with buttons and keys. The buttons can be icons.
 - On Wayland, no app may see where other windows are. There, a click selects the whole display, and holding Alt still finds a part of it.
-- One key copies the color under the pointer. Another selects the last area on this display again, also after a restart.
+- One key copies the color under the pointer, also with the color picker off. Another selects the last area on this display again, also after a restart.
 - The mouse pointer can be in the picture. That is off at first.
 - Several displays and displays at different scales work.
+
+### Color picker
+
+- It is off at first. The menu, a shortcut of its own or the command line starts it.
+- The capture screen opens as it is, not darkened, with the magnifier and without a selection. A click copies the color of
+  the pixel under the pointer. The arrow keys move by 1 or 10 pixels, and Return takes that pixel.
+- Colors are copied as HEX, RGB or HSL, as style sheets write them. The magnifier shows the same numbers.
+- A color can also be picked while a recording runs.
 
 ### Copy and save
 

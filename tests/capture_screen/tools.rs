@@ -16,6 +16,7 @@ use boomrust::core::{
 /// Keys that no other copy of boomrust has.
 const CAPTURE: &str = "cmd+ctrl+alt+shift+f19";
 const RECORD: &str = "cmd+ctrl+alt+shift+f20";
+const COLOR: &str = "cmd+ctrl+alt+shift+f18";
 
 struct Running(Child);
 
@@ -26,11 +27,11 @@ impl Drop for Running {
     }
 }
 
-fn turn(file: &SettingsFile, screenshots: bool, recording: bool) {
-    for (tool, on) in [
-        (Switch::Screenshots, screenshots),
-        (Switch::Recording, recording),
-    ] {
+/// Which are on, in the order of `Switch::TOOLS`.
+type Mix = [bool; Switch::TOOLS.len()];
+
+fn turn(file: &SettingsFile, mix: Mix) {
+    for (tool, on) in Switch::TOOLS.into_iter().zip(mix) {
         file.save(&Change::Switch(tool, on)).unwrap();
     }
 }
@@ -54,59 +55,44 @@ fn start(program: &str, folder: &Path) -> (Running, Receiver<String>) {
     (Running(child), said)
 }
 
-/// With both tools off, nothing may be left. `each` is 1 where boomrust keeps the shortcuts itself,
+/// With all tools off, nothing may be left. `each` is 1 where boomrust keeps the shortcuts itself,
 /// and `listeners` is how many this system needs as long as a tool is on.
 pub fn check(program: &str, each: usize, listeners: usize) {
     let folder = tempfile::tempdir().unwrap();
     let file = SettingsFile::new(folder.path().join("settings.toml"));
     file.create().unwrap();
-    for (purpose, keys) in [(Purpose::Choose, CAPTURE), (Purpose::Record, RECORD)] {
+    for (purpose, keys) in [
+        (Purpose::Choose, CAPTURE),
+        (Purpose::Record, RECORD),
+        (Purpose::Color, COLOR),
+    ] {
         let keys = keys.parse::<Shortcut>().unwrap();
         file.save(&Change::Shortcut(purpose, Some(keys))).unwrap();
     }
-    let expect = |said: &Receiver<String>, screenshots: bool, recording: bool| {
+    let expect = |said: &Receiver<String>, mix: Mix| {
         let line = said.recv_timeout(Duration::from_secs(30));
-        let listeners = if screenshots || recording {
-            listeners
-        } else {
-            0
-        };
-        let count = each * (usize::from(screenshots) + usize::from(recording));
-        let right = format!("{count} shortcuts, {listeners} listeners");
-        assert_eq!(
-            line,
-            Ok(right),
-            "screenshots {screenshots}, recording {recording}"
-        );
+        // Each of them has one.
+        let count = mix.into_iter().filter(|on| *on).count();
+        let listeners = if count > 0 { listeners } else { 0 };
+        let right = format!("{} shortcuts, {listeners} listeners", each * count);
+        assert_eq!(line, Ok(right), "{mix:?}");
     };
     // From the start.
-    turn(&file, false, false);
+    let mix_of = |number: usize| std::array::from_fn(|tool| number >> tool & 1 == 1);
+    turn(&file, mix_of(0));
     let (running, said) = start(program, folder.path());
-    expect(&said, false, false);
-    // While it runs. Each mix follows each other one.
-    const MIXES: [(bool, bool); 12] = [
-        (true, false),
-        (false, false),
-        (false, true),
-        (false, false),
-        (true, true),
-        (false, false),
-        (true, true),
-        (true, false),
-        (false, true),
-        (true, false),
-        (true, true),
-        (false, true),
-    ];
-    for (screenshots, recording) in MIXES {
-        turn(&file, screenshots, recording);
+    expect(&said, mix_of(0));
+    // While it runs. Every mix once, and each after one with nothing on and after one with others on.
+    let all = 1 << Switch::TOOLS.len();
+    for number in (1..all).flat_map(|number| [number, 0]).chain(1..all) {
+        turn(&file, mix_of(number));
         // It reads the settings before it answers.
         let asked = Command::new(program)
             .arg("settings")
             .env("BOOMRUST_DATA", folder.path())
             .status();
         assert!(asked.unwrap().success());
-        expect(&said, screenshots, recording);
+        expect(&said, mix_of(number));
     }
     drop(running);
     println!(

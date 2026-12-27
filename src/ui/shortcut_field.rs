@@ -263,10 +263,15 @@ impl ShortcutField {
                 let shortcut = self.shortcuts[purpose as usize].unwrap_or_default();
                 let action = match purpose {
                     Purpose::Record => "record",
-                    _ => "capture",
+                    Purpose::Color => "color",
+                    Purpose::Choose | Purpose::Copy | Purpose::Save => "capture",
                 };
                 let other = if self.outside.has_tray() {
-                    format!("{action} from the {} icon", words::TRAY)
+                    let verb = match purpose {
+                        Purpose::Color => "pick a color",
+                        _ => action,
+                    };
+                    format!("{verb} from the {} icon", words::TRAY)
                 } else {
                     format!("use the command {}", self.outside.own_command(action))
                 };
@@ -309,6 +314,7 @@ fn describe(purpose: Purpose) -> (&'static str, &'static str) {
         Purpose::Copy => "the copy shortcut",
         Purpose::Save => "the save shortcut",
         Purpose::Record => "the record shortcut",
+        Purpose::Color => "the color shortcut",
     };
     (purpose.name(), name)
 }
@@ -417,7 +423,13 @@ impl ShortcutField {
 
     fn of_user(&self, colors: Colors, cx: &mut Context<Self>) -> Div {
         let can_capture = self.purposes.contains(&Purpose::Choose);
-        let action = if can_capture { "capture" } else { "record" };
+        let can_record = self.purposes.contains(&Purpose::Record);
+        let can_pick = self.purposes.contains(&Purpose::Color);
+        let action = match (can_capture, can_record) {
+            (true, _) => "capture",
+            (false, true) => "record",
+            (false, false) => "color",
+        };
         let (steps, command) = self.outside.shortcut_steps(action);
         let mut advice = match can_capture {
             true => format!(
@@ -425,10 +437,16 @@ impl ShortcutField {
                  save at once.",
                 Shortcut::default().symbols()
             ),
-            false => "The same command stops a recording.".into(),
+            false if can_record => "The same command stops a recording.".into(),
+            false => "The color that you click is copied.".into(),
         };
-        if can_capture && self.purposes.contains(&Purpose::Record) {
+        if can_capture && can_record {
             advice.push_str(" With “record” instead of “capture”, it records.");
+        }
+        if can_pick && (can_capture || can_record) {
+            advice.push_str(&format!(
+                " With “color” instead of “{action}”, it picks a color."
+            ));
         }
         let copy = command.clone();
         div()

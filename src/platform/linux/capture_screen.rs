@@ -9,12 +9,13 @@ use super::{
 };
 use crate::{
     core::{
+        color::ColorFormat,
         document::Color,
         geometry::Area,
         parts::parts_at,
         picture::Picture,
         selection::{self, PixelRect, PointRect},
-        settings::{Switch, color_text},
+        settings::Switch,
         shortcut::Then,
     },
     ui::icons,
@@ -107,6 +108,8 @@ pub struct Options {
     /// Whether an area can be recorded from here.
     pub can_record: bool,
     pub then: Then,
+    /// How a color is written.
+    pub colors: ColorFormat,
     /// The area that was selected last time on this display.
     pub last: Option<PixelRect>,
 }
@@ -258,6 +261,11 @@ impl CaptureScreen {
             words.push_str("        W  windows");
         }
         words.push_str("        M  magnifier        Esc  cancel");
+        let is_picking = options.then == Then::Color;
+        if is_picking {
+            words =
+                "Click to copy the color        ← ↑ ↓ →  by one pixel        Esc  cancel".into();
+        }
         let (width, height) = (
             f64::from(shot.picture.width),
             f64::from(shot.picture.height),
@@ -274,8 +282,8 @@ impl CaptureScreen {
             pixels: shot.pixels(),
             changed: vec![shot.picture.area()],
             shot,
-            highlights: options.highlight_windows,
-            magnifies: options.magnifier,
+            highlights: options.highlight_windows && !is_picking,
+            magnifies: options.magnifier || is_picking,
             options,
             letters,
             scale,
@@ -412,6 +420,18 @@ impl CaptureScreen {
         self.outcomes.push(outcome);
     }
 
+    /// Whether a click takes a color instead of an area.
+    fn is_picking(&self) -> bool {
+        self.options.then == Then::Color
+    }
+
+    /// Copies the color under the pointer.
+    fn pick(&mut self) {
+        if let Some((color, _)) = self.color_at(self.pointer) {
+            self.finish(Outcome::Color(color));
+        }
+    }
+
     /// Something is selected. A shortcut may already say what to do with it.
     fn selected(&mut self) {
         self.finish_with(match self.options.then {
@@ -420,6 +440,8 @@ impl CaptureScreen {
             Then::Save => Outcome::Save,
             Then::Both => Outcome::CopyAndSave,
             Then::Record => Outcome::Record,
+            // Then nothing can be selected.
+            Then::Color => return,
         });
     }
 
@@ -461,6 +483,9 @@ impl CaptureScreen {
 
     /// With the button down.
     fn mouse_dragged(&mut self, end: (f64, f64)) {
+        if self.is_picking() {
+            return self.point_at(end);
+        }
         let start = match self.press {
             Press::Up | Press::Button(_) => return,
             Press::Click(start)
@@ -486,7 +511,14 @@ impl CaptureScreen {
     }
 
     fn mouse_up(&mut self) {
-        match std::mem::replace(&mut self.press, Press::Up) {
+        let press = std::mem::replace(&mut self.press, Press::Up);
+        if self.is_picking() {
+            if !matches!(press, Press::Up) {
+                self.pick();
+            }
+            return;
+        }
+        match press {
             Press::Click(at) => {
                 // A click on a window takes the window, a click on the desktop everything.
                 let window = self.part_at(at).or_else(|| {
@@ -516,6 +548,7 @@ impl CaptureScreen {
         let step = if held.shift { 10 } else { 1 };
         match key {
             Key::Escape => self.finish(Outcome::Cancel),
+            Key::Return | Key::Space if self.is_picking() => self.pick(),
             Key::Return => match self.focused {
                 Some(button) => self.press_button(button),
                 None => self.finish_with(Outcome::Copy),
@@ -537,6 +570,7 @@ impl CaptureScreen {
     }
 
     fn want_parts(&mut self, is_on: bool) {
+        let is_on = is_on && !self.is_picking();
         if std::mem::replace(&mut self.parts.is_on, is_on) != is_on {
             self.point_at(self.pointer);
         }
@@ -545,6 +579,7 @@ impl CaptureScreen {
     /// Keys held together with Ctrl.
     fn command(&mut self, letter: char) {
         match letter {
+            _ if self.is_picking() => {}
             'a' => {
                 self.select(Some(PixelRect::whole(self.pixels)));
                 self.point_at(self.pointer);
@@ -564,11 +599,8 @@ impl CaptureScreen {
             return;
         }
         match letter {
-            'c' => {
-                if let Some((color, _)) = self.color_at(self.pointer) {
-                    self.finish(Outcome::Color(color));
-                }
-            }
+            'c' => self.pick(),
+            _ if self.is_picking() => {}
             'r' => {
                 if let Some(last) = self.options.last {
                     self.select(Some(last));
@@ -590,8 +622,13 @@ impl CaptureScreen {
         }
     }
 
-    /// Moves the selection by 1 pixel, or 10 with Shift. With Alt, changes its size.
+    /// Moves the selection by 1 pixel, or 10 with Shift. With Alt, changes its size. While a color is
+    /// picked, moves the pixel that is looked at.
     fn arrow(&mut self, x: i32, y: i32, resize: bool) {
+        if self.is_picking() {
+            let by = (x.into(), y.into());
+            return self.point_at(selection::nudged(self.pointer, by, self.size(), 1.0));
+        }
         if let Some(area) = self.selection {
             self.select(Some(if resize {
                 area.resized(x, y, self.pixels)
@@ -867,7 +904,12 @@ impl CaptureScreen {
 
     /// Draws everything inside `part`, for windows that forget what was there.
     pub fn draw(&mut self, frame: &mut Frame, part: Area) {
-        frame.copy_dimmed(&self.shot.picture, part, LIGHT);
+        if self.is_picking() {
+            // A color is picked from the screen as it is.
+            frame.copy(&self.shot.picture, part);
+        } else {
+            frame.copy_dimmed(&self.shot.picture, part, LIGHT);
+        }
         if let Some(area) = self.selection.map(area_of) {
             frame.copy(&self.shot.picture, area.intersect(part));
             let line = self.px(1.0).max(1);
@@ -952,7 +994,7 @@ impl CaptureScreen {
             top: place.top + side,
             ..place
         };
-        let text = color_text(color).to_uppercase();
+        let text = self.options.colors.write_short(color);
         let font = ((LABEL_FONT_SIZE * self.scale) as f32, false);
         self.letters.write(frame, words, &text, font, WHITE, part);
         frame.border(place, line, WHITE, part);

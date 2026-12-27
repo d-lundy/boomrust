@@ -21,6 +21,7 @@ pub enum Command {
     CaptureIn(u32),
     /// Also stops a recording.
     Record,
+    PickColor,
     OpenImage,
     EditClipboard,
     ShowLastSaved,
@@ -50,6 +51,7 @@ pub struct Tray {
     capture: MenuItem,
     later: Submenu,
     record: MenuItem,
+    pick_color: MenuItem,
     open: MenuItem,
     clipboard: MenuItem,
     last_saved: MenuItem,
@@ -76,6 +78,7 @@ impl Tray {
         let last_saved = MenuItem::new("Show Last Saved File", false, None);
         let close_pins = MenuItem::new("Close Pinned Pictures", false, None);
         let record = item("Record");
+        let pick_color = item("Pick a Color");
         let tools = item("Tools…");
         let settings = item("Settings…");
         let quit = item("Quit boomrust");
@@ -85,6 +88,7 @@ impl Tray {
         let mut commands: Vec<(MenuId, Command)> = vec![
             (capture.id().clone(), Command::Capture),
             (record.id().clone(), Command::Record),
+            (pick_color.id().clone(), Command::PickColor),
             (open.id().clone(), Command::OpenImage),
             (clipboard.id().clone(), Command::EditClipboard),
             (last_saved.id().clone(), Command::ShowLastSaved),
@@ -138,6 +142,7 @@ impl Tray {
             capture,
             later,
             record,
+            pick_color,
             open,
             clipboard,
             last_saved,
@@ -183,19 +188,22 @@ impl Tray {
         if tools.recording {
             items.push(&self.record);
         }
+        if tools.color_picker {
+            items.push(&self.pick_color);
+        }
         if tools.any() {
             items.push(&after_tools);
         }
         if tools.screenshots {
             items.extend([&self.open as &dyn IsMenuItem, &self.clipboard]);
         }
-        if tools.any() {
+        if tools.saves() {
             items.push(&self.last_saved);
         }
         if tools.screenshots {
             items.push(&self.close_pins);
         }
-        if tools.any() {
+        if tools.saves() {
             items.push(&after_pictures);
         }
         if tools.screenshots {

@@ -14,6 +14,7 @@ use super::{
     *,
 };
 use crate::core::{
+    color::ColorFormat,
     files::Format,
     message::FromWindow,
     settings::{Change, Settings, Switch},
@@ -229,6 +230,44 @@ fn only_tools_that_are_on_have_pages(cx: &mut TestAppContext) {
         assert!(shown(cx).contains("Its settings are kept"));
         check_controls(cx, 4);
     }
+}
+
+#[gpui::test]
+fn the_color_picker_works_without_the_others(cx: &mut TestAppContext) {
+    cx.update(keys::bind);
+    let outside = with_tools((false, false));
+    let on = Change::Switch(Switch::ColorPicker, true);
+    outside.settings_file().save(&on).unwrap();
+    let shared: Shared = outside.clone();
+    let (_, cx) = cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
+    cx.simulate_resize(size(px(720.0), px(900.0)));
+    let tree = shown(cx);
+    assert!(
+        tree.contains("Blue is #0000FF"),
+        "its page is the first one"
+    );
+    assert!(tree.contains("Say when it is done"));
+    assert!(!tree.contains("During a capture"));
+    assert_eq!(named(&tree, &["Saving", "Shortcuts"]), ["Shortcuts"]);
+    check_controls(cx, 6);
+    check_texts(cx, "the color picker");
+    click(cx, "HSL");
+    assert_eq!(saved(&outside).color_format, ColorFormat::Hsl);
+    assert!(shown(cx).contains("Blue is hsl(240, 100%, 50%)"));
+    click(cx, "Shortcuts");
+    click(cx, "Change the color shortcut");
+    cx.simulate_keystrokes("cmd-shift-k");
+    cx.run_until_parked();
+    let asked = outside.sent.borrow().last().cloned();
+    let keys = "cmd+shift+k".parse().unwrap();
+    assert_eq!(asked, Some(FromWindow::TryShortcut(Purpose::Color, keys)));
+
+    let shared: Shared = outside.clone();
+    let (_, cx) = cx.add_window_view(|window, cx| Welcome::new(shared, window, cx));
+    cx.simulate_resize(size(px(520.0), px(900.0)));
+    let tree = shown(cx);
+    assert!(tree.contains("Pick a color from the screen"));
+    assert!(tree.contains("Choose Pick a Color in"));
 }
 
 #[gpui::test]

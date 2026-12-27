@@ -150,7 +150,7 @@ fn select(then: Then) -> Result<(), String> {
     timing::mark("select started");
     // The tray reports problems with this file.
     let settings = system::settings_file().load().settings;
-    let (shots, mut stage) = freeze(settings.pointer)?;
+    let (shots, mut stage) = freeze(settings.pointer && then != Then::Color)?;
     timing::mark("captured");
     let last = std::fs::read_to_string(system::last_areas_file());
     let mut last = LastAreas::parse(&last.unwrap_or_default());
@@ -235,6 +235,7 @@ fn options(settings: &Settings, then: Then, last: Option<PixelRect>, shot: &Shot
         icon_buttons: settings.icon_buttons,
         can_record: settings.recording,
         then,
+        colors: settings.copies_colors_as(),
         // The display may have another size now.
         last: last.filter(|area| area.is_inside(shot.pixels())),
     }

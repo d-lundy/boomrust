@@ -7,6 +7,7 @@ use std::{cell::Cell, time::Duration};
 
 use boomrust::{
     core::{
+        color::ColorFormat,
         picture::Picture,
         selection::{PixelRect, PointRect},
         settings::Switch,
@@ -52,6 +53,8 @@ pub fn main() {
     println!("ok: shortcuts can say what to do");
     a_tool_that_is_off_can_not_be_used(mtm);
     println!("ok: a tool that is off can not be used");
+    a_color_can_be_picked(mtm);
+    println!("ok: a color can be picked");
     the_last_area_can_be_taken_again(mtm);
     println!("ok: the last area can be taken again");
     icon_buttons_work_the_same(mtm);
@@ -106,6 +109,51 @@ fn a_tool_that_is_off_can_not_be_used(mtm: MainThreadMarker) {
     assert_eq!(screen.key(36, "\r", NONE), None);
     screen.mouse(NSEventType::LeftMouseUp, (300.0, 200.0));
     assert_eq!(OUTCOME.take(), Some(Outcome::Record(DRAGGED)));
+}
+
+/// Nothing is selected. A click takes the color of one pixel.
+fn a_color_can_be_picked(mtm: MainThreadMarker) {
+    const COMMAND: NSEventModifierFlags = NSEventModifierFlags::Command;
+    let options = Options {
+        then: Then::Color,
+        magnifier: false,
+        last: Some(DRAGGED),
+        ..ALL_ON
+    };
+    // The pixels at (240, 240) and (242, 240) of the made-up picture.
+    let (first, other) = ([34 + 40, 48 + 40, 120], [34 + 40, 40 + 48, 120]);
+    let screen = Driver::open(mtm, options);
+    for (code, key) in [(15, "r"), (13, "w"), (46, "m")] {
+        assert_eq!(screen.key(code, key, NONE), None, "{key}");
+    }
+    for (code, key) in [(0, "a"), (8, "c"), (1, "s"), (15, "r")] {
+        assert_eq!(screen.key(code, key, COMMAND), None, "{key}");
+    }
+    assert_eq!(SELECTED.get(), 0);
+    // It takes what is under the pointer when the button goes up.
+    screen.mouse(NSEventType::LeftMouseDown, (50.0, 40.0));
+    screen.mouse(NSEventType::LeftMouseDragged, (120.0, 120.0));
+    assert_eq!(OUTCOME.take(), None);
+    screen.mouse(NSEventType::LeftMouseUp, (120.0, 120.0));
+    assert_eq!(OUTCOME.take(), Some(Outcome::Color(first)));
+    drop(screen);
+
+    let screen = Driver::open(mtm, options);
+    screen.mouse(NSEventType::MouseMoved, (120.0, 120.0));
+    for _ in 0..2 {
+        assert_eq!(screen.key(124, "", NONE), None);
+    }
+    assert_eq!(screen.key(36, "\r", NONE), Some(Outcome::Color(other)));
+    // Ten pixels further there is another square.
+    const SHIFT: NSEventModifierFlags = NSEventModifierFlags::Shift;
+    for _ in 0..2 {
+        assert_eq!(screen.key(124, "", SHIFT), None);
+    }
+    assert_eq!(
+        screen.key(8, "c", NONE),
+        Some(Outcome::Color([37, 48, 120]))
+    );
+    assert_eq!(screen.key(53, "\u{1b}", NONE), Some(Outcome::Cancel));
 }
 
 fn the_last_area_can_be_taken_again(mtm: MainThreadMarker) {
@@ -378,6 +426,7 @@ const ALL_ON: Options = Options {
     icon_buttons: false,
     can_record: true,
     then: Then::Choose,
+    colors: ColorFormat::Hex,
     last: None,
 };
 const DRAGGED: PixelRect = PixelRect {

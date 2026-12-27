@@ -15,6 +15,7 @@ use std::{
 
 use boomrust::{
     core::{
+        color::ColorFormat,
         files::{self, Format},
         geometry,
         picture::Picture,
@@ -36,7 +37,7 @@ use x11rb::protocol::xproto::{
 };
 use x11rb::{connection::Connection as _, wrapper::ConnectionExt as _};
 
-use super::hands::{C, CONTROL, E, ENTER, ESCAPE, Hands, P, R, S, SHIFT, TAB, W, X};
+use super::hands::{C, CONTROL, E, ENTER, ESCAPE, Hands, P, R, RIGHT, S, SHIFT, TAB, W, X};
 
 #[path = "recording.rs"]
 mod recording;
@@ -321,6 +322,9 @@ impl Program {
         // They would be in front of the made-up picture.
         let quiet = Change::Switch(Switch::Confirmations, false);
         settings.save(&quiet).unwrap();
+        for tool in Switch::TOOLS {
+            settings.save(&Change::Switch(tool, true)).unwrap();
+        }
         if let Some(shortcut) = std::env::var_os(SHORTCUT) {
             let data = folder.path().display();
             let text = format!("BOOMRUST_DATA='{data}' exec '{}' capture\n", program());
@@ -447,12 +451,15 @@ fn click_blue(desktop: &Desktop) {
 }
 
 /// The desktop asks the user whether boomrust may have its shortcuts.
-fn allow_shortcut(desktop: &Desktop, program: &Program) {
+fn allow_shortcuts(desktop: &Desktop, program: &Program, name: &str) {
+    if desktop_keys::keeper() != Keeper::Desktop || !is_installed() {
+        return;
+    }
     wait_until("the question of the desktop", || !desktop.is_free());
     sleep(Duration::from_secs(2));
     let window = program.helper("--window");
     assert_eq!(window, None, "a window would hide the question");
-    desktop.keep("0-question");
+    desktop.keep(name);
     if recording::is_kde() {
         desktop.click((743, 656));
     } else {
@@ -466,9 +473,7 @@ fn allow_shortcut(desktop: &Desktop, program: &Program) {
 /// A new user sees the question of the desktop first, if there is one, and then the first window.
 fn first_start(desktop: &Desktop) {
     let program = Program::start_for_the_first_time();
-    if desktop_keys::keeper() == Keeper::Desktop && is_installed() {
-        allow_shortcut(desktop, &program);
-    }
+    allow_shortcuts(desktop, &program, "0-question");
     see_welcome(desktop, &program, "0-welcome");
     drop(program);
     println!("ok: the first window opens, and hides no question");
@@ -617,6 +622,43 @@ fn command_line(desktop: &Desktop, program: &Program) {
     wait_until("the new copy", || copied().size() == (51, 51));
     check(&copied(), (200, 210), (250, 260));
     println!("ok: a command captures and copies at once");
+}
+
+/// Turns the color picker on, and picks a color with a click and one with the keyboard.
+fn pick_colors(desktop: &Desktop, program: &Program) {
+    let file = SettingsFile::new(program.folder.path().join("settings.toml"));
+    file.save(&Change::ColorFormat(ColorFormat::Rgb)).unwrap();
+    let at = (200, 210);
+    for by_key in [false, true] {
+        program.run(&["color"]);
+        if is_slow_to_look() {
+            sleep(Duration::from_millis(1500));
+        }
+        wait_until("the capture screen", || !desktop.is_free());
+        desktop.move_to(at);
+        sleep(Duration::from_millis(500));
+        let (x, y) = (at.0 as u32, at.1 as u32);
+        let wanted = if by_key {
+            desktop.keys(&[RIGHT]);
+            desktop.keys(&[ENTER]);
+            color(x + 1, y)
+        } else {
+            // Some desktops draw the pointer into every picture, so this looks next to it. There the
+            // screen is not darker, and the pixel is in the middle of the magnifier.
+            wait_until("the pixel in the magnifier", || {
+                let now = desktop.now();
+                let (beside, large) = (now.color(x - 20, y - 20), now.color(x + 80, y + 80));
+                beside == Some(color(x - 20, y - 20)) && large == Some(color(x, y))
+            });
+            desktop.keep("1-color");
+            desktop.click(at);
+            color(x, y)
+        };
+        wait_until("the end of the capture", || desktop.is_free());
+        let wanted = Some(ColorFormat::Rgb.write(wanted));
+        wait_until("the color", || clipboard::text() == wanted);
+    }
+    println!("ok: a click copies the color of the pixel, and so does Enter");
 }
 
 fn pin(desktop: &Desktop, program: &Program) {
@@ -834,7 +876,7 @@ fn measure(desktop: &Desktop, program: &Program) {
     );
 }
 
-/// Turns both tools off and on again while it runs. In between, no key does anything.
+/// Turns all tools off and on again while it runs. In between, no key does anything.
 fn tools_off(desktop: &Desktop, program: &Program) {
     let file = SettingsFile::new(program.folder.path().join("settings.toml"));
     let threads = || {
@@ -860,7 +902,7 @@ fn tools_off(desktop: &Desktop, program: &Program) {
     let before = threads();
     turn(false);
     let off = threads();
-    println!("  {before} threads with both tools, {off} without");
+    println!("  {before} threads with all tools, {off} without");
     if desktop_keys::keeper() == Keeper::Desktop && is_installed() {
         assert!(off < before, "something still listens");
     }
@@ -873,7 +915,7 @@ fn tools_off(desktop: &Desktop, program: &Program) {
     start_capture(desktop, program);
     desktop.keys(&[ESCAPE]);
     wait_until("the end of the capture", || desktop.is_free());
-    println!("ok: with both tools off no key does anything, and turned on they work at once");
+    println!("ok: with all tools off no key does anything, and turned on they work at once");
 }
 
 /// Stands in for the panel of a desktop, which shows icons and their menus.
@@ -920,10 +962,10 @@ fn tray(program: &mut Program) {
     };
     let answer = call("GetLayout", (0, -1, Vec::new()));
     let (_, (_, _, lines)): (u32, panel::Layout) = answer.body().deserialize().unwrap();
-    assert_eq!(lines.len(), 14);
+    assert_eq!(lines.len(), 15);
     println!("ok: a panel gets the icon and its menu");
     // The last line is "Quit".
-    let body = (15, "clicked", zbus::Variant::from(0), 0u32);
+    let body = (16, "clicked", zbus::Variant::from(0), 0u32);
     let to = Some(name.as_str());
     let on = Some("com.canonical.dbusmenu");
     // It may be gone before it has answered.
@@ -1012,9 +1054,12 @@ pub fn main() {
     wait_until("the made-up picture", || desktop.is_free());
     first_start(&desktop);
     let mut program = Program::start();
+    // It has tools now that are off at first.
+    allow_shortcuts(&desktop, &program, "1-question");
     capture_and_copy(&desktop, &program);
     save(&desktop, &program);
     command_line(&desktop, &program);
+    pick_colors(&desktop, &program);
     pin(&desktop, &program);
     measure(&desktop, &program);
     if let Some(captures) = std::env::var("BOOMRUST_SOAK")

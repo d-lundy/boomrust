@@ -21,6 +21,7 @@ use super::{
     tools,
 };
 use crate::core::{
+    color::ColorFormat,
     files::Format,
     message::{FromWindow, ToWindow},
     settings::{Change, Settings, Switch, Tools},
@@ -43,15 +44,17 @@ enum Tab {
     Tools,
     Screenshots,
     Recording,
+    ColorPicker,
     Shortcuts,
     Saving,
     General,
 }
 
-const TABS: [(Tab, &str, &str); 6] = [
+const TABS: [(Tab, &str, &str); 7] = [
     (Tab::Tools, "Tools", icons::TOOLS),
     (Tab::Screenshots, "Screenshots", icons::CAPTURE),
     (Tab::Recording, "Recording", icons::RECORD),
+    (Tab::ColorPicker, "Color Picker", icons::PIPETTE),
     (Tab::Shortcuts, "Shortcuts", icons::KEYBOARD),
     (Tab::Saving, "Saving", icons::SAVE),
     (Tab::General, "General", icons::SLIDERS),
@@ -64,7 +67,9 @@ impl Tab {
             Self::Tools | Self::General => true,
             Self::Screenshots => tools.screenshots,
             Self::Recording => tools.recording,
-            Self::Shortcuts | Self::Saving => tools.any(),
+            Self::ColorPicker => tools.color_picker,
+            Self::Shortcuts => tools.any(),
+            Self::Saving => tools.saves(),
         }
     }
 }
@@ -106,6 +111,8 @@ impl SettingsWindow {
             Tab::Screenshots
         } else if tools.recording {
             Tab::Recording
+        } else if tools.color_picker {
+            Tab::ColorPicker
         } else {
             Tab::Tools
         };
@@ -559,6 +566,59 @@ impl SettingsWindow {
         )
     }
 
+    /// How a color is copied, and how to pick one.
+    fn color_picker(&self, colors: Colors, cx: &mut Context<Self>) -> Vec<Div> {
+        let format = self.settings.color_format;
+        let formats = ColorFormat::ALL.map(|one| {
+            Choice::new(
+                one.name(),
+                one.name(),
+                format == one,
+                cx.listener(move |this, _, _, cx| this.change(&Change::ColorFormat(one), cx)),
+            )
+        });
+        let example = format!("Blue is {}", format.write([0, 0, 255]));
+        let mut all = vec![
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(8.0))
+                .child(setting(
+                    "Copy colors as",
+                    None,
+                    choices("Copy colors as", formats.into(), colors),
+                    colors,
+                ))
+                .child(words("color-example", example).text_color(colors.quiet))
+                .into_any_element(),
+        ];
+        // Otherwise they are on the page for saving, which counts for all tools.
+        if !self.settings.tools().saves() {
+            all.push(self.switch(
+                Switch::Confirmations,
+                "Say when it is done",
+                None,
+                colors,
+                cx,
+            ));
+        }
+        let start = if self.outside.has_tray() {
+            format!("Choose Pick a Color in the {}", words::TRAY_MENU)
+        } else {
+            "Use the command “boomrust color”".into()
+        };
+        let mut help = format!(
+            "{start}, or set a shortcut under Shortcuts. Then click the color. Esc cancels."
+        );
+        if self.settings.screenshots {
+            help.push_str(" During a capture, C copies the color under the pointer, too.");
+        }
+        let help = words("color-help", help).text_color(colors.quiet);
+        let mut sections: Vec<_> = rows(all, colors).collect();
+        sections.push(div().pt(px(12.0)).child(help));
+        sections
+    }
+
     fn command(&self, colors: Colors, cx: &mut Context<Self>) -> AnyElement {
         let command = self.settings.command.as_ref();
         let buttons = div()
@@ -749,6 +809,7 @@ impl Render for SettingsWindow {
                     );
                 }
             }
+            Tab::ColorPicker => sections.extend(self.color_picker(colors, cx)),
             Tab::General => {
                 let mut all = vec![
                     switch("login", "Start at login", None, login, colors)

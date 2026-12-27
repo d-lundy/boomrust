@@ -17,14 +17,17 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 
 ## Tools
 
-- **boomrust is a small toolbox** (decided on 2026-12-26). Screenshots and Recording are its first two tools. The list shows only tools that exist.
-- **Both are on at first,** so nothing changes for people who used boomrust before.
+- **boomrust is a small toolbox** (decided on 2026-12-26). Screenshots and Recording were its first two tools. The list shows only tools that exist.
+- **Screenshots and Recording are on at first,** so nothing changes for people who used boomrust before.
 - **Off means off.** The process in the menu bar or taskbar ends what it had running for a tool: shortcuts, and on a Mac the prepared capture. On Wayland it also closes its session for shortcuts at the desktop. On X11, one connection stays open, because it tells when the user logs out. It then asks for no keys.
-- **The capture screen belongs to both.** It chooses the area. Its buttons and keys follow the tools that are on.
+- **The color picker is off at first,** like every later tool. People turn on what they want.
+- **It uses the capture screen,** without the dark cover, because that would change the colors. The mouse pointer is never in that picture, because it would hide the pixel under it.
+- **`C` in the capture screen stays,** also with the color picker off. It then copies HEX, because nobody could see or change the setting.
+- **The capture screen belongs to all tools that need the screen.** It chooses the area. Its buttons and keys follow the tools that are on.
 - **A tool that is off keeps its settings and its keys.** So turning it on again brings everything back. Another shortcut can't take its keys in the meantime, because then two would want the same ones.
 - **A video that was left over waits** while Recording is off. boomrust offers it at the first start with Recording on.
 - **In the settings file, the switches are under `[toolbox]`,** because `[tools]` already holds the drawing tools of the editor.
-- **On Linux, a right-click on boomrust in the list of programs always shows Capture and Record,** because the desktop reads these from a fixed file. If the tool is off, boomrust says so.
+- **On Linux, a right-click on boomrust in the list of programs always shows Capture, Record and Pick a Color,** because the desktop reads these from a fixed file. If the tool is off, boomrust says so.
 
 ## License
 
