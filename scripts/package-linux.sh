@@ -39,7 +39,7 @@ done
 put 644 packaging/linux/boomrust-symbolic.svg "share/icons/hicolor/symbolic/apps/$id-symbolic.svg"
 put 644 packaging/linux/boomrust-awake-symbolic.svg \
 	"share/icons/hicolor/symbolic/apps/$id-awake-symbolic.svg"
-cat LICENSE NOTICE >"dist/copyright"
+cat LICENSE packaging/notice/linux >"dist/copyright"
 put 644 dist/copyright share/doc/boomrust/copyright
 tar -C dist --owner=0 --group=0 --sort=name -czf "dist/$name.tar.gz" "$name"
 

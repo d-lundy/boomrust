@@ -34,7 +34,8 @@ if strings -a "$app/Contents/MacOS/boomrust" | grep -m 3 -E '/Users/|/Volumes/';
 	exit 1
 fi
 mkdir "$app/Contents/Resources"
-cp LICENSE NOTICE packaging/boomrust.icns "$app/Contents/Resources/"
+cp LICENSE packaging/boomrust.icns "$app/Contents/Resources/"
+cp packaging/notice/macos "$app/Contents/Resources/NOTICE"
 # The hardened runtime keeps other programs from putting code into boomrust, which may see the screen.
 set -- --force --options runtime --entitlements packaging/boomrust.entitlements
 if [ "$certificate" = yes ]; then

@@ -38,7 +38,7 @@ foreach ($one in $Arch) {
     & $iscc /Qp "/DVersion=$version" "/DArch=$one" packaging\windows\boomrust.iss
     $setup = "dist\boomrust-$version-windows-$one-setup.exe"
     # In KB of 1000 bytes, as on macOS. The uninstaller that Inno Setup adds is not counted.
-    $app = (Get-Item "dist\windows\$one\boomrust.exe", LICENSE, NOTICE | Measure-Object Length -Sum).Sum
+    $app = (Get-Item "dist\windows\$one\boomrust.exe", LICENSE, packaging\notice\windows | Measure-Object Length -Sum).Sum
     foreach ($part in @(@('app', $app, 8850), @('installer', (Get-Item $setup).Length, 5000))) {
         $size = [Math]::Floor($part[1] / 1000)
         "$one $($part[0]): $size KB, limit $($part[2]) KB"

@@ -1,5 +1,5 @@
 # Security fixes come at once, everything else once a month in one pull request per kind.
-# Before merging one that changes Cargo.lock: run scripts/notice.sh on its branch and push NOTICE.
+# Before merging one that changes Cargo.lock: run scripts/notice.sh on its branch and push NOTICE and packaging/notice.
 # Keep fuzz/Cargo.toml the same as Cargo.toml.
 version: 2
 updates:

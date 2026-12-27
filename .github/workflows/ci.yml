@@ -81,7 +81,7 @@ jobs:
       - run: cargo clippy --locked --lib -- -D warnings
       - run: cargo clippy --locked --lib --profile test -- -D warnings
       - name: NOTICE lists every library
-        run: scripts/notice.sh && git diff --exit-code NOTICE
+        run: scripts/notice.sh && git diff --exit-code NOTICE packaging/notice
       - run: cargo audit
       - run: cargo deny --locked check
       - run: cargo test --locked --lib

@@ -37,7 +37,7 @@ OutputBaseFilename=boomrust-{#Version}-windows-{#Arch}-setup
 [Files]
 Source: "..\..\dist\windows\{#Arch}\boomrust.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
-Source: "..\..\NOTICE"; DestDir: "{app}"; DestName: "NOTICE.txt"; Flags: ignoreversion
+Source: "..\notice\windows"; DestDir: "{app}"; DestName: "NOTICE.txt"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\boomrust"; Filename: "{app}\boomrust.exe"; AppUserModelID: "io.github.d-lundy.boomrust"
