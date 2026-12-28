@@ -71,6 +71,9 @@ chmod -R u=rwX,go=rX "$deb"
 dpkg-deb --root-owner-group --build "$deb" "dist/$name.deb" >/dev/null
 rm -r "$deb"
 dpkg-deb --field "dist/$name.deb" Depends
+# Nobody may get the program without its license and the notices of the libraries.
+tar -xzOf "dist/$name.tar.gz" "$name/share/doc/boomrust/copyright" | cmp - dist/copyright
+dpkg-deb --fsys-tarfile "dist/$name.deb" | tar -xO ./usr/share/doc/boomrust/copyright | cmp - dist/copyright
 
 check() {
 	size=$(($(stat -c %s "$2") / 1000))

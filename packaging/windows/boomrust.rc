@@ -14,6 +14,7 @@ BEGIN
       VALUE "ProductName", "boomrust"
       VALUE "FileVersion", VERSION_TEXT
       VALUE "ProductVersion", VERSION_TEXT
+      VALUE "LegalCopyright", "Copyright © 2026 d-lundy. GNU GPL, version 3. Without any warranty."
       VALUE "OriginalFilename", "boomrust.exe"
     END
   END

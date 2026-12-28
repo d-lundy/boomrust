@@ -14,6 +14,7 @@ AppId={{DCB84A67-51F0-4D03-834E-B542AD8B41A3}
 AppName=boomrust
 AppVersion={#Version}
 AppPublisher=d-lundy
+AppCopyright=Copyright (C) 2026 d-lundy. GNU GPL, version 3. Without any warranty.
 VersionInfoVersion={#Version}
 DefaultDirName={autopf}\boomrust
 DisableProgramGroupPage=yes

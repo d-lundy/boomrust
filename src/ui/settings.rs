@@ -26,6 +26,7 @@ use crate::core::{
     files::{self, Format},
     message::{FromWindow, ToWindow},
     moving::{self, Moved},
+    request::LEGAL,
     settings::{Amount, BEFORE, Change, Settings, Switch, Tools},
     shortcut::{Keeper, Then},
     snippets::SnippetFile,
@@ -494,7 +495,7 @@ impl SettingsWindow {
             .into_any_element()
     }
 
-    /// The settings file and the log.
+    /// The settings file, the log and the license.
     fn about(&self, colors: Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let open = button("open-file", "Open", colors)
             .aria_label("Open the settings file")
@@ -525,6 +526,9 @@ impl SettingsWindow {
                 .into_any_element(),
             setting("Settings file", None, open, colors).into_any_element(),
             self.moving(colors, cx),
+            words("legal", LEGAL)
+                .text_color(colors.quiet)
+                .into_any_element(),
         ]
     }
 

@@ -16,6 +16,8 @@
 	<string>0.1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>Copyright © 2026 d-lundy. GNU GPL, version 3. Without any warranty.</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>15.2</string>
 	<key>LSUIElement</key>

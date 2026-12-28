@@ -92,6 +92,9 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 
 - **boomrust is under the GNU GPL, version 3 only.** Whoever passes on a changed boomrust has to share its source code too, so nobody can make a closed version of it. "Only" means that no later version applies by itself, because nobody knows what it will say.
 - **Libraries under the GPL are still not allowed.** `deny.toml` allows it for boomrust alone, so that a library can't tie boomrust to its license unnoticed. For the same reason, no code comes from other GPL projects.
+- **All libraries fit.** Each is under MIT, Apache-2.0, BSD, ISC, Zlib, Unicode-3.0 or MPL-2.0, and the GPL 3.0 allows parts under all of these. Two needed a closer look: `option-ext` (MPL-2.0) does not exclude the GPL, and `self_cell` offers Apache-2.0 besides the GPL 2, which would not fit. KDE's description of a protocol is under the LGPL 2.1 or later, which fits too. The icons are under ISC and MIT. No font, sound or model comes with boomrust. FreeType, fontconfig and what else the program needs on Linux are part of the system.
+- **boomdesign is under MIT,** because more than one app uses it.
+- **Settings and `boomrust --help` name the license,** as it asks of programs that people use directly.
 - **The Windows installer doesn't ask anybody to accept the license:** the GPL needs no consent for using a program.
 
 ## Libraries

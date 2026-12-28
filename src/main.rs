@@ -68,7 +68,7 @@ fn main() -> ExitCode {
         ["--after-restart"] => platform::run_tray(true, None),
         ["--request", line] => platform::run_tray(false, Request::from_line(line)),
         ["--version" | "-V"] => print(&format!("boomrust {}\n", env!("CARGO_PKG_VERSION"))),
-        ["--help" | "-h"] => print(request::HELP),
+        ["--help" | "-h"] => print(&format!("{}\n{}\n", request::HELP, request::LEGAL)),
         [] => platform::run_tray(false, None),
         // macOS can add arguments of its own, such as -NSSomething.
         #[cfg(target_os = "macos")]

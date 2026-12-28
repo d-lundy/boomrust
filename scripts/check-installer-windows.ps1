@@ -38,6 +38,9 @@ Assert-Free
 try {
     Install $first
     Assert ((Get-ChildItem $folder).Name -join ' ' -eq 'boomrust.exe LICENSE.txt NOTICE.txt unins000.dat unins000.exe') 'only the expected files are there'
+    foreach ($pair in @('LICENSE.txt', 'LICENSE'), @('NOTICE.txt', 'packaging\notice\windows')) {
+        Assert ((Get-FileHash "$folder\$($pair[0])").Hash -eq (Get-FileHash "$PSScriptRoot\..\$($pair[1])").Hash) "$($pair[0]) is the one of this version"
+    }
     'installed: {0:n0} KB, of these for uninstalling {1:n0} KB' -f ((Get-ChildItem $folder | Measure-Object Length -Sum).Sum / 1000), ((Get-ChildItem $folder\unins* | Measure-Object Length -Sum).Sum / 1000)
     Assert ((Test-Path $link) -and (Get-ItemProperty $paths).'(default)' -eq $program) 'the Start menu and Win+R know it'
     Assert (-not (Get-App)) 'it does not start by itself after a silent installation'

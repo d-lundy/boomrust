@@ -113,6 +113,11 @@ boomrust --version           print the version
 boomrust --help              print this
 ";
 
+/// The notice that the license asks every program with a window or a command line to show.
+pub const LEGAL: &str = "\
+Copyright (C) 2026 d-lundy. Free software under the GNU General Public License, version 3, without any \
+warranty. The license and the source code are at github.com/d-lundy/boomrust.";
+
 /// Reads the arguments after the program's name. Paths start in `folder`.
 pub fn parse(arguments: &[String], folder: &Path) -> Result<Request, String> {
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();

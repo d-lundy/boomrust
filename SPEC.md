@@ -394,7 +394,7 @@ The reasons for smaller choices are in [docs/decisions.md](docs/decisions.md).
 ### License
 
 boomrust is under the GNU General Public License, version 3 only ([why](docs/decisions.md#license)). Every download has the
-license text and the notices of the libraries.
+license text and the notices of the libraries, and Settings says where the source code is.
 
 ### Rules for libraries
 

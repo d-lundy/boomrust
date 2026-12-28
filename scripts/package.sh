@@ -55,6 +55,10 @@ fi
 image=$(mktemp -d)
 cp -R "$app" "$image/"
 ln -s /Applications "$image/Applications"
+# Nobody may get the program without its license and the notices of the libraries.
+for file in LICENSE NOTICE; do
+	[ -s "$image/boomrust.app/Contents/Resources/$file" ] || { echo "$file is missing" >&2; exit 1; }
+done
 hdiutil create -quiet -volname boomrust -srcfolder "$image" -format ULMO dist/boomrust.dmg
 rm -r "$image"
 
