@@ -57,6 +57,7 @@ use windows::{
             MFVideoFormat_H264, MFVideoInterlace_Progressive, MFVideoPrimaries_BT709,
             MFVideoTransFunc_709, MFVideoTransferMatrix_BT709, eAVEncH264VProfile_High,
         },
+        Storage::FileSystem::GetDiskFreeSpaceExW,
         System::{
             Com::{COINIT_MULTITHREADED, CoInitializeEx},
             LibraryLoader::{LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW},
@@ -66,13 +67,15 @@ use windows::{
             },
         },
     },
-    core::{GUID, HSTRING, IInspectable, Interface, Result, factory, w},
+    core::{Error, GUID, HSTRING, IInspectable, Interface, Result, factory, w},
 };
 
 use super::{sound::Sounds, system::reason, timing};
 use crate::core::recording::Recording;
 
 const FRAMES_PER_SECOND: u32 = 30;
+/// A computer that is only busy goes on much sooner.
+const LONGEST_PAUSE: Duration = Duration::from_secs(20);
 /// How many pictures there are until one that needs no other. A trimmed video can begin only there.
 const KEY_EVERY: u32 = FRAMES_PER_SECOND;
 /// Media Foundation counts in 100 nanoseconds.
@@ -446,13 +449,8 @@ pub fn record(
         stopped.store(true, Ordering::Relaxed);
     });
     let mut sounds = Sounds::new(what.sound, what.microphone)?;
-    make(what, path, &mut sounds, &stop, started).map_err(|error| {
-        if error.message().is_empty() {
-            format!("Windows reports error {:08x}.", error.code().0)
-        } else {
-            reason(&error)
-        }
-    })?
+    has_room(path)?;
+    make(what, path, &mut sounds, &stop, started).map_err(|error| why(&error))?
 }
 
 /// Why it ended early is inside. A failure of Windows is outside.
@@ -485,11 +483,25 @@ fn make(
     let mut started = Some(started);
     let mut start = Instant::now();
     let mut next = start;
+    let mut room_at = start;
     let mut written = 0;
     let first_by = start + Duration::from_secs(5);
-    let end = loop {
+    // Until when there are pictures and sound.
+    let mut until = 0;
+    let mut round = || loop {
         thread::sleep(next.saturating_duration_since(Instant::now()));
-        next = (next + pause).max(Instant::now());
+        let woke = Instant::now();
+        if woke - next > LONGEST_PAUSE {
+            // Nobody wants hours of a still picture, and they would not fit into the memory.
+            return Ok(Err("The computer was asleep.".into()));
+        }
+        next = (next + pause).max(woke);
+        if woke >= room_at {
+            room_at = woke + Duration::from_secs(1);
+            if let Err(reason) = has_room(path) {
+                return Ok(Err(reason));
+            }
+        }
         let picture = screen.next(what, !file.is_quick)?;
         if let Some(started) = started.take_if(|_| picture.is_some()) {
             start = Instant::now();
@@ -497,6 +509,7 @@ fn make(
             started();
         }
         let now = (start.elapsed().as_nanos() / 100) as i64;
+        until = now;
         // Players stop at the last picture, so one that stands still is written again.
         let picture = picture.or_else(|| {
             let (old, since) = waiting.as_ref()?;
@@ -510,30 +523,58 @@ fn make(
         if waiting.is_some() {
             sounds.listen();
             // Sound arrives a little late.
-            let until = (now - SECOND / 10) * 48_000 / SECOND;
-            let samples = sounds.mix(until);
+            let samples = sounds.mix((now - SECOND / 10) * 48_000 / SECOND);
             file.sound(&samples, written)?;
             written += samples.len() as i64 / 2;
         } else if Instant::now() > first_by {
-            break Err("Windows sent no picture of the display.".into());
+            return Ok(Err("Windows sent no picture of the display.".into()));
         }
         if screen.is_gone.load(Ordering::Relaxed) {
-            break Err("The display was turned off or unplugged.".into());
+            return Ok(Err("The display was turned off or unplugged.".into()));
         }
         if stop.load(Ordering::Relaxed) {
-            break Ok(());
+            return Ok(Ok(()));
         }
     };
+    let end = match round() {
+        Ok(end) => end,
+        // What is there can still be played, if the writer gets to its last step.
+        Err(error) if waiting.is_some() => Err(why(&error)),
+        Err(error) => return Err(error),
+    };
     if let Some((last, since)) = waiting {
-        let now = (start.elapsed().as_nanos() / 100) as i64;
+        let now = until;
         let length = (now - since).max(SECOND / i64::from(FRAMES_PER_SECOND));
-        file.picture(&screen, what, &last, since, length)?;
+        let picture = file.picture(&screen, what, &last, since, length);
         sounds.listen();
-        file.sound(&sounds.mix(now * 48_000 / SECOND), written)?;
+        let sound = file.sound(&sounds.mix(now * 48_000 / SECOND), written);
         // SAFETY: a valid object, used for the last time.
         unsafe { file.writer.Finalize()? };
+        let last = picture.and(sound).map_err(|error| why(&error));
+        return Ok(end.and(last));
     }
     Ok(end)
+}
+
+fn why(error: &Error) -> String {
+    if error.message().is_empty() {
+        format!("Windows reports error {:08x}.", error.code().0)
+    } else {
+        reason(error)
+    }
+}
+
+/// Stops before the disk is full, because the list of the pictures is written last.
+fn has_room(path: &Path) -> std::result::Result<(), String> {
+    const LEAST: u64 = 32 << 20;
+    let folder = HSTRING::from(path.parent().unwrap_or(path));
+    let mut free = 0;
+    // SAFETY: the text ends with a zero, and the number lives as long as the call.
+    let answer = unsafe { GetDiskFreeSpaceExW(&folder, Some(&mut free), None, None) };
+    if answer.is_ok() && free < LEAST {
+        return Err("The disk is full.".into());
+    }
+    Ok(())
 }
 
 #[cfg(test)]

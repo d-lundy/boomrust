@@ -176,6 +176,8 @@ pub struct TrimWindow {
     /// The handle that is being moved, and how far from its place the pointer took it.
     drag: Option<(End, Pixels)>,
     is_saving: bool,
+    /// The user has closed the window, and it goes as soon as the file is complete.
+    closes: bool,
     /// How much of the GIF is done, from 0 to 1. Without it, the work on it ends.
     gif: Option<f32>,
     /// The new file, until something changes.
@@ -188,6 +190,11 @@ impl TrimWindow {
         let focus = [(); 2].map(|()| cx.focus_handle().tab_stop(true));
         window.focus(&focus[0], cx);
         keep_focus(&focus[0], window, cx);
+        let view = cx.weak_entity();
+        window.on_window_should_close(cx, move |_, cx| {
+            let may_close = view.update(cx, |this, cx| this.may_close(cx));
+            may_close.unwrap_or(true)
+        });
         Self {
             outside,
             video: None,
@@ -195,6 +202,7 @@ impl TrimWindow {
             strip: Rc::default(),
             drag: None,
             is_saving: false,
+            closes: false,
             gif: None,
             saved: None,
             problem: None,
@@ -204,9 +212,18 @@ impl TrimWindow {
     pub fn hear(&mut self, message: ToWindow, cx: &mut Context<Self>) {
         match message {
             ToWindow::Open(path) => self.open(path, cx),
-            ToWindow::Close => cx.quit(),
+            ToWindow::Close if self.may_close(cx) => cx.quit(),
             _ => {}
         }
+    }
+
+    /// The process ends with its window, and would leave half a file behind. A GIF takes long, and
+    /// nothing of it is written before its end, so it is only stopped.
+    fn may_close(&mut self, cx: &mut Context<Self>) -> bool {
+        self.closes = self.is_saving;
+        self.gif = None;
+        cx.notify();
+        !self.is_saving
     }
 
     fn open(&mut self, path: PathBuf, cx: &mut Context<Self>) {
@@ -421,7 +438,7 @@ impl TrimWindow {
                 }
                 let reader = reader.clone();
                 let next = work.spawn(async move {
-                    let picture = reader.read(at + SECOND / 1000)?;
+                    let picture = reader.read((at + SECOND / 1000).min(to - 1))?;
                     let mut gif = match gif {
                         Some(gif) => gif,
                         None => Gif::new(&picture)?,
@@ -454,6 +471,10 @@ impl TrimWindow {
     /// Without a file or a reason, the user stopped it.
     fn finish(&mut self, kind: Kind, new: Result<Option<PathBuf>, String>, cx: &mut Context<Self>) {
         self.is_saving = false;
+        // Somebody has to see what went wrong.
+        if std::mem::take(&mut self.closes) && new.is_ok() {
+            cx.quit();
+        }
         match new {
             Ok(Some(new)) => {
                 self.saved = Some((kind, name_of(&new)));
@@ -821,7 +842,11 @@ impl Render for TrimWindow {
         }
         let page = root(colors)
             .key_context(TRIM)
-            .on_action(cx.listener(|_, _: &CloseWindow, window, _| window.remove_window()))
+            .on_action(cx.listener(|this, _: &CloseWindow, window, cx| {
+                if this.may_close(cx) {
+                    window.remove_window();
+                }
+            }))
             .on_action(cx.listener(|this, _: &Save, _, cx| this.save(cx)))
             .child(
                 frame::round(div(), window, true, true)
@@ -970,6 +995,21 @@ mod tests {
             assert!(view.problem.is_some() && view.saved.is_none() && !view.is_saving);
         });
         assert!(outside.sent.borrow().is_empty());
+    }
+
+    #[gpui::test]
+    fn the_window_waits_for_the_file(cx: &mut TestAppContext) {
+        let (view, _, cx) = open("a.mp4", cx);
+        view.update(cx, |view, _| (view.is_saving, view.gif) = (true, Some(0.5)));
+        keys(cx, "escape");
+        assert_eq!(cx.windows().len(), 1);
+        view.update(cx, |view, cx| {
+            assert!(view.closes && view.gif.is_none());
+            view.finish(Kind::Video, Err("it is only a test".into()), cx);
+            assert!(!view.closes && view.problem.is_some());
+        });
+        keys(cx, "escape");
+        assert!(cx.windows().is_empty());
     }
 
     fn press(cx: &mut VisualTestContext, name: &'static str) {

@@ -127,8 +127,9 @@ pub fn main() {
             (last.width, last.height),
             (what.pixels.0 as usize, what.pixels.1 as usize)
         );
-        for (picture, other) in frame.iter().zip(&without) {
-            picture.is_like(other, name);
+        for (at, (picture, other)) in frame.iter().zip(&without).enumerate() {
+            let name = format!("{name}, picture {} of {}", at + 1, frame.len());
+            picture.is_like(other, &name);
         }
     }
     // The same with a video that is larger than the framed area. It has to show the frame, or the

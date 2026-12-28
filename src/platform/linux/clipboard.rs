@@ -27,6 +27,8 @@ const TEXTS: [&str; 5] = [
     "STRING",
     "TEXT",
 ];
+/// Copied files, one address in each line.
+const FILES: &str = "text/uri-list";
 const HTML: &str = "text/html";
 const RTF: [&str; 2] = ["text/rtf", "application/rtf"];
 const READY: &str = "ready";
@@ -132,8 +134,18 @@ pub fn copied() -> Clip {
     found.unwrap_or_else(|| x11::copied(choose).unwrap_or(Clip::Nothing))
 }
 
+fn is_file_list(list: &[u8]) -> bool {
+    let mut lines = list.split(|letter| matches!(letter, b'\r' | b'\n'));
+    lines.any(|line| line.starts_with(b"file:"))
+}
+
 fn choose(kinds: &[String], get: &mut Get) -> Clip {
     if kinds.iter().any(|kind| clip::is_secret(kind)) {
+        return Clip::Nothing;
+    }
+    // Files are not kept, also if their paths are there as text. A link can have the same kind.
+    if kinds.iter().any(|kind| kind == FILES) && get(FILES).is_some_and(|list| is_file_list(&list))
+    {
         return Clip::Nothing;
     }
     let mut first = |wanted: &[&str]| {
@@ -201,5 +213,12 @@ mod tests {
         ];
         assert_eq!(clip(&secret), Clip::Nothing);
         assert_eq!(clip(&[(PNG, b"broken")]), Clip::Nothing);
+        let file = [
+            (FILES, &b"# x\r\nfile:///a\r\n"[..]),
+            ("UTF8_STRING", b"/a"),
+        ];
+        assert_eq!(clip(&file), Clip::Nothing);
+        let link = [(FILES, &b"https://a"[..]), ("UTF8_STRING", b"https://a")];
+        assert_eq!(clip(&link), Clip::Text("https://a".into(), None));
     }
 }

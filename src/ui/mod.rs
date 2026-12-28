@@ -151,8 +151,10 @@ pub fn run(kind: &str) {
                     size(px(convert::WIDTH), px(convert::HEIGHT)),
                     cx,
                     |window, cx| ConvertWindow::new(outside, window, cx),
-                    |_, news, cx| {
-                        if let News::Message(ToWindow::Close) = news {
+                    |view, news, cx| {
+                        if let News::Message(ToWindow::Close) = news
+                            && view.may_close()
+                        {
                             cx.quit();
                         }
                     },

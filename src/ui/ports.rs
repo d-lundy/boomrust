@@ -89,7 +89,11 @@ impl PortsWindow {
     fn look(&mut self, cx: &mut Context<Self>) {
         let marked = self.shown.get(self.marked).cloned();
         match self.outside.open_ports() {
-            Ok(all) => self.all = all,
+            Ok(all) => {
+                self.all = all;
+                // It was about what was there before.
+                self.problem = None;
+            }
             Err(reason) => self.problem = Some(reason),
         }
         self.find(cx);
@@ -484,6 +488,12 @@ mod tests {
             cx.run_until_parked();
         }
         assert!(sees(cx, "postgres was asked to end, but it still runs."));
+        // Later it has ended.
+        let left = outside.ports.take();
+        view.update(cx, |view, cx| view.hear(&ToWindow::ComeForward, cx));
+        view.update(cx, |view, _| assert_eq!(view.problem, None));
+        *outside.ports.borrow_mut() = left;
+        view.update(cx, |view, cx| view.hear(&ToWindow::ComeForward, cx));
         *outside.fails.borrow_mut() = true;
         end(cx);
         assert!(sees(cx, "postgres could not be ended. it is only a test"));

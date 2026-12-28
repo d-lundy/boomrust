@@ -145,8 +145,16 @@ pub fn apply(old: &str, edit: &Edit) -> Result<String, String> {
             .ok_or("The file was changed meanwhile, and this snippet is no longer in it.")
     };
     let write = |table: &mut Table, new: &Snippet| {
-        table["name"] = value(&new.name);
-        table["text"] = value(&new.text);
+        for (key, text) in [("name", &new.name), ("text", &new.text)] {
+            let mut new = value(text);
+            // Keep a comment that follows the old value.
+            if let (Some(old), Some(new)) =
+                (table.get(key).and_then(Item::as_value), new.as_value_mut())
+            {
+                *new.decor_mut() = old.decor().clone();
+            }
+            table[key] = new;
+        }
     };
     match edit {
         Edit::Add(_) if count >= MOST => {
@@ -236,6 +244,24 @@ mod tests {
         assert!(file.save(&Edit::Remove(first.clone())).is_err());
         assert!(file.save(&Edit::Change(first, second)).is_err());
         assert_eq!(std::fs::read_to_string(file.path()).unwrap(), text);
+    }
+
+    #[test]
+    fn comments_in_a_snippet_stay() {
+        let old = "[[snippet]] # one\nname = \"a\" # short\ntext = \"b\" # long\n";
+        let new = apply(old, &Edit::Change(one("a", "b"), one("c", "d"))).unwrap();
+        let right = "[[snippet]] # one\nname = \"c\" # short\ntext = \"d\" # long\n";
+        assert_eq!(new, right);
+    }
+
+    #[test]
+    fn the_file_never_gets_too_large_to_be_read() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = SnippetFile::beside(&folder.path().join("settings.toml"));
+        let text = "x".repeat(MOST_BYTES as usize - 100);
+        file.save(&Edit::Add(one("a", &text))).unwrap();
+        assert!(file.save(&Edit::Add(one("b", &text[..200]))).is_err());
+        assert_eq!(file.load().unwrap().len(), 1);
     }
 
     #[test]

@@ -439,6 +439,10 @@ pub fn rewrite(
     lock.lock().map_err(|error| reason(&error))?;
     let old = read_text(path, most)?;
     let new = edit(&old)?;
+    if new.len() as u64 > most {
+        // Nobody could read it again.
+        return Err("The file would be too large.".into());
+    }
     if new != old || !path.exists() {
         // Follow a link, so that the link itself survives.
         let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());

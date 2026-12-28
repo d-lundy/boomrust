@@ -17,6 +17,8 @@ pub struct TextEdit {
     cursor: usize,
     /// Text an input method has not finished yet.
     marked: Option<Range<usize>>,
+    /// Whether the last change had no room for everything.
+    was_cut: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,7 +42,12 @@ impl TextEdit {
             anchor: text.len(),
             cursor: text.len(),
             marked: None,
+            was_cut: false,
         }
+    }
+
+    pub fn was_cut(&self) -> bool {
+        self.was_cut
     }
 
     pub fn text(&self) -> &str {
@@ -79,7 +86,13 @@ impl TextEdit {
     /// Replaces `range`, or the unfinished text, or the selection.
     pub fn replace(&mut self, range: Option<Range<usize>>, new: &str) {
         let range = self.target(range);
-        let new = self.fitting(new, &range);
+        let fitting = self.fitting(new, &range);
+        self.was_cut = !new.is_empty() && fitting.len() < new.replace("\r\n", "\n").len();
+        if self.was_cut && fitting.is_empty() {
+            // Else what is selected would be lost for nothing.
+            return;
+        }
+        let new = fitting;
         self.text.replace_range(range.clone(), &new);
         self.anchor = range.start + new.len();
         self.cursor = self.anchor;
@@ -363,5 +376,16 @@ mod tests {
         let mut edit = TextEdit::default();
         edit.replace(None, &"é".repeat(LONGEST));
         assert_eq!(edit.text().len(), LONGEST);
+        assert!(edit.was_cut());
+        edit.backspace();
+        assert!(!edit.was_cut());
+        // A file can have more. Then nothing is lost, and it can only get shorter.
+        let mut edit = TextEdit::new(&"word ".repeat(LONGEST));
+        let old = edit.text().to_owned();
+        edit.select(0..4);
+        edit.replace(None, "a");
+        assert!(edit.was_cut() && edit.text() == old);
+        edit.backspace();
+        assert_eq!(edit.text(), &old[4..]);
     }
 }

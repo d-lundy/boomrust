@@ -58,6 +58,11 @@ impl TextBox {
         self.edit.text()
     }
 
+    /// Whether the last change had no room for everything.
+    pub fn was_cut(&self) -> bool {
+        self.edit.was_cut()
+    }
+
     fn change(
         &mut self,
         window: &Window,

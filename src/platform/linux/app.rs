@@ -46,7 +46,7 @@ use crate::platform::{
 enum Capture {
     Idle,
     /// Seconds left, and which countdown this is, so that a cancelled one does nothing.
-    CountingDown(u32, Then),
+    CountingDown(u32, Then, u32),
     Selecting(Selecting),
 }
 
@@ -212,7 +212,7 @@ fn use_tools(settings: &Settings) -> Vec<(Purpose, String)> {
             return Vec::new();
         }
         app.tray.show_tools(tools);
-        if let Capture::CountingDown(_, then) = app.capture
+        if let Capture::CountingDown(_, then, _) = app.capture
             && !settings.is_on(then.tool())
         {
             app.capture = Capture::Idle;
@@ -1084,35 +1084,37 @@ const UPDATES: updates::Host = updates::Host {
 // Capturing
 
 fn count_down(seconds: u32, then: Then) {
-    let timer = with_app(|app| {
+    let number = with_app(|app| {
         if !matches!(app.capture, Capture::Idle) || dialog::is_open() {
             return None;
         }
         app.timer += 1;
-        app.capture = Capture::CountingDown(seconds, then);
+        app.capture = Capture::CountingDown(seconds, then, app.timer);
         Some(app.timer)
     });
-    if let Some(Some(timer)) = timer {
-        tick(timer);
+    if let Some(Some(number)) = number {
+        tick(number);
     }
 }
 
-fn tick(timer: u32) {
+fn tick(number: u32) {
     let finished = with_app(|app| {
-        let Capture::CountingDown(left, then) = app.capture else {
+        let Capture::CountingDown(left, then, current) = app.capture else {
             return None;
         };
-        if app.timer != timer {
+        if current != number {
             return None;
         }
+        // A notice from before does not take the number away when its time is over.
+        app.timer += 1;
         if left == 0 {
             app.notice = None;
             app.capture = Capture::Idle;
             return Some(then);
         }
         app.notice = Notice::show(&format!("Capture in {left}"), app.notice.take());
-        app.capture = Capture::CountingDown(left - 1, then);
-        after(1000, move || tick(timer));
+        app.capture = Capture::CountingDown(left - 1, then, number);
+        after(1000, move || tick(number));
         None
     });
     if let Some(Some(then)) = finished {

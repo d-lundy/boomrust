@@ -298,12 +298,19 @@ impl History {
         let (mut count, mut memory, mut disk) = pinned.fold((0, 0, 0), |sum, entry| {
             (sum.0 + 1, sum.1 + entry.memory(), sum.2 + entry.disk())
         });
+        let (pinned_memory, pinned_disk) = (memory, disk);
         let (mut has_room, mut has_disk) = (true, true);
         self.keep(|entry| {
             if entry.is_pinned {
                 return true;
             }
             if entry.time <= oldest && limits.days > 0 {
+                return false;
+            }
+            // What has no room even alone must not take all the others with it.
+            if pinned_memory + entry.memory() > MOST_MEMORY
+                || entry.disk() > 0 && pinned_disk + entry.disk() > limits.disk
+            {
                 return false;
             }
             has_room &= count < limits.entries && memory + entry.memory() <= MOST_MEMORY;
@@ -609,6 +616,19 @@ mod tests {
         assert!(history.set_limits(fewer, 105).is_empty(), "it is pinned");
         assert!(history.clear().is_empty());
         assert_eq!(history.remove(third), [third]);
+    }
+
+    #[test]
+    fn what_never_fits_takes_nothing_with_it() {
+        let mut history = History::new(LIMITS, 0);
+        let pinned = history.next_id();
+        history.add_picture(pinned, picture(450, 1), 100);
+        assert!(history.pin(pinned, true));
+        let small = history.next_id();
+        history.add_picture(small, picture(300, 2), 101);
+        let large = history.next_id();
+        assert_eq!(history.add_picture(large, picture(600, 3), 102), [large]);
+        assert_eq!(texts(&history), ["picture", "picture"]);
     }
 
     #[test]

@@ -57,7 +57,7 @@ use crate::platform::{
 enum Capture {
     Idle,
     /// Seconds left, and which countdown this is, so that a cancelled one does nothing.
-    CountingDown(u32, Then),
+    CountingDown(u32, Then, u32),
     /// Waiting for macOS to deliver the picture. The number tells captures apart.
     Taking(u32),
     Selecting(CaptureScreen),
@@ -272,7 +272,7 @@ fn use_tools(settings: &Settings) -> Vec<(Purpose, String)> {
             return Vec::new();
         }
         app.tray.show_tools(tools);
-        if let Capture::CountingDown(_, then) = app.capture
+        if let Capture::CountingDown(_, then, _) = app.capture
             && !settings.is_on(then.tool())
         {
             app.capture = Capture::Idle;
@@ -1118,28 +1118,30 @@ const UPDATES: updates::Host = updates::Host {
 // Capturing
 
 fn count_down(seconds: u32, then: Then) {
-    let timer = with_app(|app| {
+    let number = with_app(|app| {
         if !matches!(app.capture, Capture::Idle) || dialog::is_open() {
             return None;
         }
         app.timer += 1;
-        app.capture = Capture::CountingDown(seconds, then);
+        app.capture = Capture::CountingDown(seconds, then, app.timer);
         Some(app.timer)
     });
-    if let Some(Some(timer)) = timer {
-        tick(timer);
+    if let Some(Some(number)) = number {
+        tick(number);
     }
 }
 
-fn tick(timer: u32) {
+fn tick(number: u32) {
     let mtm = main_thread();
     let finished = with_app(|app| {
-        let Capture::CountingDown(left, then) = app.capture else {
+        let Capture::CountingDown(left, then, current) = app.capture else {
             return None;
         };
-        if app.timer != timer {
+        if current != number {
             return None;
         }
+        // A notice from before does not take the number away when its time is over.
+        app.timer += 1;
         app.notice = None;
         if left == 0 {
             app.capture = Capture::Idle;
@@ -1147,8 +1149,8 @@ fn tick(timer: u32) {
         }
         let screen = capture::frame_under_pointer(mtm);
         app.notice = Some(Notice::show(mtm, screen, &left.to_string(), 56.0));
-        app.capture = Capture::CountingDown(left - 1, then);
-        after(1000, move || tick(timer));
+        app.capture = Capture::CountingDown(left - 1, then, number);
+        after(1000, move || tick(number));
         None
     });
     if let Some(Some(then)) = finished {
@@ -1667,6 +1669,7 @@ fn recording_ended(number: u32) {
     let path = system::recording_file();
     if is_complete(&path) {
         if let Some(reason) = running.problem {
+            close_capture();
             let text = format!("What was recorded until then is fine.\n\n{reason}");
             dialog::error(mtm, "The recording stopped early", &text);
         }
@@ -1675,6 +1678,7 @@ fn recording_ended(number: u32) {
         let reason = running
             .problem
             .unwrap_or_else(|| "macOS gave no reason.".into());
+        close_capture();
         let is_empty = std::fs::metadata(&path).map_or(true, |file| file.len() == 0);
         if is_empty {
             dialog::error(mtm, "Nothing was recorded", &reason);
@@ -1704,6 +1708,12 @@ fn save_leftover_recording() {
     }
 }
 
+/// The color picker and the ruler can be open while a recording ends. They would cover what boomrust
+/// asks then, and get its keys.
+fn close_capture() {
+    finish_now(Outcome::Cancel);
+}
+
 /// Moves a recording to the chosen folder, or asks. It is deleted only if the user says so.
 fn save_recording(path: &Path) {
     let mtm = main_thread();
@@ -1722,10 +1732,12 @@ fn save_recording(path: &Path) {
                 return;
             }
             Some(Err(reason)) => {
+                close_capture();
                 dialog::error(mtm, "The recording could not be saved there", &reason);
             }
             None => {}
         }
+        close_capture();
         let settings = settings();
         let folder = settings.last_folder.as_deref();
         saved = match dialog::save_video_path(mtm, &name, folder) {

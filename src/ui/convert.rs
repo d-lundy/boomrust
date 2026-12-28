@@ -51,6 +51,8 @@ pub struct ConvertWindow {
     /// Files that the user drags over the window right now.
     dragged: Vec<PathBuf>,
     problem: Option<String>,
+    /// The user has closed the window, and it goes as soon as the file is complete.
+    closes: bool,
 }
 
 impl ConvertWindow {
@@ -58,6 +60,11 @@ impl ConvertWindow {
         let home = cx.focus_handle();
         window.focus(&home, cx);
         keep_focus(&home, window, cx);
+        let view = cx.weak_entity();
+        window.on_window_should_close(cx, move |_, cx| {
+            let may_close = view.update(cx, |this, _| this.may_close());
+            may_close.unwrap_or(true)
+        });
         let settings = outside.settings_file().load().settings;
         Self {
             home,
@@ -69,7 +76,14 @@ impl ConvertWindow {
             },
             dragged: Vec::new(),
             problem: None,
+            closes: false,
         }
+    }
+
+    /// The process ends with its window, and would leave half a file behind.
+    pub fn may_close(&mut self) -> bool {
+        self.closes = self.is_busy();
+        !self.closes
     }
 
     fn choose(&mut self, cx: &mut Context<Self>) {
@@ -117,6 +131,11 @@ impl ConvertWindow {
             .count()
     }
 
+    fn failed(&self) -> bool {
+        let mut files = self.files.iter();
+        files.any(|file| matches!(file.stage, Stage::Failed(_)))
+    }
+
     /// With another wish, everything can be converted again.
     fn set(&mut self, wish: Wish, cx: &mut Context<Self>) {
         if wish != self.wish && !self.is_busy() {
@@ -137,7 +156,18 @@ impl ConvertWindow {
 
     /// Converts all that wait. One after the other, because large pictures need much memory.
     fn start(&mut self, cx: &mut Context<Self>) {
-        if self.is_busy() || self.waiting() == 0 {
+        if self.is_busy() {
+            return;
+        }
+        if self.waiting() == 0 {
+            // The disk may have room now, for example.
+            for file in &mut self.files {
+                if matches!(file.stage, Stage::Failed(_)) {
+                    file.stage = Stage::Waiting;
+                }
+            }
+        }
+        if self.waiting() == 0 {
             return;
         }
         let wish = self.wish;
@@ -164,6 +194,9 @@ impl ConvertWindow {
                             Ok(done) => Stage::Done(done),
                             Err(reason) => Stage::Failed(reason),
                         };
+                    }
+                    if this.closes {
+                        cx.quit();
                     }
                     cx.notify();
                 });
@@ -268,6 +301,7 @@ impl ConvertWindow {
             Format::WebP => "Keeps every pixel, and is smaller than PNG",
         };
         let label = match self.waiting() {
+            0 if self.failed() => "Try Again".into(),
             0 | 1 => "Convert".into(),
             count => format!("Convert {count} Pictures"),
         };
@@ -277,7 +311,7 @@ impl ConvertWindow {
         let start = main_button("convert", label, colors)
             .px(px(16.0))
             .on_click(cx.listener(|this, _, _, cx| this.start(cx)));
-        let can_start = self.waiting() > 0 && !self.is_busy();
+        let can_start = (self.waiting() > 0 || self.failed()) && !self.is_busy();
         div()
             .flex()
             .flex_col()
@@ -363,7 +397,11 @@ impl Render for ConvertWindow {
         let page = root(colors)
             .key_context(CONVERT)
             .track_focus(&self.home)
-            .on_action(cx.listener(|_, _: &CloseWindow, window, _| window.remove_window()))
+            .on_action(cx.listener(|this, _: &CloseWindow, window, _| {
+                if this.may_close() {
+                    window.remove_window();
+                }
+            }))
             .on_action(cx.listener(|this, _: &AddImage, _, cx| this.choose(cx)))
             .on_action(cx.listener(|this, _: &Save, _, cx| this.start(cx)))
             .on_drag_move(
@@ -494,6 +532,39 @@ mod tests {
         assert_eq!(count(), 3);
         view.update(cx, |view, cx| view.remove(1, cx));
         view.update(cx, |view, _| assert_eq!(view.files.len(), 1));
+        keys(cx, "escape");
+        assert!(cx.windows().is_empty());
+    }
+
+    #[gpui::test]
+    fn what_failed_can_be_tried_again(cx: &mut TestAppContext) {
+        let (view, outside, cx) = open(cx);
+        let path = outside.folder.path().join("late.png");
+        view.update(cx, |view, cx| view.add(vec![path.clone()], cx));
+        keys(cx, START);
+        cx.run_until_parked();
+        view.update(cx, |view, _| assert!(view.failed()));
+        picture(&outside, "late.png");
+        keys(cx, START);
+        cx.run_until_parked();
+        view.update(cx, |view, _| assert!(!view.failed()));
+        assert!(outside.folder.path().join("late.jpg").exists());
+    }
+
+    #[gpui::test]
+    fn the_window_waits_for_the_file(cx: &mut TestAppContext) {
+        let (view, outside, cx) = open(cx);
+        let paths = vec![picture(&outside, "a.png"), picture(&outside, "b.png")];
+        view.update(cx, |view, cx| {
+            view.add(paths, cx);
+            view.files[0].stage = Stage::Working;
+        });
+        keys(cx, "escape");
+        assert_eq!(cx.windows().len(), 1);
+        view.update(cx, |view, _| {
+            assert!(view.closes);
+            view.files[0].stage = Stage::Waiting;
+        });
         keys(cx, "escape");
         assert!(cx.windows().is_empty());
     }

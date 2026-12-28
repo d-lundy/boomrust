@@ -163,6 +163,9 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **A GIF has only what changed since the picture before.** Differences of up to 8 of 255 steps count as unchanged, because videos have them everywhere. The comparison is with what the GIF shows, so slow changes are not lost.
 - **boomrust chooses the 255 colors of each picture itself.** The `gif` library's own choice can confuse a color with "nothing changed", and leaves old pixels behind. Large areas count less than their size, or a small red button would turn white.
 - **Only the window reads pictures from the video,** with what the system has: AVFoundation, Media Foundation or GStreamer. Without a decoder it says so, and still trims.
+- **Closing the question about an unsaved recording never deletes it.** Only the button "Delete" does. What boomrust asks at the end of a recording closes the color picker or the ruler, which would cover it.
+- **On Windows, a recording ends by itself before the disk is full, and after the computer was asleep.** What was recorded until then can be played, like on Linux.
+- **A window that saves a video or a picture closes when the file is complete.** A GIF is stopped, because it is only written at its end.
 
 ## Speed, memory and size
 

@@ -33,6 +33,7 @@ const ROW: f32 = 32.0;
 const EMPTY: &str = "Save texts here that you need again and again: an address, a signature, an \
                      answer. Not passwords, because the texts are not encrypted.";
 const NOTHING: &str = "Nothing found.";
+const CUT: &str = "The text is too long. Not everything of it is here.";
 const PLACES: &str = "{date}, {time} and {clipboard} are filled in when you copy the snippet.";
 
 /// The field for one snippet.
@@ -219,7 +220,18 @@ impl SnippetsWindow {
         let editing = self.editing.as_ref()?;
         let text = editing.text.read(cx).text();
         let name = editing.name.read(cx).text();
-        (!text.trim().is_empty()).then(|| Snippet::new(name, text))
+        if text.trim().is_empty() {
+            return None;
+        }
+        // In the file, a name can be longer than boomrust would make it.
+        let old = editing.old.as_ref().filter(|old| old.name == name);
+        Some(match old {
+            Some(old) => Snippet {
+                name: old.name.clone(),
+                text: text.into(),
+            },
+            None => Snippet::new(name, text),
+        })
     }
 
     /// Whether something would be lost.
@@ -425,10 +437,12 @@ impl SnippetsWindow {
                 .pb(px(16.0))
                 .child(div().flex_1().min_h_0().child(editing.text.clone()))
                 .child(
-                    words("places", PLACES)
-                        .flex_none()
-                        .text_size(px(SMALL))
-                        .text_color(colors.quiet),
+                    match editing.text.read(cx).was_cut() {
+                        true => message("cut", CUT, Urgency::AtOnce).text_color(colors.error),
+                        false => words("places", PLACES).text_color(colors.quiet),
+                    }
+                    .flex_none()
+                    .text_size(px(SMALL)),
                 );
         }
         if !self.shown.is_empty() {
@@ -701,6 +715,40 @@ mod tests {
         cx.run_until_parked();
         assert!(cx.windows().is_empty());
         assert_eq!(all(&view, cx).len(), 3);
+    }
+
+    #[gpui::test]
+    fn a_name_from_the_file_stays_as_it_is(cx: &mut TestAppContext) {
+        let (view, _, cx) = open(cx, &[]);
+        let path = view.update(cx, |view, _| view.file.path().to_owned());
+        let name = "two  spaces and more words than a name has here ".repeat(3);
+        let text = format!("[[snippet]]\nname = \"{name}\"\ntext = \"b\"\n");
+        std::fs::write(&path, text).unwrap();
+        view.update(cx, |view, cx| view.hear(&ToWindow::ComeForward, cx));
+        keys(cx, "cmd-e escape");
+        assert!(!cx.has_pending_prompt());
+        view.update(cx, |view, _| assert!(view.editing.is_none()));
+        keys(cx, "cmd-e enter");
+        cx.simulate_input("c");
+        keys(cx, "cmd-enter");
+        assert_eq!(all(&view, cx), [(name, "bc".into())]);
+    }
+
+    #[gpui::test]
+    fn too_much_text_is_said(cx: &mut TestAppContext) {
+        let (view, _, cx) = open(cx, &[]);
+        keys(cx, "cmd-n enter");
+        cx.simulate_input("a");
+        assert!(sees(cx, PLACES));
+        let text = view.update(cx, |view, _| view.editing.as_ref().unwrap().text.clone());
+        text.update_in(cx, |text, window, cx| {
+            let long = "a".repeat(20_000);
+            gpui::EntityInputHandler::replace_text_in_range(text, None, &long, window, cx);
+        });
+        cx.run_until_parked();
+        assert!(sees(cx, CUT) && !sees(cx, PLACES));
+        keys(cx, "backspace");
+        assert!(sees(cx, PLACES));
     }
 
     #[gpui::test]

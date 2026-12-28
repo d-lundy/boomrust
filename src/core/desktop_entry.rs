@@ -108,7 +108,17 @@ fn command(line: &str, name: &str) -> Option<Vec<String>> {
                 is_quoted = !is_quoted;
                 word.get_or_insert_default();
             }
-            '\\' if is_quoted => word.get_or_insert_default().extend(letters.next()),
+            '\\' => word.get_or_insert_default().extend(letters.next()),
+            // The standard does not have these two outside of quotes, but desktops take them.
+            '\'' if !is_quoted => {
+                let word = word.get_or_insert_default();
+                loop {
+                    match letters.next()? {
+                        '\'' => break,
+                        letter => word.push(letter),
+                    }
+                }
+            }
             ' ' | '\t' | '\n' if !is_quoted => words.extend(word.take()),
             '%' => match letters.next_if(|code| "%cfFuUdDnNikvm".contains(*code)) {
                 Some('c') => word.get_or_insert_default().push_str(name),
@@ -136,6 +146,21 @@ mod tests {
              Name[de_AT]=Ordner\nExec=files --new %U\n{more}\n[Desktop Action new]\nName=New\nHidden=true\n"
         );
         read(&text, &languages("de_DE.UTF-8"), &["ubuntu", "GNOME"])
+    }
+
+    #[test]
+    fn commands_are_split_as_desktops_do() {
+        let split = |line: &str| command(line, "Name").unwrap_or_default();
+        let wine = r"env A=1 wine C:\\\\Start\\ Menu\\\\App.lnk";
+        assert_eq!(
+            split(&plain(wine)),
+            ["env", "A=1", "wine", r"C:\Start Menu\App.lnk"]
+        );
+        assert_eq!(
+            split("sh -c 'a \"b' \"it's\""),
+            ["sh", "-c", "a \"b", "it's"]
+        );
+        assert!(split("sh 'a").is_empty());
     }
 
     #[test]

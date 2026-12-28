@@ -14,12 +14,15 @@ use crate::core::{
     search::{self, Program},
 };
 
+/// Links can lead around in a circle.
+const DEEPEST: u32 = 8;
+
 pub fn list() -> Vec<Program> {
     let mut known = HashSet::new();
     let mut found = Vec::new();
     // The user's own folder comes first, and a file there replaces one of the same name.
     for folder in folders() {
-        look_in(&folder, &folder, 2, &mut |id, path| {
+        look_in(&folder, &folder, DEEPEST, &mut |id, path| {
             if known.insert(id)
                 && let Some(entry) = read(path)
             {

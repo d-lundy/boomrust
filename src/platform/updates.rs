@@ -56,6 +56,8 @@ struct State {
     /// When it last failed.
     failed: Option<u64>,
     is_looking: bool,
+    /// The user chose the update while boomrust was looking.
+    is_wanted: bool,
     /// Runs until it is time to look again.
     has_timer: bool,
     /// It is time, and a moment later it starts.
@@ -164,6 +166,7 @@ pub fn start(host: Host) {
         looked: record.looked,
         failed: None,
         is_looking: false,
+        is_wanted: false,
         has_timer: false,
         is_soon: false,
     }));
@@ -252,7 +255,7 @@ fn look(by_user: bool) {
 
 fn looked(found: Result<Option<Release>, Problem>) {
     let by_user = stage() == Stage::Looking;
-    with(|state| {
+    let is_wanted = with(|state| {
         state.is_looking = false;
         if found.is_ok() {
             state.looked = Some(now());
@@ -265,7 +268,11 @@ fn looked(found: Result<Option<Release>, Problem>) {
         } else {
             state.failed = Some(now());
         }
+        std::mem::take(&mut state.is_wanted)
     });
+    if is_wanted == Some(true) {
+        return update_after(found);
+    }
     match found {
         Ok(Some(release)) => {
             let by_itself = release.has_file() && install::is_possible();
@@ -279,6 +286,29 @@ fn looked(found: Result<Option<Release>, Problem>) {
         }
         Err(problem) if by_user => set(Stage::Failed(problem.to_string())),
         Err(_) => {}
+    }
+    look_if_due();
+}
+
+/// The user chose the update while boomrust was looking for one. A newer one is as good, and if the
+/// look failed, the known one still is.
+fn update_after(found: Result<Option<Release>, Problem>) {
+    if let Ok(found) = found {
+        with(|state| state.release = found);
+    }
+    let release = with(|state| {
+        let release = state.release.as_ref()?;
+        let is_cancelled = state.is_cancelled.load(Ordering::Relaxed);
+        Some((release.version, release.has_file(), is_cancelled))
+    });
+    match release.flatten() {
+        Some((version, has_file, is_cancelled)) => {
+            set(Stage::Found(version, has_file && install::is_possible()));
+            if !is_cancelled && has_file {
+                update();
+            }
+        }
+        None => set(Stage::Newest),
     }
     look_if_due();
 }
@@ -308,6 +338,15 @@ fn update() {
     };
     if !by_itself {
         return open_page();
+    }
+    // Both use the same folder. `looked` goes on with this.
+    let is_looking = with(|state| {
+        state.is_wanted = state.is_looking;
+        state.is_cancelled = Arc::default();
+        state.is_looking
+    });
+    if is_looking == Some(true) {
+        return set(Stage::Getting(version, 0));
     }
     let work = with(|state| {
         state.is_cancelled = Arc::default();

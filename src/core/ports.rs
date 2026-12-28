@@ -54,10 +54,19 @@ impl Open {
     pub fn is_found(&self, words: &str) -> bool {
         let name = self.program().to_lowercase();
         let port = self.port.to_string();
-        // Also what somebody copied from a browser.
-        let words = words.to_lowercase();
-        let mut words = words.split([' ', ':']).filter(|word| !word.is_empty());
-        words.all(|word| port.starts_with(word) || name.contains(word) || word == "localhost")
+        let is_one = |word: &str| {
+            word.is_empty()
+                || port.starts_with(word)
+                || name.contains(word)
+                || ["localhost", "127.0.0.1", "0.0.0.0"].contains(&word)
+        };
+        words.to_lowercase().split_whitespace().all(|word| {
+            // Also what somebody copied from a browser, like http://localhost:3000/start.
+            let address = word.split_once("://").map_or(word, |(_, address)| address);
+            let address = address.split('/').next().unwrap_or_default();
+            let address = address.strip_prefix("[::1]").unwrap_or(address);
+            address.split(':').all(is_one)
+        })
     }
 }
 
@@ -134,10 +143,19 @@ mod tests {
             "help 30",
             "localhost:3000",
             " :3000",
+            "http://localhost:3000/",
+            "https://127.0.0.1:3000/start?a=b:c",
+            "http://[::1]:3000",
         ] {
             assert!(one.is_found(words), "{words}");
         }
-        for words in ["000", "30001", "nodes", "python 3000"] {
+        for words in [
+            "000",
+            "30001",
+            "nodes",
+            "python 3000",
+            "http://localhost:80/3000",
+        ] {
             assert!(!one.is_found(words), "{words}");
         }
         assert_eq!(one.address(), "localhost:3000");

@@ -167,3 +167,6 @@ Do the lists above too, with `Ctrl` for `Cmd` and `Alt` for `Option`. The key to
 - [ ] Turn on **Start at login**, log out and in again. The icon is there. Turn it off in Task Manager: boomrust's Settings show that.
 - [ ] Restart Explorer in Task Manager. The icon comes back.
 - [ ] Shut down Windows during a recording. The video is offered at the next start.
+- [ ] Without a folder for captures, stop a recording and press `Esc` in both questions. The video is still there.
+- [ ] Let the computer sleep for a minute while it records with sound. The recording ends, and can be played.
+- [ ] Record to a small disk until it is nearly full. The recording ends, and can be played.

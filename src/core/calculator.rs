@@ -23,9 +23,12 @@ pub fn calculate(text: &str) -> Option<String> {
     (reader.at == letters.len() && reader.calculates && result.is_finite()).then(|| written(result))
 }
 
-/// Without the last digits, which are noise: 0.1 + 0.2 is 0.3.
+/// Without the last digits, which are noise: 0.1 + 0.2 is 0.3. Whole numbers have none.
 fn written(number: f64) -> String {
-    let rounded: f64 = format!("{number:.11e}").parse().unwrap_or(number);
+    let rounded: f64 = match number.fract() == 0.0 && number.abs() < 1e15 {
+        true => number,
+        false => format!("{number:.13e}").parse().unwrap_or(number),
+    };
     let size = rounded.abs();
     if size != 0.0 && !(1e-6..1e15).contains(&size) {
         return format!("{rounded:e}");
@@ -57,11 +60,11 @@ impl Reader<'_> {
         while let Some(sign) = self.take(&['+', '-', '−']) {
             let right = self.product()?;
             self.calculates = true;
-            left = if sign == '+' {
-                left + right
-            } else {
-                left - right
-            };
+            let right = if sign == '+' { right } else { -right };
+            let sum = left + right;
+            // What is left of 0.3 - 0.1 - 0.2 is noise, too.
+            let is_noise = sum.fract() != 0.0 && sum.abs() < left.abs() * 1e-15;
+            left = if is_noise { 0.0 } else { sum };
         }
         Some(left)
     }
@@ -160,7 +163,13 @@ mod tests {
         is("0.1 + 0.2", "0.3");
         is("80 * 20%", "16");
         is("3x4", "12");
-        is("1 / 3", "0.333333333333");
+        is("1 / 3", "0.33333333333333");
+        is("1234567*1234567", "1524155677489");
+        is("12345678901.23+1", "12345678902.23");
+        is("0.1+0.2-0.3", "0");
+        is("0.3-0.1-0.2", "0");
+        is("9*10^14+1-9*10^14", "1");
+        is("4.35*100", "435");
         is("5 - 5", "0");
         is("0 * -1", "0");
         is("10^20", "1e20");

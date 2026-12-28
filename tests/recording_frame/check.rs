@@ -46,12 +46,22 @@ impl Frame {
         assert!(distance(green, GREEN) <= 40, "{name}: {green:?}");
         let pairs = self.pixels.iter().zip(&other.pixels);
         let far = pairs.map(|(&[r, g, b, _], &[x, y, z, _])| distance([r, g, b], [x, y, z]));
-        let far = far.max().expect("a picture has pixels");
+        let (at, far) = far
+            .enumerate()
+            .max_by_key(|(_, far)| *far)
+            .expect("a picture has pixels");
+        let (x, y) = (at % self.width, at / self.width);
         println!(
             "  {name}: {} x {}, off by {far} of 255 at most from a video without a frame",
             self.width, self.height
         );
-        assert!(far <= 2, "{name}: off by {far}");
+        // Either of the two can be the wrong one.
+        assert!(
+            far <= 2,
+            "{name}: off by {far} at {x}, {y}: {:?}, and {:?} without a frame",
+            self.at(x, y),
+            other.at(x, y)
+        );
     }
 
     /// Checks a video that also shows `margin` pixels around the area.

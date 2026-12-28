@@ -58,12 +58,33 @@ fn while_open<R>(run: impl FnOnce() -> R) -> R {
 
 /// Shows a message with one action and a "Not Now" button. Returns true for the action.
 pub fn ask(mt: MainThread, title: &str, text: &str, action: &str) -> bool {
-    choose(mt, title, text, action, "Not Now")
+    show(mt, title, text, &[action, "Not Now"]) == Some(Pressed::First)
 }
 
-/// Shows a message with two buttons. Returns true for the first.
-pub fn choose(mt: MainThread, title: &str, text: &str, first: &str, second: &str) -> bool {
-    show(mt, title, text, &[first, second])
+/// Shows a message with two buttons, and returns true for the first. Closing it with Esc also counts as
+/// the first, so the second can be something that can't be undone. `None` if it could not be shown.
+pub fn choose(mt: MainThread, title: &str, text: &str, first: &str, second: &str) -> Option<bool> {
+    show(mt, title, text, &[first, second]).map(|pressed| pressed != Pressed::Second)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pressed {
+    First,
+    Second,
+    /// Esc, or the button in the title bar.
+    Nothing,
+}
+
+const FIRST: i32 = 100;
+
+impl Pressed {
+    fn new(button: i32) -> Self {
+        match button - FIRST {
+            0 => Self::First,
+            1 => Self::Second,
+            _ => Self::Nothing,
+        }
+    }
 }
 
 pub fn error(mt: MainThread, title: &str, reason: &str) {
@@ -163,8 +184,7 @@ unsafe extern "system" fn opened(
     HRESULT(0)
 }
 
-fn show(_: MainThread, title: &str, text: &str, buttons: &[&str]) -> bool {
-    const FIRST: i32 = 100;
+fn show(_: MainThread, title: &str, text: &str, buttons: &[&str]) -> Option<Pressed> {
     let (title, text) = (wide(title), wide(text));
     let names: Vec<Vec<u16>> = buttons.iter().map(wide).collect();
     let buttons: Vec<TASKDIALOG_BUTTON> = names
@@ -193,7 +213,7 @@ fn show(_: MainThread, title: &str, text: &str, buttons: &[&str]) -> bool {
     // SAFETY: all texts and buttons live until the dialog is closed.
     let shown =
         while_open(|| unsafe { TaskDialogIndirect(&config, Some(&mut pressed), None, None) });
-    shown.is_ok() && pressed == FIRST
+    shown.ok().map(|()| Pressed::new(pressed))
 }
 
 /// Asks for a line of text. `None` means that the user cancelled.
