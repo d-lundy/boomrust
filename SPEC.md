@@ -1,6 +1,6 @@
 # What boomrust is
 
-This describes version 0.1: what it does, the limits it keeps, and why it is built this way. The [README](README.md)
+This describes version 0.1: what it does, the limits it keeps, and why it is built this way. The [guide](docs/guide.md)
 shows how to use it, [AGENTS.md](AGENTS.md) how to work on it, and [docs/design.md](docs/design.md) how it looks.
 
 ## Goal
@@ -398,7 +398,8 @@ What keeps boomrust inside them:
 
 - The process in the menu bar or taskbar never loads GPUI. Each window is a process of its own, so closing it gives all its
   memory back.
-- Nothing polls, except for the clipboard history on a Mac, only while it is on, and the system monitor, only while its window is open. The app sleeps until a key, click or system event. With the check for updates on, one timer a day wakes it
+- Nothing polls, except for the clipboard history on a Mac, only while it is on, and the system monitor, only while its window is open. After it ended a program, the port finder looks
+  for three seconds whether its port is free. The app sleeps until a key, click or system event. With the check for updates on, one timer a day wakes it
   too, or one an hour while GitHub can't be reached.
 - It bundles only the icons it shows, and uses the system's font.
 - The release build fails if a download or an app is too big. Memory and speed are measured by hand before a release.

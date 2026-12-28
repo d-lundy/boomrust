@@ -6,7 +6,8 @@ Read [SPEC.md](SPEC.md) first.
 - Libraries come from crates.io, unmodified. After changing one, run `scripts/notice.sh`.
 - boomrust is under GPL-3.0-only, but its libraries are not: `deny.toml` has the licenses they may have. Copy no code from GPL projects either.
 - Commit messages and titles of pull requests follow [Conventional Commits](https://www.conventionalcommits.org): `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci` or `chore`, with `!` for a breaking change.
-- GitHub runs all tests on every system for each push to `main` and each pull request, unless only documents changed.
+- GitHub runs all tests on every system for each pull request, unless only documents changed. On `main` they run again only when `Cargo.lock` or `ci.yml` changed, for the caches.
+- The [README](README.md) stays short. What a tool does, with its picture, is in the [guide](docs/guide.md): change that with the tool. Pictures show made-up content only.
 
 ## Limits come before features
 
@@ -45,6 +46,7 @@ scripts/icon.sh                                                     # draws the 
 | `src/platform/linux/` | the same for Linux: `x11/` and `wayland/` have the capture screen, `bus.rs` talks to the desktop |
 | `src/ui/` | the GPUI windows: editor, settings, first run; colors and sizes follow [docs/design.md](docs/design.md) |
 | `fuzz/` | fuzz targets with small seeds; a workspace of its own, on nightly Rust |
+| `docs/` | for users: `guide.md`, `install.md`, `building.md`; for this work: `decisions.md`, `design.md`, `measurements.md`, `hands-on-check.md`, `releasing.md` |
 | `tests/` | drives the real capture screen and windows with key and mouse events |
 
 `app.rs` in each platform folder is the menu bar, taskbar or panel process. It starts every GPUI window as its own
@@ -54,7 +56,7 @@ process (`boomrust --window <kind>`) and talks to it over pipes, in `link.rs`.
 
 - The menu bar process must not start GPUI. Once started, it keeps about 35 MB until the process ends.
 - boomrust is a toolbox: `Switch::TOOLS` in `core/settings.rs` lists the tools. `use_tools` in each `app.rs` is the only place that starts and ends what they need. Whatever runs for a tool belongs there, so that nothing is left when it is off. `tests/capture_screen/tools.rs` checks that with the real program.
-- Nothing may poll. The only repeating timers show the time of a running recording, and look for new copies on a Mac while the clipboard history is on. The check for updates has one timer, for its next look.
+- Nothing may poll. The only repeating timers show the time of a running recording, and look for new copies on a Mac while the clipboard history is on, and read the counters while the system monitor is open. After ending a program, the port window looks up to twelve times whether it is gone. The check for updates has one timer, for its next look.
 - Before opening a dialog or starting a capture in `app.rs`, look at `run_now`, `say` and `dialog::is_open`. Events keep arriving while a dialog is open.
 - Memory that macOS shares between processes is missing from Activity Monitor. `tools/soak.py` counts it.
 - Updates: `core/update.rs` finds, downloads and checks them, `platform/updates.rs` decides when, and `install.rs` in each platform folder puts them in place. `BOOMRUST_UPDATE_PAGE` and `BOOMRUST_UPDATE_KEY` build in another page and key, to try an update. Without a key in `packaging/update.pub`, all of it is hidden.

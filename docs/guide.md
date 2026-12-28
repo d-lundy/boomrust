@@ -1,0 +1,216 @@
+# Guide
+
+What each tool of boomrust does, and its keys. [Back to the README](../README.md)
+
+Turn tools on and off in Settings under **Tools**. At first, only Screenshots and Recording are on. A tool that is off is not in
+the menu, its shortcut is free for other apps, and nothing of it runs. Most tools can have a shortcut of their own: set it on the
+tool's page in Settings.
+
+| Screen | Text, clipboard and pictures | Computer |
+| --- | --- | --- |
+| [Screenshots](#screenshots) | [Clipboard History](#clipboard-history) | [Quick Search](#quick-search) |
+| [Recording](#recording) | [Change Text](#change-text) | [System Monitor](#system-monitor) |
+| [Color Picker](#color-picker) | [Text Snippets](#text-snippets) | [Port Finder](#port-finder) |
+| [Screen Ruler](#screen-ruler) | [Convert Pictures](#convert-pictures) | [Keep Awake](#keep-awake) |
+| [Copy Text](#copy-text) | | [Command line](#command-line) |
+
+## Screenshots
+
+<img src="images/capture-hover.webp" width="640" alt="A highlighted window, the magnifier with a color, and a line with the keys">
+
+Press **Ctrl+Shift+X**, then drag an area or click a window. On the Mac, that is Control, not Command. You can choose another key
+in Settings. On some Linux desktops, you set it in the [desktop's own settings](install.md#linux).
+
+| Then | Mac | Windows, Linux |
+| --- | --- | --- |
+| Copy | `Return` | `Enter` |
+| Save | `Cmd+S` | `Ctrl+S` |
+| Edit | `Cmd+E` | `Ctrl+E` |
+| Pin on top of all windows | `Cmd+P` | `Ctrl+P` |
+| Record as an MP4 video | `Cmd+R` | `Ctrl+R` |
+| Cancel | `Esc` | `Esc` |
+
+- **Move the selection** while you drag: hold the space bar. The arrow keys move it by one pixel.
+- **A part of a window,** such as a sidebar or a toolbar: hold Option, or Alt on Windows.
+- **The last area again:** `R`. **The color under the pointer:** `C`.
+
+### The editor
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/frame-dark.webp">
+  <img src="images/frame-light.webp" width="640" alt="The editor with a colored frame around the picture">
+</picture>
+
+- Arrows and lines, also bent, dashed or dotted. Rectangles, ellipses, a pen, a highlighter, numbers and a spotlight.
+- Text in any font, and other images on top.
+- Any color: type or paste a hex value, or take one from the picture with `I`.
+- A frame with a background. Crop to a fixed shape or past the edge, rotate or flip.
+- Copy the text out of the picture.
+- **Hide secrets** with the solid box. The pixels under it are gone from the copy and the file. "Around" hides everything except
+  the area.
+
+Press `?` for all keys.
+
+### Pins, whole pages and recent captures
+
+- **Pinned pictures** stay above all windows. Drag one, scroll to resize it, double-click to edit it, right-click for more.
+- **A whole page** fits into one picture, if you turn on **Scrolling capture** in Settings. Select the part that scrolls, press
+  **Scroll**, and scroll down slowly. The shortcut finishes, and the picture opens in the editor.
+- **Recent captures** can come back, if you turn that on: choose one of the last 20 to copy it or to edit it. They are encrypted on
+  the disk, and gone when you quit boomrust.
+
+## Recording
+
+Select an area and press **Record**, or choose **Record** in the menu. Press `Ctrl+Shift+X` again to stop. A thin frame marks the
+area while you record, and is not in the video. A whole display has no frame. Settings can add the computer's sound and the
+microphone.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/trim-dark.webp">
+  <img src="images/trim-light.webp" width="640" alt="A recording with its first and last picture, and handles to cut it">
+</picture>
+
+**Edit Last Recording…** in the menu cuts the beginning and the end off.
+
+- It saves a new video next to the old one, at once and without losing quality. What you cut off is not in the new file.
+- The start moves in steps of one second, on a Mac of about two.
+- **Save as GIF** makes a GIF of up to one minute, for places that show no videos.
+
+## Color Picker
+
+<img src="images/color.webp" width="640" alt="The magnifier over a picture, with the color of the pixel in its middle">
+
+Click anywhere on the screen to copy its color as HEX, RGB or HSL. The arrow keys move by one pixel.
+
+## Screen Ruler
+
+<img src="images/ruler.webp" width="640" alt="Lines from the pointer to the edges of a box, and its size">
+
+Lines go from the pointer to where the color changes, and you see how much room that is. A click copies the size. Or drag over
+something to measure that.
+
+## Copy Text
+
+Drag over a video, a picture or a window that lets you select nothing, and its text is copied. If there is a QR code, you get what
+it says. On Linux, this [needs Tesseract](install.md#linux).
+
+## Clipboard History
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/history-dark.webp">
+  <img src="images/history-light.webp" width="420" alt="The clipboard history with texts, a link and pictures">
+</picture>
+
+Type to search, choose with the arrow keys, and `Return` copies the entry again. `Shift+Return` leaves the formatting out. You can
+pin entries, show a text as a QR code for your phone, and copy links without their tracking parts.
+
+- **It forgets everything when you quit boomrust.** Until then, text stays in memory, and pictures are encrypted on the disk.
+- **Or it stays, if you turn that on.** Then all of it is encrypted on the disk. The key is in the Mac's Keychain, in Windows' data
+  protection, or in your Linux desktop's store for passwords. Turning it off deletes what was saved.
+- **What a password manager marks as secret is never kept.** But not every program marks its secrets.
+
+## Change Text
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/change-dark.webp">
+  <img src="images/change-light.webp" width="420" alt="A list of changes, and the new text next to it">
+</picture>
+
+Copy some text and choose **Change Copied Text** in the menu. You see at once what each change does. `Return` copies the new
+text, and `Shift+Return` goes on with it, for another change.
+
+- **Letters:** upper case, lower case, capitalize words or sentences.
+- **Lines:** sort, reverse, join, or remove empty ones, repeated ones and spaces at the edges.
+- **JSON:** format or shorten. Numbers and the order stay exactly as they are.
+- **Encodings:** Base64 and links, both ways.
+
+## Text Snippets
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/snippets-dark.webp">
+  <img src="images/snippets-light.webp" width="420" alt="A list of saved texts, and the text of one">
+</picture>
+
+An address, a signature, an answer that you write every week: save it once, then choose **Text Snippets** in the menu, type a part
+of it and press `Return`. It is on the clipboard, and you can paste it.
+
+- `{date}`, `{time}` and `{clipboard}` in a snippet are filled in when you copy it.
+- All snippets are in one file that you can read, edit and take with you: `snippets.toml`, next to the settings. It is not
+  encrypted, so don't save passwords there.
+
+## Convert Pictures
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/convert-dark.webp">
+  <img src="images/convert-light.webp" width="420" alt="A list of pictures with their old and new sizes">
+</picture>
+
+Choose **Convert Pictures** in the menu, drop pictures on the window, and choose a format and a size. The new files are next to
+the old ones, which stay as they are. They don't say where a photo was taken.
+
+## Quick Search
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/search-dark.webp">
+  <img src="images/search-light.webp" width="420" alt="A search field, and under it tools of boomrust and programs">
+</picture>
+
+Type the beginning of a name, or the first letters of its words, such as `vsc` for Visual Studio Code. `Return` starts the program.
+It finds the tools of boomrust too, and it calculates: `(12 + 8) * 3`. What you type is not kept.
+
+It works best with a shortcut, which you set in Settings.
+
+## System Monitor
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/monitor-dark.webp">
+  <img src="images/monitor-light.webp" width="420" alt="How busy processor, memory, disk and network are, and the programs that use most">
+</picture>
+
+The computer is slow, or its fan is loud? **System Monitor** in the menu shows how much of the processor, the memory, the disk and
+the network is in use, with the last two minutes, and which programs use most. boomrust looks every two seconds, and only while the
+window is open.
+
+## Port Finder
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ports-dark.webp">
+  <img src="images/ports-light.webp" width="420" alt="A list of open ports with their programs">
+</picture>
+
+Is port 3000 already in use? Choose **Open Ports** in the menu and type `3000`. You see which program has it, and whether other
+computers can reach it. `Return` copies the address, such as `localhost:3000`. **End Program** ends the program, after a question.
+
+On a Mac you see only the programs that you started. Linux shows the others without a name.
+
+## Keep Awake
+
+Keeps the computer awake for an hour, for two, or until you stop it. The menu shows how much time is left.
+
+## Command line
+
+`boomrust --help` shows all commands. On a Mac, make the name known first:
+
+```sh
+alias boomrust=/Applications/boomrust.app/Contents/MacOS/boomrust
+boomrust picture.png       # edit a picture
+boomrust capture --copy    # capture and copy at once; also --save
+boomrust recent            # find a recent capture, if they are kept
+boomrust record            # choose an area and record it
+boomrust trim video.mp4    # cut the beginning and the end off a video
+boomrust color             # click a color to copy it
+boomrust measure           # click or drag to copy a size
+boomrust text              # select an area to copy its text
+boomrust history           # show what you copied before
+boomrust awake 1h          # keep the computer awake for an hour, "off" stops it
+boomrust --help            # everything else
+```
+
+On Windows, in PowerShell:
+
+```powershell
+Set-Alias boomrust "$env:LOCALAPPDATA\Programs\boomrust\boomrust.exe"
+boomrust capture --copy
+```
+
+On Linux, `boomrust` works as it is. It also has `boomrust clipboard` and `boomrust quit`.

@@ -1,6 +1,6 @@
 # Check by hand
 
-These need a person at the Mac. It takes about ten minutes. Open `dist/boomrust.dmg` and drag boomrust to Applications first.
+These need a person at the Mac. Do all of it before a release, and the part that changed after a larger change. Open `dist/boomrust.dmg` and drag boomrust to Applications first.
 
 ## 1. Permission and shortcut
 

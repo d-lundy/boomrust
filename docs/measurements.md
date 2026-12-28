@@ -1,11 +1,14 @@
 # Measured speed, memory and size
 
+The next table is from when boomrust had two tools. The sizes since then, and what each new tool changed, are below it. Speed and memory
+were last measured as a whole with six tools, on 2026-12-27, and not yet with all thirteen.
+
 Version 0.1.0, the packaged app, measured on 2026-12-24 on a Mac with an M4 Max, macOS 27.3 and one 5120x1440 display at scale 1.
 
 | What | Limit | Measured | |
 | --- | --- | --- | --- |
 | Disk image | 4 MB | **3.0 MB** | met |
-| Installed app | 7 MB | **6.7 MB** | met |
+| Installed app | 7 MB then, now 7.05 | **6.7 MB** | met |
 | Memory, tray only | 20 MB | **14.7 MB** | met |
 | Memory 5 s after the last window closed | 20 MB | **17.8 MB** | met |
 | Memory, editor with an 892x632 image, at rest | 120 MB | **45 MB** | met |

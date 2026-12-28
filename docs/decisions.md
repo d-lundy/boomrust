@@ -257,7 +257,7 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **Uninstalling deletes the settings, but only files boomrust knows.** A recording that was never saved stays.
 - **The taskbar menu is light, also when Windows is dark.** Microsoft's page on dark mode for desktop programs covers title bars and says nothing about standard menus. The ways that other programs use are not documented and could break with any update, and a menu drawn by boomrust would lose what Windows does for screen readers.
 - **With a contrast theme, the windows use only its colors.** The capture screen keeps its own, because it has to be visible on any picture, and all its text already lies on a dark ground.
-- **Not signed,** because there is no paid certificate. Windows warns once, see the [README](../README.md#install).
+- **Not signed,** because there is no paid certificate. Windows warns once, see the [install help](install.md).
 
 **Left out on Windows:** the permission pages, because Windows has no such permission, and "Show in the Dock", because there is none.
 
@@ -307,7 +307,7 @@ This says what the desktops allow, from their source code and protocols: xdg-des
   editor therefore listens to no key at all.
 - **The package recommends a decoder for H.264, but does not need it.** Only the window that trims shows pictures from a video,
   and it still trims without them. `gstreamer1.0-libav` brings all of FFmpeg, so whoever wants less can leave it out. The
-  README names it too. In Ubuntu 26.04, GStreamer played boomrust's
+  [install help](install.md#linux) names it too. In Ubuntu 26.04, GStreamer played boomrust's
   kind of video with that package, and neither without it nor with `gstreamer1.0-plugins-bad` instead.
 - **On Sway, a pin puts itself on top again** when a window of another X11 program is used. Versions before 1.11 keep showing
   the pin in front, but would give the mouse to the other window. The keys of a pin don't work on Sway, only the mouse.
