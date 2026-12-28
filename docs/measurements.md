@@ -63,11 +63,13 @@ With unit conversion, the last colors, QR codes from any text, Keep Awake until 
 | Windows ARM64 app, installer | 7,786 and 4,628 KB | 7,868 and 4,656 KB |
 | Linux program, `.deb`, `.tar.gz` | 17,276, 6,173 and 7,867 KB | 17,379, 6,210 and 7,918 KB |
 | Mac, only the program | 5,883 KB | 5,933 KB |
+| Mac app, disk image | not measured | 6,148 and 2,918 KB |
 | Memory, tray only, with all tools on | 11.9 MB | 11.9 MB, and 12.6 to 13.3 MB while a timer runs |
 | Memory, the Settings window | 32 MB | 32 MB |
 | Processor time at rest, in 4 s | 1.2 ms | 1.1 ms |
 
-Memory and time are from a Mac, 3 starts each. A timer that runs uses no processor time that could be told apart from none, except for
+The Mac app and its disk image were packaged on a Mac without the certificate, all other sizes are from GitHub. Memory and time are from
+a Mac, 3 starts each. A timer that runs uses no processor time that could be told apart from none, except for
 9 ms when it starts. The window of File Check needs 25 to 33 MB. How fast windows open was not measured, because the display was asleep.
 
 The color picker changed neither speed nor memory: the capture screen opened in 71 and 70 ms instead of 72 and 72 ms (2 rounds of 12), and the menu bar process needed 14.7 MB before, after, and with all tools on (averages of 6 starts each). The picker itself opens as fast as the capture screen: 63 ms from the command to the window, against 59 ms (medians of 6, without the time that macOS then needs to show it).

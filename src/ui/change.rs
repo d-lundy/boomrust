@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, Context, Div, Entity, ObjectFit, RenderImage, Role, ScrollHandle, Window, div,
-    prelude::*, px,
+    AnyElement, Context, Div, Entity, ObjectFit, RenderImage, Role, ScrollHandle, Task, Window,
+    div, prelude::*, px,
 };
 
 use super::{
@@ -86,6 +86,10 @@ pub struct ChangeWindow {
     scale: f32,
     problem: Option<String>,
     scroll: ScrollHandle,
+    /// Reads the clipboard. A newer one takes its place.
+    looking: Task<()>,
+    /// Before that, nobody knows whether there is a text.
+    has_looked: bool,
 }
 
 impl ChangeWindow {
@@ -117,6 +121,8 @@ impl ChangeWindow {
             scale: window.scale_factor(),
             problem: None,
             scroll: ScrollHandle::new(),
+            looking: Task::ready(()),
+            has_looked: false,
         };
         this.look(cx);
         this.find(cx);
@@ -134,8 +140,18 @@ impl ChangeWindow {
 
     /// Takes what is copied now. What was done to the same text before stays.
     fn look(&mut self, cx: &mut Context<Self>) {
-        let copied = self.outside.copied_text();
-        if copied != self.copied {
+        let read = self.outside.copied_text();
+        let reading = cx.background_executor().spawn(async move { read() });
+        self.looking = cx.spawn(async move |this, cx| {
+            let copied = reading.await;
+            // The window can be closed by now.
+            let _ = this.update(cx, |this, cx| this.take(copied, cx));
+        });
+    }
+
+    fn take(&mut self, copied: Option<String>, cx: &mut Context<Self>) {
+        if copied != self.copied || !self.has_looked {
+            self.has_looked = true;
             self.text = copied.clone().unwrap_or_default();
             self.copied = copied;
             self.problem = None;
@@ -396,6 +412,8 @@ impl Render for ChangeWindow {
         let body = if self.copied.is_some() {
             body.child(self.list(colors, cx))
                 .child(self.preview(colors))
+        } else if !self.has_looked {
+            body
         } else {
             body.items_center()
                 .justify_center()
@@ -547,6 +565,27 @@ mod tests {
         view.update(cx, |view, cx| view.look(cx));
         cx.run_until_parked();
         assert!(!sees(cx, NOTHING) && sees(cx, "one"));
+    }
+
+    #[gpui::test]
+    fn a_program_that_answers_late_stops_nothing(cx: &mut TestAppContext) {
+        let (view, outside, cx) = open(cx, None);
+        assert!(sees(cx, NOTHING));
+        // It does not say that while it does not know.
+        view.update(cx, |view, cx| {
+            view.has_looked = false;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(!sees(cx, NOTHING));
+        // Only the last look counts.
+        view.update(cx, |view, cx| {
+            view.look(cx);
+            *outside.from_outside.borrow_mut() = Some("new".into());
+            view.look(cx);
+        });
+        cx.run_until_parked();
+        view.read_with(cx, |view, _| assert_eq!(view.text, "new"));
     }
 
     #[gpui::test]

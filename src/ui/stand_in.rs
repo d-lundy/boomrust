@@ -9,7 +9,7 @@ use std::{
 
 use tempfile::TempDir;
 
-use super::outside::{Answer, OpenVideo, Outside};
+use super::outside::{Answer, OpenVideo, Outside, ReadText};
 use crate::{
     core::{
         files::{Format, LocalTime},
@@ -143,8 +143,9 @@ impl Outside for StandIn {
         self.result()
     }
 
-    fn copied_text(&self) -> Option<String> {
-        self.from_outside.borrow().clone()
+    fn copied_text(&self) -> ReadText {
+        let text = self.from_outside.borrow().clone();
+        Box::new(|| text)
     }
 
     fn counters(&self) -> fn() -> Result<Counters, String> {

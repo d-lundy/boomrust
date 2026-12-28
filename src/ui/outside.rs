@@ -39,6 +39,10 @@ pub type ReadVideo = Box<dyn FnMut(Time) -> Result<Picture, String>>;
 /// The pictures are not longer than this number of pixels on any side.
 pub type OpenVideo = fn(&Path, u32) -> Result<ReadVideo, String>;
 
+/// Can take seconds if the program that copied the text hangs. So call it in the background, also because
+/// that program can be this one, which then has to answer meanwhile.
+pub type ReadText = Box<dyn FnOnce() -> Option<String> + Send>;
+
 pub trait Outside {
     fn settings_file(&self) -> SettingsFile;
     /// Tells the menu bar process something.
@@ -48,8 +52,8 @@ pub trait Outside {
     fn pin(&self, picture: &Picture) -> Result<(), String>;
     fn paste_picture(&self) -> Result<Picture, String>;
     fn copy_text(&self, text: &str) -> Result<(), String>;
-    /// The text on the clipboard. Not if it is a secret, or too long.
-    fn copied_text(&self) -> Option<String>;
+    /// Reads the text on the clipboard. Not if it is a secret, or too long.
+    fn copied_text(&self) -> ReadText;
     fn open_ports(&self) -> Result<Vec<Open>, String>;
 
     /// Reads the system's counters. It can take a moment, so call it in the background.
@@ -157,11 +161,17 @@ impl Outside for Computer {
         platform::clipboard::copy_text(text)
     }
 
-    fn copied_text(&self) -> Option<String> {
-        match platform::clipboard::copied() {
+    fn copied_text(&self) -> ReadText {
+        let read = || match platform::clipboard::copied() {
             Clip::Text(text, _) => Some(text),
             _ => None,
+        };
+        // macOS does not promise that other threads may read it, and has the text already.
+        if cfg!(target_os = "macos") {
+            let text = read();
+            return Box::new(|| text);
         }
+        Box::new(read)
     }
 
     fn open_ports(&self) -> Result<Vec<Open>, String> {

@@ -3,7 +3,7 @@
 
 use gpui::{
     AnyElement, AnyWindowHandle, Context, Div, Entity, FocusHandle, PromptButton, PromptLevel,
-    Role, ScrollHandle, Window, div, prelude::*, px,
+    Role, ScrollHandle, Task, Window, div, prelude::*, px,
 };
 
 use super::{
@@ -53,6 +53,8 @@ pub struct SnippetsWindow {
     /// In `shown`.
     marked: usize,
     editing: Option<Editing>,
+    /// Reads the clipboard for a snippet that needs it.
+    waiting: Option<Task<()>>,
     window: AnyWindowHandle,
     /// A question is open.
     asks: bool,
@@ -97,6 +99,7 @@ impl SnippetsWindow {
             shown: Vec::new(),
             marked: 0,
             editing: None,
+            waiting: None,
             window: window.window_handle(),
             asks: false,
             trouble: None,
@@ -179,9 +182,35 @@ impl SnippetsWindow {
             return;
         };
         // Only if it is needed, because macOS may ask the user about that.
-        let copied = snippet.needs_copied().then(|| self.outside.copied_text());
-        let copied = copied.flatten();
-        let text = snippet.filled(self.outside.local_time(), copied.as_deref());
+        if !snippet.needs_copied() {
+            return self.fill(&snippet.clone(), None, window, cx);
+        }
+        if self.waiting.is_some() {
+            return;
+        }
+        let (snippet, read) = (snippet.clone(), self.outside.copied_text());
+        let reading = cx.background_executor().spawn(async move { read() });
+        self.waiting = Some(cx.spawn_in(window, async move |this, cx| {
+            let copied = reading.await;
+            // The window can be closed by now.
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.waiting = None;
+                // Closing it would lose what is being written.
+                if this.editing.is_none() {
+                    this.fill(&snippet, copied.as_deref(), window, cx);
+                }
+            });
+        }));
+    }
+
+    fn fill(
+        &mut self,
+        snippet: &Snippet,
+        copied: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let text = snippet.filled(self.outside.local_time(), copied);
         match self.outside.copy_text(&text) {
             Ok(()) => window.remove_window(),
             Err(reason) => self.fail(&format!("This could not be copied. {reason}"), cx),
@@ -673,6 +702,24 @@ mod tests {
             copied[0].ends_with(": rain") && !copied[0].contains('{'),
             "{copied:?}"
         );
+    }
+
+    #[gpui::test]
+    fn a_program_that_answers_late_costs_nothing(cx: &mut TestAppContext) {
+        let (view, outside, cx) = open(cx, SOME);
+        *outside.from_outside.borrow_mut() = Some("rain".into());
+        keys(cx, "down down");
+        view.update_in(cx, |view, window, cx| {
+            view.copy(window, cx);
+            // Impatient, and then something new.
+            view.copy(window, cx);
+            view.edit(None, window, cx);
+        });
+        cx.run_until_parked();
+        assert!(outside.copied_text.borrow().is_empty());
+        assert!(view.read_with(cx, |view, _| view.editing.is_some()));
+        keys(cx, "escape enter");
+        assert_eq!(outside.copied_text.borrow().len(), 1);
     }
 
     #[gpui::test]

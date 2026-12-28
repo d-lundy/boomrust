@@ -1,7 +1,7 @@
 //! What macOS counts: processor, memory, disk, network, and the programs of this user.
 
 use std::{
-    ffi::CString,
+    ffi::{CStr, CString},
     os::unix::ffi::OsStrExt,
     ptr::null_mut,
     time::{Duration, Instant},
@@ -87,7 +87,8 @@ fn disk() -> Option<Part> {
     })
 }
 
-/// Received and sent, by cards only. What goes through a tunnel goes through one of them as well.
+/// Received and sent, by cards only. What goes through a tunnel or comes from a virtual machine goes
+/// through one of them as well.
 fn network() -> Option<(u64, u64)> {
     const ETHERNET: u8 = 6;
     let mut question = [libc::CTL_NET, libc::PF_ROUTE, 0, 0, libc::NET_RT_IFLIST2, 0];
@@ -119,7 +120,7 @@ fn network() -> Option<(u64, u64)> {
             let about: libc::if_msghdr2 =
                 unsafe { entry.as_ptr().cast::<libc::if_msghdr2>().read_unaligned() };
             let table = about.ifm_data;
-            if table.ifi_type == ETHERNET {
+            if table.ifi_type == ETHERNET && !is_virtual(about.ifm_index) {
                 sum.0 = sum.0.saturating_add(table.ifi_ibytes);
                 sum.1 = sum.1.saturating_add(table.ifi_obytes);
             }
@@ -127,6 +128,19 @@ fn network() -> Option<(u64, u64)> {
         rest = &rest[usize::from(size)..];
     }
     Some(sum)
+}
+
+/// macOS gives the connections of virtual machines the same kind as a card. Only the name tells.
+fn is_virtual(number: u16) -> bool {
+    let mut name = [0u8; libc::IF_NAMESIZE];
+    // SAFETY: the name has the room that the call asks for.
+    let found = unsafe { libc::if_indextoname(number.into(), name.as_mut_ptr().cast()) };
+    let name = CStr::from_bytes_until_nul(&name).unwrap_or_default();
+    !found.is_null() && is_virtual_name(name.to_bytes())
+}
+
+fn is_virtual_name(name: &[u8]) -> bool {
+    name.starts_with(b"vmenet") || name.starts_with(b"feth")
 }
 
 /// `None` for a program of somebody else, because macOS says nothing about it.
@@ -157,4 +171,17 @@ fn from_ticks(ticks: u64) -> Duration {
     unsafe { mach_timebase_info(&mut scale) };
     let [up, down] = scale.map(u128::from);
     Duration::from_nanos((u128::from(ticks) * up / down.max(1)) as u64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_virtual_machine_is_not_a_card() {
+        assert!(is_virtual_name(b"vmenet0"));
+        assert!(is_virtual_name(b"feth1"));
+        assert!(!is_virtual_name(b"en0"));
+        assert!(!is_virtual(0));
+    }
 }

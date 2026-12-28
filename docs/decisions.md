@@ -34,6 +34,7 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **Programs have no icons of their own there.** Reading them costs time and memory, and the name is what people type.
 - **It leaves out programs for the terminal on Linux,** because desktops have no common way to open one.
 - **The system monitor has a window, and nothing in the menu bar.** Numbers there would have to be read all day. Its window looks every two seconds, because the systems don't tell when their counters change, and it ends with the window.
+- **On a Mac, the monitor knows virtual machines by the names of their connections,** `vmenet` and `feth`. macOS says that they are Ethernet cards, so their data counted twice.
 - **It shows no temperatures.** The systems have no public interface for them that every program may use.
 - **It ends no programs.** One line stands for all copies of a program, and ending all of them would be too easy. The systems have tools for that, and the port finder ends the one that has a port.
 - **Snippets are copied, not typed.** Replacing an abbreviation in any program needs a program that sees every key that is pressed. boomrust should never be able to do that.
@@ -60,6 +61,7 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **Copies that a program marks as secret or as passing are left out.** Password managers use these marks. Files are left out too, because the history would keep only their names.
 - **Change Text reads JSON itself.** A library would read numbers and write them again, so `1.50` could become `1.5`, and very large numbers would change. A test compares what counts as JSON with `serde_json`, which is only used there.
 - **Change Text shows the new text before it copies it.** So a wrong choice costs nothing, and the names of the changes can stay short.
+- **Change Text and Text Snippets read the clipboard on another thread.** The program that copied can hang. On Wayland it can also be the window itself, after copying from its search field, and it can't answer while it waits. Not on a Mac, where macOS has the text already.
 - **Converting never replaces a file.** So nothing can be lost, and there is no question to answer.
 - **WebP is written without loss.** The library for smaller WebP files is written in C, and JPEG is there for small photos.
 - **The port finder asks the system itself.** Programs such as `lsof` are slower, write differently on each system, and are missing on some.
@@ -78,7 +80,7 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **The first window has three columns of tools.** With two, fifteen tools and the steps below them did not fit on a laptop.
 - **Keep Awake asks the system once and sets one timer.** The system lists boomrust as the reason, and ends it when boomrust is gone, also after a crash.
 - **Keep Awake has no shortcut.** It is used a few times a day, and `boomrust awake` can be put on any key in the desktop's settings.
-- **The end of Keep Awake is a time of day.** Timers stand still while a computer sleeps, so an hour could take until the next morning.
+- **The end of Keep Awake is a time of day.** Timers stand still while a computer sleeps, so an hour could take until the next morning. On Windows, a waitable timer with a time of day does that. Microsoft does not say whether the timers of windows count sleep.
 - **An update waits until Keep Awake is over.** The restart would let the computer sleep, and nobody would notice.
 - **The capture screen belongs to all tools that need the screen.** It chooses the area. Its buttons and keys follow the tools that are on.
 - **A tool that is off keeps its settings and its keys.** So turning it on again brings everything back. Another shortcut can't take its keys in the meantime, because then two would want the same ones.
