@@ -2,8 +2,8 @@
 
 [Back to the README](../README.md)
 
-> **There is no release yet.** Until the first one, you can [build boomrust yourself](building.md). The rest of this page is for
-> the files on the [releases page](https://github.com/d-lundy/boomrust/releases).
+The files are on the page of the [newest release](https://github.com/d-lundy/boomrust/releases/latest). You can also
+[build boomrust yourself](building.md).
 
 | System | File | First start |
 | --- | --- | --- |

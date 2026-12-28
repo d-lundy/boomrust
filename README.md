@@ -85,8 +85,8 @@
 
 ## Install
 
-> **There is no release yet.** Until the first one, you can [build it yourself](docs/building.md) with one command. After
-> that, the files will be on the [releases page](https://github.com/d-lundy/boomrust/releases).
+Get the file for your computer from the [newest release](https://github.com/d-lundy/boomrust/releases/latest), or
+[build it yourself](docs/building.md) with one command.
 
 | System | File |
 | --- | --- |
