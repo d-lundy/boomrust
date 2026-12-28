@@ -52,3 +52,6 @@ deny = [
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# The design that boomrust shares with boomzip. A tag, never a branch, and Cargo.lock has its commit.
+allow-git = ["https://github.com/d-lundy/boomdesign"]
+required-git-spec = "tag"

@@ -45,7 +45,7 @@ use super::{
     events::{self, instance, register_class},
     paint::{self, Canvas, Font, SIGNS, Shape},
 };
-use crate::core::{picture::Picture, selection::PointRect};
+use crate::core::{design, picture::Picture, selection::PointRect};
 
 /// No side gets shorter than this, so the picture can always be found and moved.
 const LEAST: f64 = 48.0;
@@ -330,9 +330,9 @@ impl View {
             bottom: button.bottom - part.top,
         };
         let color = if self.hover.get().1 {
-            [0xc6, 0x28, 0x28]
+            design::DANGER
         } else {
-            [0x2a, 0x2a, 0x30]
+            design::RAISED
         };
         let look = Shape {
             corner: (8.0 * scale) as f32,

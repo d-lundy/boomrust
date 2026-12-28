@@ -1,10 +1,10 @@
 //! What to record of a display.
 
-use super::{geometry::Area, selection::PixelRect};
+use super::{design, geometry::Area, selection::PixelRect};
 
 /// The colors of the frame around the area: `accent`, and white outside it. One of them can be seen
 /// on any screen.
-pub const FRAME_COLOR: [u8; 3] = [0x2f, 0x6f, 0xeb];
+pub const FRAME_COLOR: [u8; 3] = design::ACCENT;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Recording {

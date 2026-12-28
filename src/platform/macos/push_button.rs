@@ -13,6 +13,8 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 
+use crate::core::design::{ACCENT, fractions};
+
 const SIDE: f64 = 13.0;
 const HEIGHT: f64 = 30.0;
 
@@ -159,9 +161,9 @@ impl PushButton {
     fn show_down(&self, is_down: bool) {
         if let Some(layer) = self.layer() {
             let fill = if self.ivars().is_main {
-                // `accent` of the windows, as in the dark.
                 let strength = if is_down { 0.75 } else { 1.0 };
-                NSColor::colorWithSRGBRed_green_blue_alpha(0.184, 0.435, 0.922, strength)
+                let [r, g, b] = fractions(ACCENT);
+                NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, strength)
             } else {
                 let strength = if is_down { 0.3 } else { 0.1 };
                 NSColor::labelColor().colorWithAlphaComponent(strength)

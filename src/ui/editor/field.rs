@@ -288,7 +288,7 @@ impl Editor {
                     .aria_description(field.text.clone())
                     .child(typed(field, field.text.clone(), colors))
                     .when(hint, |row| {
-                        row.child(div().text_color(colors.quiet).child("Type to search"))
+                        row.child(div().text_color(colors.hint).child("Type to search"))
                     })
             }
             None => row(pressable("Font", "Font", Look::Field, colors))

@@ -663,12 +663,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "boomdesign"
+version = "0.3.1"
+source = "git+https://github.com/d-lundy/boomdesign?tag=v0.3.1#db2d12066b46cdce81a90b434be9a5b4ce4d7800"
+
+[[package]]
 name = "boomrust"
 version = "0.1.0"
 dependencies = [
  "accesskit",
  "auto-launch",
  "block2 0.6.2",
+ "boomdesign",
  "chacha20poly1305",
  "cosmic-text",
  "dispatch2",

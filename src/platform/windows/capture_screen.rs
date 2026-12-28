@@ -56,6 +56,7 @@ use super::{
 };
 use crate::core::{
     color::ColorFormat,
+    design::{ACCENT, CONTROL, FOCUS, HOVER, RAISED, TEXT},
     document::Color,
     parts::parts_at,
     picture::Picture,
@@ -77,13 +78,6 @@ const DIMMED: f32 = 0.4;
 /// A press that moves less than this is a click.
 const DRAG_START: f64 = 3.0;
 
-// The dark colors of docs/design.md, because everything here lies on a dimmed picture.
-const RAISED: [u8; 3] = [0x2a, 0x2a, 0x30];
-const CONTROL: [u8; 3] = [0x3f, 0x3f, 0x45];
-const HOVER: [u8; 3] = [0x48, 0x48, 0x4d];
-const TEXT: [u8; 3] = [0xf4, 0xf4, 0xf6];
-const ACCENT: [u8; 3] = [0x2f, 0x6f, 0xeb];
-const FOCUS: [u8; 3] = [0x7d, 0xb0, 0xff];
 const WHITE: [u8; 3] = [255; 3];
 /// The ruler, and the pixel in the middle of the magnifier.
 const RED: [u8; 3] = [255, 51, 51];

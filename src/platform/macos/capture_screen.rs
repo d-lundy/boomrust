@@ -27,6 +27,7 @@ use objc2_quartz_core::{
 use super::{capture::Shot, push_button::PushButton};
 use crate::core::{
     color::ColorFormat,
+    design::{ACCENT, fractions},
     document::Color,
     parts::parts_at,
     picture::Picture,
@@ -938,8 +939,9 @@ impl Layers {
         });
 
         let window = CALayer::new();
-        window.setBackgroundColor(Some(&CGColor::new_srgb(0.184, 0.435, 0.922, 0.22)));
-        window.setBorderColor(Some(&CGColor::new_srgb(0.184, 0.435, 0.922, 1.0)));
+        let [r, g, b] = fractions(ACCENT);
+        window.setBackgroundColor(Some(&CGColor::new_srgb(r, g, b, 0.22)));
+        window.setBorderColor(Some(&CGColor::new_srgb(r, g, b, 1.0)));
         window.setBorderWidth(2.0);
         window.setHidden(true);
         picture.addSublayer(&window);

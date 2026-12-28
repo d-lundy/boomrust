@@ -14,11 +14,13 @@ use std::{
     thread,
 };
 
+use boomdesign::Theme;
 use windows::{
     Win32::{
         Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree},
         Graphics::Gdi::{
-            COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_WINDOW, COLOR_WINDOWTEXT, GetSysColor,
+            COLOR_GRAYTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_WINDOW, COLOR_WINDOWTEXT,
+            GetSysColor,
         },
         Media::Audio::{PlaySoundW, SND_ALIAS, SND_ASYNC, SND_NODEFAULT, SND_SYSTEM},
         Security::{
@@ -253,9 +255,8 @@ pub fn local_time() -> LocalTime {
     }
 }
 
-/// The colors of the contrast theme, if one is on: the ground, the text on it, what is marked, and
-/// the text on that. Each is 0xrrggbb.
-pub fn contrast_theme() -> Option<[u32; 4]> {
+/// The colors of the contrast theme, if one is on.
+pub fn contrast_theme() -> Option<Theme> {
     let mut theme = HIGHCONTRASTW {
         cbSize: size_of::<HIGHCONTRASTW>() as u32,
         ..Default::default()
@@ -275,9 +276,18 @@ pub fn contrast_theme() -> Option<[u32; 4]> {
             COLOR_WINDOWTEXT,
             COLOR_HIGHLIGHT,
             COLOR_HIGHLIGHTTEXT,
+            COLOR_GRAYTEXT,
         ];
         // SAFETY: plain values. Windows has red in the lowest byte.
-        colors.map(|color| unsafe { GetSysColor(color) }.swap_bytes() >> 8)
+        let [ground, text, marked, on_marked, gray] =
+            colors.map(|color| unsafe { GetSysColor(color) }.swap_bytes() >> 8);
+        Theme {
+            ground,
+            text,
+            marked,
+            on_marked,
+            gray,
+        }
     })
 }
 

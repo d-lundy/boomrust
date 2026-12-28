@@ -13,11 +13,12 @@ The text of that license comes with the program. It is also at <https://www.gnu.
 
 The source code is at https://github.com/d-lundy/boomrust, and that of each release is under the
 tag with its version. Cargo.lock there names every library with its exact version.
-Their source code is at https://crates.io.
+Their source code is at https://crates.io, and that of boomdesign at
+https://github.com/d-lundy/boomdesign.
 
 The libraries and the icons keep their own licenses, which follow.
 
-boomrust includes these open-source libraries from crates.io, unmodified.
+boomrust includes these open-source libraries, unmodified. All but boomdesign are from crates.io.
 Written by scripts/notice.sh. Run it again after changing a dependency.
 
 accesskit v0.24.1 | MIT OR Apache-2.0 | https://github.com/AccessKit/accesskit
@@ -39,6 +40,7 @@ bit_field v0.10.4 | MIT OR Apache-2.0 | https://github.com/phil-opp/rust-bit-fie
 bitflags v2.13.2 | MIT OR Apache-2.0 | https://github.com/bitflags/bitflags
 block-buffer v0.12.3 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils
 block2 v0.6.2 | MIT | https://github.com/madsmtm/objc2
+boomdesign v0.3.1 (https://github.com/d-lundy/boomdesign?tag=v0.3.1#db2d1206) | MIT | https://github.com/d-lundy/boomdesign
 bytemuck v1.25.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/Lokathor/bytemuck
 byteorder v1.5.1 | Unlicense OR MIT | https://github.com/BurntSushi/byteorder
 byteorder-lite v0.1.0 | Unlicense OR MIT | https://github.com/image-rs/byteorder-lite
@@ -398,6 +400,10 @@ Copyright (c) 2014 The Rust Project Developers
 
 block-buffer v0.12.3
 Copyright (c) 2018-2025 The RustCrypto Project Developers
+
+boomdesign v0.3.1
+MIT License
+Copyright (c) 2026 d-lundy
 
 bytes v1.12.2
 Copyright (c) 2018 Carl Lerche

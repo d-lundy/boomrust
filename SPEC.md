@@ -398,7 +398,7 @@ license text and the notices of the libraries.
 
 ### Rules for libraries
 
-- GPUI and every other library come from crates.io, unmodified.
+- GPUI and every other library come from crates.io, unmodified. Only the shared design is from [boomdesign](https://github.com/d-lundy/boomdesign).
 - Their license fits the GPL and allows more than it: MIT, Apache-2.0, BSD, ISC, MPL-2.0, Zlib or Unicode-3.0. [NOTICE](NOTICE) has the license text of each one.
 - Every new library must earn its place: what it adds to the app's size belongs in the pull request.
 

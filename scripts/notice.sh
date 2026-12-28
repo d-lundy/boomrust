@@ -34,12 +34,13 @@ notice() {
 
 			The source code is at https://github.com/d-lundy/boomrust, and that of each release is under the
 			tag with its version. Cargo.lock there names every library with its exact version.
-			Their source code is at https://crates.io.
+			Their source code is at https://crates.io, and that of boomdesign at
+			https://github.com/d-lundy/boomdesign.
 
 			The libraries and the icons keep their own licenses, which follow.
 
 		END
-		echo "boomrust includes these open-source libraries from crates.io, unmodified."
+		echo "boomrust includes these open-source libraries, unmodified. All but boomdesign are from crates.io."
 		echo "Written by scripts/notice.sh. Run it again after changing a dependency."
 		echo
 		echo "$libraries"

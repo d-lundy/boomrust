@@ -135,7 +135,7 @@ impl Render for SearchField {
                 line.border_b_1().border_color(colors.quiet)
             })
             .when(text.is_empty(), |line| {
-                line.child(div().text_color(colors.quiet).child(self.name))
+                line.child(div().text_color(colors.hint).child(self.name))
             });
         let (entity, focus) = (cx.entity(), self.focus.clone());
         let input = canvas(

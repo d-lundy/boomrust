@@ -9,6 +9,7 @@ pub mod clip;
 pub mod color;
 pub mod command;
 pub mod convert;
+pub mod design;
 pub mod desktop_entry;
 pub mod document;
 pub mod files;

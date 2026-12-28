@@ -332,7 +332,7 @@ impl Render for TextBox {
                     .min_h_full()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .when(is_empty, |text| text.text_color(colors.quiet))
+                    .when(is_empty, |text| text.text_color(colors.hint))
                     .child(shown)
                     .child(input.absolute().size_full()),
             )

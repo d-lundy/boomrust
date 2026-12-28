@@ -13,6 +13,7 @@ use objc2_quartz_core::{CALayer, CATransaction};
 
 use super::capture;
 use crate::core::{
+    design::fractions,
     geometry::Area,
     recording::{self, FRAME_COLOR, Recording, Side},
 };
@@ -71,7 +72,7 @@ fn panel(mtm: MainThreadMarker, screen: NSRect, side: &Side) -> Retained<NSPanel
     if let Some(view) = panel.contentView() {
         view.setWantsLayer(true);
         if let Some(layer) = view.layer() {
-            let [red, green, blue] = FRAME_COLOR.map(|part| f64::from(part) / 255.0);
+            let [red, green, blue] = fractions(FRAME_COLOR);
             let color = NSColor::colorWithSRGBRed_green_blue_alpha(red, green, blue, 1.0);
             let line = CALayer::new();
             let left = colored.left - area.left;

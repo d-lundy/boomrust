@@ -19,7 +19,7 @@ use x11rb::{
 
 use super::{Board, KeyMap, X11, failed};
 use crate::{
-    core::{geometry::Area, picture::Picture, selection::PointRect},
+    core::{design, geometry::Area, picture::Picture, selection::PointRect},
     platform::linux::{
         canvas::{Layer, Letters, Shape, WHITE},
         capture_screen::Key,
@@ -458,15 +458,15 @@ fn menu(x11: &X11, (x, y): (i16, i16), scale: f64) -> Result<Option<Choice>, Str
     let mut paint = |board: &mut Board, marked: Option<usize>| {
         let mut frame = board.frame();
         let all = frame.area();
-        frame.fill(all, [0x2a, 0x2a, 0x30]);
-        frame.border(all, 1, [0x3f, 0x3f, 0x45], all);
+        frame.fill(all, design::RAISED);
+        frame.border(all, 1, design::CONTROL, all);
         for (at, (title, key, _)) in ENTRIES.iter().enumerate() {
             let top = edge + row * at as i32;
             let area = Area::new(edge, top, width - edge, top + row);
             if marked == Some(at) {
                 let look = Shape {
                     corner: (6.0 * scale) as f32,
-                    fill: ([0x2f, 0x6f, 0xeb], 1.0),
+                    fill: (design::ACCENT, 1.0),
                     line: None,
                 };
                 if let Some(shape) = Layer::shape(area.width(), area.height(), look) {

@@ -61,10 +61,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "boomdesign"
+version = "0.3.1"
+source = "git+https://github.com/d-lundy/boomdesign?tag=v0.3.1#db2d12066b46cdce81a90b434be9a5b4ce4d7800"
+
+[[package]]
 name = "boomrust-fuzz"
 version = "0.0.0"
 dependencies = [
  "arbitrary",
+ "boomdesign",
  "chacha20poly1305",
  "getrandom",
  "gif",

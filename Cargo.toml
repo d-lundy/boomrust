@@ -13,6 +13,9 @@ measure = []
 
 [dependencies]
 accesskit = "0.24"
+# The colors, sizes and times that boomzip has too. Only numbers. The one library that is not from crates.io.
+# The tag decides. The version is only there because deny.toml wants one, and it lets newer tags through.
+boomdesign = { git = "https://github.com/d-lundy/boomdesign", tag = "v0.3.1", version = ">=0.3.1" }
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
 getrandom = "0.4"
 gif = { version = "0.14", default-features = false, features = ["std"] }

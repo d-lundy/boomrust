@@ -18,7 +18,7 @@ use super::{
 };
 use crate::{
     core::{
-        files,
+        design, files,
         geometry::Area,
         message::{self, read_line},
         picture::Picture,
@@ -182,9 +182,9 @@ impl View {
     fn draw_close(&self, frame: &mut Frame) {
         let button = self.close_button();
         let color = if self.hover.1 {
-            [0xc6, 0x28, 0x28]
+            design::DANGER
         } else {
-            [0x2a, 0x2a, 0x30]
+            design::RAISED
         };
         let look = Shape {
             corner: (8.0 * self.scale) as f32,

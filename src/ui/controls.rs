@@ -6,6 +6,7 @@
 use std::{rc::Rc, sync::Arc};
 
 use accesskit::{Live, Node};
+use boomdesign::Palette;
 use gpui::{
     AccessibleAction, AnyElement, App, Background, Canvas, Context, Div, ElementId, FocusHandle,
     FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ObjectFit, Render,
@@ -22,70 +23,72 @@ use super::{
     keys::{CloseWindow, NextControl, PreviousControl, hint},
 };
 
-/// Text: notes, everything else, the title of a page or panel, and the first-run screen.
-pub const SMALL: f32 = 12.0;
-pub const BODY: f32 = 13.0;
-pub const TITLE: f32 = 16.0;
-pub const HERO: f32 = 20.0;
+pub use boomdesign::{
+    BAR, BODY, CARD_CORNER, CONTROL, CORNER, HERO, ICON, INNER_CORNER, MARK_CORNER, SMALL,
+    STATUS_ICON, TINY_ICON, TITLE,
+};
 
-/// Corners: check marks, what lies in a control, controls and rows, and cards.
-pub const MARK_CORNER: f32 = 4.0;
-pub const INNER_CORNER: f32 = 6.0;
-pub const CORNER: f32 = 8.0;
-pub const CARD_CORNER: f32 = 12.0;
-
-/// How high everything is that can be pressed, and the bar at the top of a window.
-pub const CONTROL: f32 = 32.0;
-pub const BAR: f32 = 52.0;
-
-/// Pictures: next to small text, in controls, and before a message.
-pub const TINY_ICON: f32 = 12.0;
-pub const ICON: f32 = 16.0;
-pub const STATUS_ICON: f32 = 20.0;
-
-/// Everything the windows are painted with, for light or dark. `docs/design.md` says when to use
-/// which.
+/// Everything the windows are painted with. The values are those of `boomdesign`, and its `design.md` says
+/// when to use which.
 #[derive(Clone, Copy)]
 pub struct Colors {
-    /// Behind the bars, and behind the picture.
     pub window: Hsla,
-    /// Behind the content of a page and in fields.
     pub list: Hsla,
-    /// Cards, menus and panels, which lie above the rest.
     pub raised: Hsla,
-    /// Between areas and around cards. See-through, like `control` and `hover`, so that they look
-    /// the same on all of the above.
     pub line: Hsla,
-    /// Around what can be filled in.
     pub edge: Hsla,
-    /// Around what the keyboard would press, and the icon of a chosen tool.
     pub focus: Hsla,
     pub text: Hsla,
     pub quiet: Hsla,
+    pub hint: Hsla,
     pub control: Hsla,
     pub hover: Hsla,
-    /// The one of several choices that is on.
     pub chosen: Hsla,
+    pub on_chosen: Hsla,
     pub accent: Hsla,
     pub on_accent: Hsla,
     pub error: Hsla,
-    /// Behind the sign of the button that closes a window.
     pub danger: Hsla,
     pub good: Hsla,
-    /// The knob of a switch, on `accent` and on `edge`.
     pub knob: Hsla,
+}
+
+impl From<Palette> for Colors {
+    fn from(palette: Palette) -> Self {
+        let color = |color: boomdesign::Color| Hsla::from(rgb(color.rgb)).opacity(color.alpha);
+        Self {
+            window: color(palette.window),
+            list: color(palette.list),
+            raised: color(palette.raised),
+            line: color(palette.line),
+            edge: color(palette.edge),
+            focus: color(palette.focus),
+            text: color(palette.text),
+            quiet: color(palette.quiet),
+            hint: color(palette.hint),
+            control: color(palette.control),
+            hover: color(palette.hover),
+            chosen: color(palette.chosen),
+            on_chosen: color(palette.on_chosen),
+            accent: color(palette.accent),
+            on_accent: color(palette.on_accent),
+            error: color(palette.error),
+            danger: color(palette.danger),
+            good: color(palette.good),
+            knob: color(palette.knob),
+        }
+    }
 }
 
 impl Colors {
     pub fn of(window: &Window) -> Self {
         #[cfg(windows)]
         if let Some(theme) = crate::platform::system::contrast_theme() {
-            return Self::of_theme(theme);
+            return Palette::of_theme(theme).into();
         }
-        // What Windows calls "Aquatic".
-        #[cfg(all(windows, debug_assertions))]
+        #[cfg(debug_assertions)]
         if std::env::var_os("BOOMRUST_LOOK").is_some_and(|look| look == "contrast") {
-            return Self::of_theme([0x202020, 0xffffff, 0x8ee3f0, 0x263b50]);
+            return Palette::of_theme(boomdesign::Theme::AQUATIC).into();
         }
         let is_dark = matches!(
             window.appearance(),
@@ -93,70 +96,17 @@ impl Colors {
         );
         #[cfg(debug_assertions)]
         let is_dark = std::env::var_os("BOOMRUST_LOOK").map_or(is_dark, |look| look == "dark");
-        Self::new(is_dark)
-    }
-
-    fn new(is_dark: bool) -> Self {
-        let pick =
-            |light: u32, dark: u32| -> Hsla { rgb(if is_dark { dark } else { light }).into() };
-        let veil = |light: f32, dark: f32| match is_dark {
-            true => gpui::white().opacity(dark),
-            false => pick(0x18181b, 0).opacity(light),
-        };
-        Self {
-            window: pick(0xf6f6f8, 0x1f1f23),
-            list: pick(0xffffff, 0x18181b),
-            raised: pick(0xffffff, 0x2a2a30),
-            line: veil(0.12, 0.13),
-            edge: pick(0x8a8a96, 0x777784),
-            focus: pick(0x2563eb, 0x7db0ff),
-            text: pick(0x18181b, 0xf4f4f6),
-            quiet: pick(0x5a5a64, 0xb8b8c2),
-            control: veil(0.07, 0.10),
-            hover: veil(0.12, 0.14),
-            chosen: pick(0xffffff, 0x63636f),
-            accent: pick(0x2563eb, 0x2f6feb),
-            on_accent: gpui::white(),
-            error: pick(0xb3261e, 0xff8a80),
-            danger: pick(0xc62828, 0xc93a34),
-            good: pick(0x15803d, 0x4ade80),
-            knob: gpui::white(),
-        }
-    }
-
-    /// For a contrast theme of Windows, with only its own colors.
-    #[cfg(windows)]
-    fn of_theme([ground, text, marked, on_marked]: [u32; 4]) -> Self {
-        let [ground, text, marked, on_marked] =
-            [ground, text, marked, on_marked].map(|color| Hsla::from(rgb(color)));
-        Self {
-            window: ground,
-            list: ground,
-            raised: ground,
-            line: text,
-            edge: text,
-            focus: marked,
-            text,
-            quiet: text,
-            control: text.opacity(0.1),
-            hover: text.opacity(0.2),
-            chosen: ground,
-            accent: marked,
-            on_accent: on_marked,
-            error: text,
-            danger: marked,
-            good: text,
-            knob: ground,
-        }
+        Palette::of(is_dark).into()
     }
 }
 
 /// The blue of the app's icon, from top to bottom. What is drawn on it is white.
 pub fn brand() -> Background {
+    let [from, to] = boomdesign::BRAND.map(rgb);
     linear_gradient(
         180.0,
-        linear_color_stop(rgb(0x5b9bff), 0.0),
-        linear_color_stop(rgb(0x2360e0), 1.0),
+        linear_color_stop(from, 0.0),
+        linear_color_stop(to, 1.0),
     )
 }
 
@@ -331,6 +281,7 @@ pub fn choices(name: &'static str, all: Vec<Choice>, colors: Colors) -> Stateful
                 .map(|shown| match choice.is_on {
                     true => shown
                         .bg(colors.chosen)
+                        .text_color(colors.on_chosen)
                         .shadow_sm()
                         .font_weight(FontWeight::MEDIUM),
                     false => shown
@@ -862,6 +813,7 @@ pub fn shade() -> gpui::Rgba {
 #[cfg(test)]
 mod tests {
     use super::Colors;
+    use boomdesign::{Palette, Theme};
     use gpui::{Hsla, Rgba};
 
     fn over(top: Hsla, below: Hsla) -> Rgba {
@@ -890,18 +842,9 @@ mod tests {
     /// As WCAG AA asks: 4.5 for text, 3 for what shows where something is.
     #[test]
     fn everything_can_be_seen() {
-        let looks = [Colors::new(false), Colors::new(true)];
-        // The contrast themes of Windows 11: Aquatic, Desert, Dusk and Night sky.
-        #[cfg(windows)]
-        let looks = looks.into_iter().chain(
-            [
-                [0x202020, 0xffffff, 0x8ee3f0, 0x263b50],
-                [0xfffaef, 0x3d3d3d, 0x903909, 0xfff5e3],
-                [0x2d3236, 0xffffff, 0xa1bfde, 0x212d3b],
-                [0x000000, 0xffffff, 0xd6b4fd, 0x2b2b2b],
-            ]
-            .map(Colors::of_theme),
-        );
+        let themes = [Theme::AQUATIC, Theme::DESERT, Theme::DUSK, Theme::NIGHT_SKY];
+        let looks = [Palette::of(false), Palette::of(true)].into_iter();
+        let looks = looks.chain(themes.map(Palette::of_theme)).map(Colors::from);
         for (number, c) in (1..).zip(looks) {
             let nothing = gpui::transparent_black();
             for below in [c.window, c.list, c.raised] {
@@ -917,6 +860,7 @@ mod tests {
                     }
                 }
                 for (name, color, least) in [
+                    ("hint", c.hint, 4.5),
                     ("error", c.error, 4.5),
                     ("good", c.good, 3.0),
                     ("edge", c.edge, 3.0),
@@ -928,7 +872,7 @@ mod tests {
             for (top, below, least) in [
                 // Also the keys on the main button.
                 (c.on_accent, c.accent, 4.5),
-                (c.text, c.chosen, 4.5),
+                (c.on_chosen, c.chosen, 4.5),
                 (c.knob, c.edge, 3.0),
                 (c.knob, c.accent, 3.0),
                 (c.on_accent, c.danger, 4.5),
@@ -954,7 +898,6 @@ mod tests {
             include_str!("tools.rs"),
             include_str!("welcome.rs"),
         ];
-        const SPACES: [f32; 9] = [1.0, 2.0, 4.0, 6.0, 8.0, 12.0, 16.0, 20.0, 24.0];
         // Without this test itself.
         let sources = SOURCES.map(|source| source.split("mod tests {").next().unwrap());
         for source in sources {
@@ -983,7 +926,7 @@ mod tests {
                 ".mr(px(",
             ] {
                 for size in numbers(what) {
-                    assert!(SPACES.contains(&size), "{what}{size}");
+                    assert!(boomdesign::SPACES.contains(&size), "{what}{size}");
                 }
             }
         }

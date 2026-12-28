@@ -76,13 +76,14 @@ fn draw(size: u32, margin: f32) -> Picture {
     path.cubic_to(low, low + bend, low + bend, low, low + round, low);
     path.close();
 
+    let [from, to] = boomdesign::BRAND.map(|color| {
+        let [_, r, g, b] = color.to_be_bytes();
+        Color::from_rgba8(r, g, b, 255)
+    });
     let colors = LinearGradient::new(
         Point::from_xy(0.0, low),
         Point::from_xy(0.0, high),
-        vec![
-            GradientStop::new(0.0, Color::from_rgba8(0x5b, 0x9b, 0xff, 255)),
-            GradientStop::new(1.0, Color::from_rgba8(0x23, 0x60, 0xe0, 255)),
-        ],
+        vec![GradientStop::new(0.0, from), GradientStop::new(1.0, to)],
         SpreadMode::Pad,
         Transform::identity(),
     );
