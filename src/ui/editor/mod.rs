@@ -203,6 +203,7 @@ impl Editor {
     ) -> Self {
         let focus = cx.focus_handle().tab_stop(true);
         window.focus(&focus, cx);
+        crate::ui::controls::keep_focus(&focus, window, cx);
         let editor = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
             editor

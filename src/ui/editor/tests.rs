@@ -1724,3 +1724,22 @@ fn a_picture_can_be_pinned(cx: &mut TestAppContext) {
     app.keys("cmd-p");
     assert!(app.status().unwrap().1);
 }
+
+/// A button can go away when it is pressed, and the focus with it. The keyboard has to work after that.
+#[gpui::test]
+fn no_button_takes_the_keyboard_with_it(cx: &mut TestAppContext) {
+    for steps in 1..60 {
+        let mut app = open(cx);
+        app.keys("r");
+        app.drag((50.0, 50.0), (150.0, 120.0));
+        for _ in 0..steps {
+            app.keys("tab");
+        }
+        press(app.cx, "enter");
+        // One of them closes the window.
+        if !app.cx.windows().is_empty() {
+            app.keys("escape ?");
+            assert!(app.read(|editor| editor.shows_keys), "after {steps}");
+        }
+    }
+}
