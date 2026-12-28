@@ -192,13 +192,17 @@ impl Awake {
             return format!("Awake until {clock}");
         }
         let left = until.duration_since(now).unwrap_or_default();
-        // The last minute counts as one.
-        let minutes = left.as_secs().div_ceil(60);
-        match (minutes / 60, minutes % 60) {
-            (0, minutes) => format!("Awake: {minutes} min left"),
-            (hours, 0) => format!("Awake: {hours} h left"),
-            (hours, minutes) => format!("Awake: {hours} h {minutes} min left"),
-        }
+        format!("Awake: {} left", left_text(left))
+    }
+}
+
+/// `1 h 5 min`. The last minute counts as one.
+pub fn left_text(left: Duration) -> String {
+    let minutes = left.as_secs().div_ceil(60);
+    match (minutes / 60, minutes % 60) {
+        (0, minutes) => format!("{minutes} min"),
+        (hours, 0) => format!("{hours} h"),
+        (hours, minutes) => format!("{hours} h {minutes} min"),
     }
 }
 

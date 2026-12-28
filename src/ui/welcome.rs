@@ -148,14 +148,21 @@ impl Welcome {
     }
 }
 
-pub const WIDTH: f32 = 720.0;
+pub const WIDTH: f32 = 960.0;
 
 /// How high the window opens. It then fits what it shows, so this only has to be near.
 pub fn height(outside: &Shared) -> f32 {
     let tray = if outside.has_tray() { 0.0 } else { 75.0 };
     let permission = if permission::is_needed() { 135.0 } else { 0.0 };
     let updates = if outside.has_updates() { 90.0 } else { 0.0 };
-    610.0 + tray + permission + updates
+    // Its font is wider, and what it says about shortcuts is longer. On Wayland, a window that grows only does so
+    // downwards, and could leave the screen.
+    let linux = if cfg!(target_os = "linux") {
+        100.0
+    } else {
+        0.0
+    };
+    510.0 + linux + tray + permission + updates
 }
 
 /// One thing to do before the first capture.

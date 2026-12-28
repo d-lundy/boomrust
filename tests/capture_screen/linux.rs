@@ -1651,6 +1651,8 @@ pub fn main() {
     if !has_wayland() {
         without_drivers();
     }
+    // The message at its end stays on the desktop.
+    super::tools::timer(&self::program());
     let _ = desktop.x11.connection.destroy_window(desktop.board.window);
     let _ = desktop.x11.finish();
 }

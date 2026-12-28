@@ -20,6 +20,7 @@ use crate::core::{
     search::{self, Program},
     settings::{Settings, Switch},
     shortcut::Then,
+    timer::{self, Span},
     units,
 };
 
@@ -38,14 +39,20 @@ enum Found {
     Result(String),
     Tool(&'static str, Request, &'static str),
     Program(Program),
+    Timer(Span, String),
 }
 
 impl Found {
+    fn timer(span: Span) -> Self {
+        Self::Timer(span, format!("Timer for {span}"))
+    }
+
     fn name(&self) -> &str {
         match self {
             Self::Result(text) => text,
             Self::Tool(name, ..) => name,
             Self::Program(program) => &program.name,
+            Self::Timer(_, name) => name,
         }
     }
 
@@ -54,6 +61,7 @@ impl Found {
             Self::Result(_) => icons::EQUALS,
             Self::Tool(.., icon) => icon,
             Self::Program(_) => icons::PROGRAM,
+            Self::Timer(..) => icons::TIMER,
         }
     }
 
@@ -61,6 +69,7 @@ impl Found {
     fn action(&self) -> &'static str {
         match self {
             Self::Result(_) => "Copy",
+            Self::Timer(..) => "Start",
             _ => "Open",
         }
     }
@@ -71,6 +80,7 @@ impl Found {
             Self::Result(text) => format!("The result is {text}"),
             Self::Tool(name, ..) => format!("{name}, {OWN}"),
             Self::Program(program) => program.name.clone(),
+            Self::Timer(_, name) => format!("{name}, {OWN}"),
         }
     }
 }
@@ -239,8 +249,16 @@ impl QuickSearch {
         let typed = self.search.read(cx).text().to_owned();
         let settings = self.outside.settings_file().load().settings;
         let programs = self.programs.iter().flatten().cloned().map(Found::Program);
+        // With this word, only the time counts. Without it, a timer is one tool among others.
+        let mut timers = Vec::new();
+        let mut usual = None;
+        if settings.timer {
+            timers = timer::typed(&typed);
+            usual = timers.is_empty().then(|| Found::timer(Span::DEFAULT));
+        }
         let mut found: Vec<_> = tools(&settings)
             .into_iter()
+            .chain(usual)
             .chain(programs)
             .filter_map(|found| Some((search::rank(found.name(), &typed)?, found)))
             .collect();
@@ -249,7 +267,9 @@ impl QuickSearch {
         let result = calculate(&typed).or_else(|| units::convert(&typed));
         let result = result.map(Found::Result);
         let found = found.into_iter().map(|(_, found)| found);
-        self.shown = result.into_iter().chain(found).take(MOST).collect();
+        let timers = timers.into_iter().map(Found::timer);
+        let shown = result.into_iter().chain(timers).chain(found);
+        self.shown = shown.take(MOST).collect();
         self.marked = self.marked.min(self.shown.len().saturating_sub(1));
         self.describe(cx);
     }
@@ -278,6 +298,11 @@ impl QuickSearch {
         let result = match found {
             Found::Result(text) => self.outside.copy_text(text),
             Found::Program(program) => self.outside.start_program(program),
+            Found::Timer(span, _) => {
+                let start = Request::Timer(timer::Wish::Start(*span));
+                self.outside.send(FromWindow::Do(start));
+                Ok(())
+            }
             Found::Tool(_, request, _) => {
                 self.outside.send(FromWindow::Do(request.clone()));
                 Ok(())
@@ -309,7 +334,7 @@ impl QuickSearch {
         } else {
             colors.quiet
         };
-        let own = matches!(found, Found::Tool(..)).then(|| {
+        let own = matches!(found, Found::Tool(..) | Found::Timer(..)).then(|| {
             div()
                 .flex_none()
                 .text_size(px(SMALL))
@@ -370,10 +395,10 @@ impl QuickSearch {
 
     fn bottom(&self, colors: Colors, cx: &mut Context<Self>) -> Div {
         let action = self.shown.get(self.marked).map_or("Open", Found::action);
-        let does = if action == "Copy" {
-            "copies the result"
-        } else {
-            "opens it"
+        let does = match action {
+            "Copy" => "copies the result",
+            "Start" => "starts it",
+            _ => "opens it",
         };
         let hint = format!("{} {does}, {} closes", symbols("enter"), symbols("escape"));
         let open = main_button("open", action, colors)
@@ -559,8 +584,8 @@ mod tests {
                 .unwrap();
         }
         let found = tools(&outside.settings_file().load().settings);
-        // Without this one, and with the settings.
-        assert_eq!(found.len(), Switch::TOOLS.len());
+        // Without this one and the timer, and with the settings.
+        assert_eq!(found.len(), Switch::TOOLS.len() - 1);
     }
 
     #[gpui::test]
@@ -571,6 +596,27 @@ mod tests {
         view.update(cx, |view, _| assert_eq!(view.shown[0].action(), "Copy"));
         keys(cx, "enter");
         assert_eq!(*outside.copied_text.borrow(), ["60"]);
+        assert!(cx.windows().is_empty());
+    }
+
+    #[gpui::test]
+    fn a_timer_is_started(cx: &mut TestAppContext) {
+        let (view, outside, cx) = open(cx);
+        cx.simulate_input("timer 25");
+        assert!(sees(cx, NOTHING), "the tool is off");
+        let on = Change::Switch(Switch::Timer, true);
+        outside.settings_file().save(&on).unwrap();
+        keys(cx, "backspace backspace backspace");
+        let all = names(&view, cx);
+        assert_eq!((all.len(), all[0].as_str()), (5, "Timer for 5 minutes"));
+        keys(cx, "backspace");
+        assert_eq!(names(&view, cx), ["Timer for 10 minutes"]);
+        cx.simulate_input("r 1h30m");
+        assert_eq!(names(&view, cx), ["Timer for 1 hour 30 minutes"]);
+        view.update(cx, |view, _| assert_eq!(view.shown[0].action(), "Start"));
+        keys(cx, "enter");
+        let request = Request::from_line("timer 1h30m").unwrap();
+        assert_eq!(*outside.sent.borrow(), [FromWindow::Do(request)]);
         assert!(cx.windows().is_empty());
     }
 

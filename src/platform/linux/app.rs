@@ -42,7 +42,7 @@ use crate::core::{
 use crate::platform::{
     awake, history, reader, recent,
     scroll::{self, Scroller},
-    updates,
+    timer, updates,
 };
 
 enum Capture {
@@ -154,6 +154,7 @@ pub fn run(after_restart: bool, request: Option<Request>) {
 
     use_looks(&loaded.settings);
     awake::start(AWAKE, &loaded.settings);
+    timer::start(TIMER);
     history::start(HISTORY);
     if system::has_wayland() {
         wayland::when_ended(events::quit);
@@ -199,6 +200,7 @@ fn use_switches(settings: &Settings) {
     use_looks(settings);
     explain_refused(use_tools(settings));
     awake::follow(settings);
+    timer::follow(settings);
     history::follow(settings);
 }
 
@@ -319,6 +321,7 @@ fn answer(request: Request) {
         Request::Capture(Then::Choose) => start_capture(),
         Request::Capture(then) => start_capture_for(then),
         Request::Awake(wish) => awake::answer(wish),
+        Request::Timer(wish) => timer::answer(wish),
         Request::History => show_history(Source::Copied),
         Request::Change => show_tool("change"),
         Request::Ports => show_tool("ports"),
@@ -384,7 +387,7 @@ fn show_waiting() {
             is_free.then(|| app.waiting.remove(0))
         })
     {
-        dialog::error(main_thread(), &title, &text);
+        dialog::error_soon(&title, &text);
     }
     updates::go_on();
 }
@@ -404,6 +407,7 @@ fn run_command_now(command: Command) {
         Command::Measure => after(MENU_FADE, || start_capture_for(Then::Measure)),
         Command::CopyText => after(MENU_FADE, || start_capture_for(Then::Text)),
         Command::Awake(wish) => awake::answer(wish),
+        Command::Timer(wish) => timer::answer(wish),
         Command::AwakeUntil => awake::until(settings().awake_until),
         Command::History => show_history(Source::Copied),
         Command::ChangeText => show_tool("change"),
@@ -439,8 +443,7 @@ fn run_command_now(command: Command) {
                 if path.exists() {
                     system::show_in_files(&path);
                 } else {
-                    dialog::error(
-                        main_thread(),
+                    dialog::error_soon(
                         "The file is gone",
                         "The last saved file was moved or deleted.",
                     );
@@ -806,7 +809,7 @@ fn trim(path: Option<PathBuf>) {
         Some(_) => None,
     };
     if let Some((title, text)) = problem {
-        dialog::error(main_thread(), title, text);
+        dialog::error_soon(title, text);
     } else if let (Some(path), Some(window)) = (path, open_window("trim")) {
         window.send(&ToWindow::Open(path));
     }
@@ -855,7 +858,7 @@ fn open_window(kind: &'static str) -> Option<WindowLink> {
             Some(window)
         }
         Err(reason) => {
-            dialog::error(main_thread(), "The window could not be opened", &reason);
+            dialog::error_soon("The window could not be opened", &reason);
             None
         }
     }
@@ -879,7 +882,7 @@ fn open_editor(ready: Option<WindowLink>, picture: Picture) {
             window.send_picture(picture);
             with_app(|app| app.windows.push((window, "editor")));
         }
-        Err(reason) => dialog::error(main_thread(), "The editor could not be opened", &reason),
+        Err(reason) => dialog::error_soon("The editor could not be opened", &reason),
     }
 }
 
@@ -1015,8 +1018,7 @@ fn restart() {
         .and_then(|program| Process::new(program).arg("--after-restart").spawn());
     match started {
         Ok(_) => quit(),
-        Err(error) => dialog::error(
-            main_thread(),
+        Err(error) => dialog::error_soon(
             "boomrust could not restart",
             &format!("Quit it and open it again.\n\n{}", files::reason(&error)),
         ),
@@ -1074,17 +1076,32 @@ const HISTORY: history::Host = history::Host {
     failed: |source, reason| say(source.trouble(), reason),
 };
 
+/// Shows what a tool has done. A countdown or a capture keeps its place on the screen, and the menu says it
+/// as well.
+fn tell_if_free(text: &str) {
+    if with_app(|app| matches!(app.capture, Capture::Idle)) == Some(true) {
+        tell(text);
+    }
+}
+
 const AWAKE: awake::Host = awake::Host {
     show: |awake| {
         with_app(|app| app.tray.show_awake(awake));
     },
-    tell: |text| {
-        // A countdown or a capture keeps its place on the screen. The icon says it as well.
-        if with_app(|app| matches!(app.capture, Capture::Idle)) == Some(true) {
-            tell(text);
-        }
-    },
+    tell: tell_if_free,
     failed: |reason| say("The computer can't be kept awake", reason),
+};
+
+const TIMER: timer::Host = timer::Host {
+    show: |timer| {
+        with_app(|app| app.tray.show_timer(timer));
+    },
+    tell: tell_if_free,
+    ring: |message| {
+        // Also without the sounds of captures. Nobody looks at the screen all the time.
+        system::play_alarm();
+        say("Time is up", message);
+    },
 };
 
 const UPDATES: updates::Host = updates::Host {
@@ -1103,7 +1120,11 @@ const UPDATES: updates::Host = updates::Host {
                 || app.windows.iter().any(|(_, kind)| !matches!(*kind, "settings" | "welcome"))
         });
         // A restart would also let the computer sleep, and forget what was copied.
-        is_busy != Some(false) || dialog::is_open() || awake::is_running() || history::has_unsaved()
+        is_busy != Some(false)
+            || dialog::is_open()
+            || awake::is_running()
+            || timer::is_running()
+            || history::has_unsaved()
     },
     show: |stage| {
         with_app(|app| {
@@ -1160,7 +1181,10 @@ fn tick(number: u32) {
             app.capture = Capture::Idle;
             return Some(then);
         }
-        app.notice = Notice::show(&format!("Capture in {left}"), app.notice.take());
+        app.notice = Some(Notice::show(
+            &format!("Capture in {left}"),
+            app.notice.take(),
+        ));
         app.capture = Capture::CountingDown(left - 1, then, number);
         after(1000, move || tick(number));
         None
@@ -1325,7 +1349,7 @@ fn selected(news: News, picture: Option<Picture>) {
         }
         // The user changed their mind.
         Ok(None) => {}
-        Err((title, reason)) => dialog::error(main_thread(), title, &reason),
+        Err((title, reason)) => dialog::error_soon(title, &reason),
     }
     // This moment can't be captured again, so go back to the selection.
     with_app(|app| {
@@ -1464,7 +1488,7 @@ fn start_recording(order: &Order) {
         Ok::<_, String>(())
     });
     if let Some(Err(reason)) = started {
-        dialog::error(main_thread(), "The recording could not start", &reason);
+        dialog::error_soon("The recording could not start", &reason);
     }
 }
 
@@ -1546,12 +1570,11 @@ fn recording_ended(number: u32) {
     let Some(running) = end_recording(number) else {
         return;
     };
-    let mt = main_thread();
     let path = system::recording_file();
     if is_complete(&path) {
         if let Some(reason) = running.problem {
             let text = format!("What was recorded until then is fine.\n\n{reason}");
-            dialog::error(mt, "The recording stopped early", &text);
+            dialog::error_soon("The recording stopped early", &text);
         }
         save_recording(&path);
     } else {
@@ -1559,7 +1582,7 @@ fn recording_ended(number: u32) {
         let reason = reason.unwrap_or_else(|| "GStreamer gave no reason.".into());
         // Nothing can play it.
         let _ = std::fs::remove_file(&path);
-        dialog::error(mt, "Nothing was recorded", &reason);
+        dialog::error_soon("Nothing was recorded", &reason);
     }
     if running.then_quit {
         quit();
@@ -1599,7 +1622,7 @@ fn save_recording(path: &Path) {
                 return;
             }
             Some(Err(reason)) => {
-                dialog::error(mt, "The recording could not be saved there", &reason);
+                dialog::error_soon("The recording could not be saved there", &reason);
             }
             None => {}
         }
@@ -1689,7 +1712,7 @@ fn scrolling_hint(text: &str) {
         if let Some(scrolling) = &mut app.scrolling {
             let before = scrolling.hint.take();
             if !text.is_empty() {
-                scrolling.hint = Notice::show(text, before);
+                scrolling.hint = Some(Notice::show(text, before));
             }
         }
     });
@@ -1755,7 +1778,7 @@ fn tell(text: &str) {
 fn show_notice(text: &str) -> Option<u32> {
     with_app(|app| {
         app.timer += 1;
-        app.notice = Notice::show(text, app.notice.take());
+        app.notice = Some(Notice::show(text, app.notice.take()));
         app.timer
     })
 }

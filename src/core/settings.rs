@@ -130,6 +130,7 @@ pub struct Settings {
     pub text_snippets: bool,
     pub system_monitor: bool,
     pub file_check: bool,
+    pub timer: bool,
     pub keep_awake: bool,
     /// Lets the display turn off while the computer is kept awake.
     pub display_sleeps: bool,
@@ -212,6 +213,7 @@ impl Default for Settings {
             text_snippets: false,
             system_monitor: false,
             file_check: false,
+            timer: false,
             keep_awake: false,
             display_sleeps: false,
             awake_until: Clock::default(),
@@ -327,6 +329,7 @@ pub enum Switch {
     ColorPicker,
     CopyText,
     FileCheck,
+    Timer,
     KeepAwake,
     ClipboardHistory,
     ChangeText,
@@ -342,7 +345,7 @@ pub enum Switch {
 impl Switch {
     /// The tools, in the order in which the user sees them: by name, so that none comes first for being
     /// more important.
-    pub const TOOLS: [Self; 14] = [
+    pub const TOOLS: [Self; 15] = [
         Self::ChangeText,
         Self::ClipboardHistory,
         Self::ColorPicker,
@@ -357,9 +360,10 @@ impl Switch {
         Self::Screenshots,
         Self::TextSnippets,
         Self::SystemMonitor,
+        Self::Timer,
     ];
 
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 32] = [
         Self::HighlightWindows,
         Self::Magnifier,
         Self::Pointer,
@@ -376,6 +380,7 @@ impl Switch {
         Self::ColorPicker,
         Self::CopyText,
         Self::FileCheck,
+        Self::Timer,
         Self::KeepAwake,
         Self::DisplaySleeps,
         Self::ClipboardHistory,
@@ -401,6 +406,7 @@ impl Switch {
             Self::ColorPicker => "Color Picker",
             Self::CopyText => "Copy Text",
             Self::FileCheck => "File Check",
+            Self::Timer => "Timer",
             Self::KeepAwake => "Keep Awake",
             Self::ClipboardHistory => "Clipboard History",
             Self::ChangeText => "Change Text",
@@ -442,6 +448,7 @@ impl Switch {
             Self::TextSnippets => ("toolbox", "text_snippets"),
             Self::SystemMonitor => ("toolbox", "system_monitor"),
             Self::FileCheck => ("toolbox", "file_check"),
+            Self::Timer => ("toolbox", "timer"),
             Self::KeepAwake => ("toolbox", "keep_awake"),
             Self::DisplaySleeps => ("awake", "display_sleeps"),
             Self::ClipboardHistory => ("toolbox", "clipboard_history"),
@@ -463,6 +470,7 @@ pub struct Tools {
     pub color_picker: bool,
     pub copy_text: bool,
     pub file_check: bool,
+    pub timer: bool,
     pub keep_awake: bool,
     pub clipboard_history: bool,
     pub change_text: bool,
@@ -476,7 +484,7 @@ pub struct Tools {
 
 impl Tools {
     pub fn any(self) -> bool {
-        self.have_shortcuts() || self.keep_awake || self.file_check
+        self.have_shortcuts() || self.keep_awake || self.file_check || self.timer
     }
 
     pub fn have_shortcuts(self) -> bool {
@@ -548,6 +556,7 @@ impl Settings {
             Switch::TextSnippets => self.text_snippets,
             Switch::SystemMonitor => self.system_monitor,
             Switch::FileCheck => self.file_check,
+            Switch::Timer => self.timer,
             Switch::KeepAwake => self.keep_awake,
             Switch::DisplaySleeps => self.display_sleeps,
             Switch::ClipboardHistory => self.clipboard_history,
@@ -584,6 +593,7 @@ impl Settings {
             Switch::TextSnippets => &mut self.text_snippets,
             Switch::SystemMonitor => &mut self.system_monitor,
             Switch::FileCheck => &mut self.file_check,
+            Switch::Timer => &mut self.timer,
             Switch::KeepAwake => &mut self.keep_awake,
             Switch::DisplaySleeps => &mut self.display_sleeps,
             Switch::ClipboardHistory => &mut self.clipboard_history,
@@ -679,6 +689,7 @@ impl Settings {
             color_picker: self.color_picker,
             copy_text: self.copy_text,
             file_check: self.file_check,
+            timer: self.timer,
             keep_awake: self.keep_awake,
             clipboard_history: self.clipboard_history,
             change_text: self.change_text,

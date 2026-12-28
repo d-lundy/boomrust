@@ -12,7 +12,8 @@ tool's page in Settings. The [command line](#command-line) can open all of them.
 | [Recording](#recording) | [Change Text](#change-text) | [System Monitor](#system-monitor) |
 | [Color Picker](#color-picker) | [Text Snippets](#text-snippets) | [Port Finder](#port-finder) |
 | [Screen Ruler](#screen-ruler) | [Convert Pictures](#convert-pictures) | [Keep Awake](#keep-awake) |
-| [Copy Text](#copy-text) | | [File Check](#file-check) |
+| [Copy Text](#copy-text) | | [Timer](#timer) |
+| | | [File Check](#file-check) |
 
 ## Screenshots
 
@@ -205,6 +206,14 @@ On a Mac you see only the programs that you started. Linux shows the others with
 Keeps the computer awake for an hour, for two, until a time of day such as 18:00, or until you stop it. Settings has the time
 of day for the menu, and the command line takes any: `boomrust awake 21:30`. The menu shows how long it still takes.
 
+## Timer
+
+Choose **Timer** in the menu, and for how long. For any other time, type `timer 25` in [Quick Search](#quick-search), or use the
+command line. The menu shows how long it still takes. When the time is up, you hear a sound, and a message stays until you close it.
+
+The timer doesn't keep the computer awake. If it is asleep at the end, the message comes when it wakes up. For a long timer, turn on
+[Keep Awake](#keep-awake) as well.
+
 ## Command line
 
 `boomrust --help` shows all commands. On a Mac, make the name known first:
@@ -223,6 +232,7 @@ boomrust text              # select an area to copy its text
 boomrust history           # show what you copied before
 boomrust awake 1h          # keep the computer awake for an hour, "off" stops it
 boomrust awake 18:00       # ... until six in the evening
+boomrust timer 25m         # say when 25 minutes are over, "off" stops it
 boomrust --help            # everything else
 ```
 

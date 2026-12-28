@@ -27,6 +27,7 @@ use crate::core::{
     mark,
     recording::time_text,
     settings::{Settings, Switch, Tools},
+    timer::{self, Span, Timer},
     update::Stage,
 };
 
@@ -50,6 +51,8 @@ pub enum Command {
     Ports,
     /// Compares a file with its SHA-256.
     Check,
+    /// Starts a timer, or stops it.
+    Timer(timer::Wish),
     /// Saves pictures in another format or size.
     Convert,
     /// Finds a program and starts it.
@@ -113,13 +116,9 @@ pub struct Tray {
     /// All that can be needed. Only those with a color are in the menu.
     colors: [IconMenuItem; Picked::MOST],
     contrast: MenuItem,
-    keep_awake: Submenu,
-    stop_awake: MenuItem,
+    keep_awake: Running,
     awake_until: MenuItem,
-    /// Between stopping and the lengths.
-    awake_line: PredefinedMenuItem,
-    /// Only while the computer is kept awake.
-    opening: RefCell<Option<Opening>>,
+    timer: Running,
     trim: MenuItem,
     last_saved: MenuItem,
     close_pins: MenuItem,
@@ -133,6 +132,45 @@ pub struct Tray {
     /// Only in the menu while there is something to say.
     update: MenuItem,
     has_update: Cell<bool>,
+}
+
+/// The menu of something that runs for a while. Meanwhile, it can be stopped there, and the title has the
+/// time that is left.
+struct Running {
+    menu: Submenu,
+    stop: MenuItem,
+    /// Below it.
+    line: PredefinedMenuItem,
+    /// Only while it runs.
+    opening: RefCell<Option<Opening>>,
+}
+
+impl Running {
+    fn new(menu: Submenu, stop: MenuItem) -> Self {
+        Self {
+            menu,
+            stop,
+            line: PredefinedMenuItem::separator(),
+            opening: RefCell::default(),
+        }
+    }
+
+    fn show(&self, runs: bool, title: impl Fn() -> String + 'static) {
+        self.menu.set_text(title());
+        let has_stop = self.opening.borrow().is_some();
+        // Without the entry, choosing a time again, turning the tool off or quitting stops it, too.
+        let _ = match (runs, has_stop) {
+            (true, false) => self.menu.insert_items(&[&self.stop, &self.line], 0),
+            (false, true) => self
+                .menu
+                .remove(&self.stop)
+                .and_then(|()| self.menu.remove(&self.line)),
+            _ => Ok(()),
+        };
+        let menu = self.menu.clone();
+        self.opening
+            .replace(runs.then(|| Opening::new(move || menu.set_text(title()))));
+    }
 }
 
 impl Tray {
@@ -165,7 +203,8 @@ impl Tray {
         let colors: [_; Picked::MOST] =
             std::array::from_fn(|_| IconMenuItem::new("", true, None, None));
         let contrast = item("");
-        let stop_awake = item("Stop");
+        let [stop_awake, stop_timer] = [item("Stop"), item("Stop")];
+        let spans = Span::USUAL.map(|span| (item(&span.to_string()), span));
         let awake_until = item("");
         let lengths = [
             (item("1 Hour"), Length::Hour),
@@ -198,6 +237,7 @@ impl Tray {
             (contrast.id().clone(), Command::CopyContrast),
             (awake_until.id().clone(), Command::AwakeUntil),
             (stop_awake.id().clone(), Command::Awake(Wish::Stop)),
+            (stop_timer.id().clone(), Command::Timer(timer::Wish::Stop)),
             (open.id().clone(), Command::OpenImage),
             (clipboard.id().clone(), Command::EditClipboard),
             (last_saved.id().clone(), Command::ShowLastSaved),
@@ -219,6 +259,11 @@ impl Tray {
         );
 
         commands.extend(
+            spans
+                .iter()
+                .map(|(item, span)| (item.id().clone(), Command::Timer(timer::Wish::Start(*span)))),
+        );
+        commands.extend(
             lengths
                 .iter()
                 .map(|(item, length)| (item.id().clone(), Command::Awake(Wish::Start(*length)))),
@@ -230,7 +275,7 @@ impl Tray {
                 .map(|(item, (switch, _))| (item.id().clone(), Command::Switch(switch))),
         );
 
-        let build = || -> tray_icon::menu::Result<[Submenu; 2]> {
+        let build = || -> tray_icon::menu::Result<[Submenu; 3]> {
             let more = Submenu::new("Screenshots", true);
             for (item, _) in &delays {
                 more.append(item)?;
@@ -247,9 +292,13 @@ impl Tray {
                 true,
                 &[&lengths[0].0, &lengths[1].0, &awake_until, &lengths[2].0],
             )?;
-            Ok([more, awake])
+            let timer = Submenu::new(timer::title(None, SystemTime::now()), true);
+            for (item, _) in &spans {
+                timer.append(item)?;
+            }
+            Ok([more, awake, timer])
         };
-        let [more, keep_awake] = build().map_err(|_| refused())?;
+        let [more, keep_awake, timer] = build().map_err(|_| refused())?;
         let menu = Menu::new();
         MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| {
             if let Some((_, command)) = commands.iter().find(|(id, _)| *id == event.id) {
@@ -284,11 +333,9 @@ impl Tray {
             last_colors,
             colors,
             contrast,
-            keep_awake,
-            stop_awake,
+            keep_awake: Running::new(keep_awake, stop_awake),
             awake_until,
-            awake_line: PredefinedMenuItem::separator(),
-            opening: RefCell::default(),
+            timer: Running::new(timer, stop_timer),
             trim,
             last_saved,
             close_pins,
@@ -333,26 +380,18 @@ impl Tray {
         }
     }
 
+    /// Shows how long the timer still runs, or that there is none.
+    pub fn show_timer(&self, timer: Option<Timer>) {
+        self.timer.show(timer.is_some(), move || {
+            timer::title(timer, SystemTime::now())
+        });
+    }
+
     /// Shows that the computer is kept awake, and in the menu for how long, or that it is not.
     pub fn show_awake(&self, awake: Option<Awake>) {
-        self.keep_awake
-            .set_text(awake::title(awake, SystemTime::now()));
-        let has_stop = self.opening.borrow().is_some();
-        // Without the entry, choosing a time again, turning the tool off or quitting stops it, too.
-        let _ = match (awake.is_some(), has_stop) {
-            (true, false) => self
-                .keep_awake
-                .insert_items(&[&self.stop_awake, &self.awake_line], 0),
-            (false, true) => self
-                .keep_awake
-                .remove(&self.stop_awake)
-                .and_then(|()| self.keep_awake.remove(&self.awake_line)),
-            _ => Ok(()),
-        };
-        let menu = self.keep_awake.clone();
-        self.opening.replace(
-            awake.map(|awake| Opening::new(move || menu.set_text(awake.title(SystemTime::now())))),
-        );
+        self.keep_awake.show(awake.is_some(), move || {
+            awake::title(awake, SystemTime::now())
+        });
         let _ = self.icon.set_icon_templated(Some(icon(awake.is_some())));
         let tip = match awake {
             Some(_) => "boomrust keeps this Mac awake",
@@ -398,11 +437,12 @@ impl Tray {
             (tools.convert_pictures, &self.convert),
             (tools.copy_text, &self.copy_text),
             (tools.file_check, &self.check),
-            (tools.keep_awake, &self.keep_awake),
+            (tools.keep_awake, &self.keep_awake.menu),
             (tools.port_finder, &self.ports),
             (tools.quick_search, &self.search),
             (tools.text_snippets, &self.snippets),
             (tools.system_monitor, &self.monitor),
+            (tools.timer, &self.timer.menu),
             (tools.recording, &self.record),
             (tools.screen_ruler, &self.measure),
             (tools.screenshots, &self.capture),

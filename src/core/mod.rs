@@ -40,6 +40,7 @@ pub mod snippets;
 pub mod style;
 pub mod text_edit;
 pub mod tiles;
+pub mod timer;
 pub mod trim;
 pub mod units;
 pub mod update;

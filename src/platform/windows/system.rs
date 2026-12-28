@@ -341,6 +341,18 @@ pub fn play_sound() {
     };
 }
 
+/// The one for the timer. Without such a sound, the usual one plays.
+pub fn play_alarm() {
+    // SAFETY: a constant name.
+    let _ = unsafe {
+        PlaySoundW(
+            w!("Notification.Looping.Alarm"),
+            None,
+            SND_ALIAS | SND_ASYNC | SND_SYSTEM,
+        )
+    };
+}
+
 /// Holds the path while the user's command runs.
 const PICTURE: &str = "BOOMRUST_PICTURE";
 

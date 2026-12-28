@@ -5,7 +5,7 @@ shows how to use it, [AGENTS.md](AGENTS.md) how to work on it, and [docs/design.
 
 ## Goal
 
-A small toolbox for everyday use on macOS, Windows and Linux. It has fourteen tools, and each can be turned on and off:
+A small toolbox for everyday use on macOS, Windows and Linux. It has fifteen tools, and each can be turned on and off:
 
 - **Screenshots:** capture a part of the screen, draw on it, copy, save or pin it.
 - **Recording:** record a part of the screen as a video.
@@ -20,6 +20,7 @@ A small toolbox for everyday use on macOS, Windows and Linux. It has fourteen to
 - **Text Snippets:** save texts that are needed often, and copy them.
 - **System Monitor:** see how busy the computer is, and with which programs.
 - **Clipboard History:** find, pin and copy again what was copied before.
+- **Timer:** say when the time is up.
 - **Keep Awake:** stop the computer from going to sleep, for a while or until the user stops it.
 
 What counts for all of it:
@@ -56,7 +57,7 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 ### Menu bar or taskbar
 
 - One copy runs at a time. Starting boomrust again does not add a second icon.
-- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, measure the screen, copy text, change copied text, convert pictures, check a file, show the open ports, open the quick search, show the text snippets, show the system monitor, show and clear what was copied, keep the computer awake, open an image, edit the image on the clipboard, turn common
+- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, measure the screen, copy text, change copied text, convert pictures, check a file, show the open ports, open the quick search, show the text snippets, show the system monitor, show and clear what was copied, start and stop a timer, keep the computer awake, open an image, edit the image on the clipboard, turn common
   options on and off, open Tools and Settings, and quit. What there is only for screenshots is in a menu of its own,
   **Screenshots**. It has only what the tools that are on can do. It can show the last saved file in Finder or Explorer, also after a restart.
 - On Linux, some desktops have no place for the icon. There, opening boomrust again shows Settings, and the command line
@@ -286,6 +287,18 @@ A selection or an edited picture can stay on top of all windows. It can be moved
   copied.
 - On a Mac, boomrust looks twice a second whether something was copied, because macOS tells nobody. On Windows and Linux, the
   system tells it. GNOME with Wayland does not let programs see that at all, and there the tool can't be turned on.
+
+### Timer
+
+- It is off at first. The menu offers 5, 10, 15, 30 and 60 minutes. Quick search and the command line take any time from a second to a
+  day: `timer 25`, `90s`, `1h30m`. A number alone means minutes. It has no shortcut.
+- One timer runs at a time. A new one takes its place.
+- While it runs, the menu shows the time that is left whenever it is opened. No clock runs for that.
+- At the end there is a sound, also if the sounds for captures are off, and a message that stays until the user closes it. During a
+  capture, the message waits.
+- The end is a time of day. If the computer sleeps then, the message comes when it wakes up, and says how late it is. The timer
+  does not keep the computer awake.
+- It ends with boomrust. While it runs, boomrust does not restart for an update by itself.
 
 ### Keep awake
 

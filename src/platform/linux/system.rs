@@ -116,12 +116,22 @@ pub fn open_page(address: &str) {
 
 /// Plays one of the desktop's own sounds, if it has them.
 pub fn play_sound() {
-    const FILE: &str = "/usr/share/sounds/freedesktop/stereo/screen-capture.oga";
-    thread::spawn(|| {
+    play("screen-capture");
+}
+
+/// The one for the timer.
+pub fn play_alarm() {
+    play("alarm-clock-elapsed");
+}
+
+/// The names are the same on all desktops.
+fn play(name: &'static str) {
+    thread::spawn(move || {
+        let file = format!("/usr/share/sounds/freedesktop/stereo/{name}.oga");
         for command in [
-            ["canberra-gtk-play", "-i", "screen-capture"].as_slice(),
-            &["pw-play", FILE],
-            &["paplay", FILE],
+            ["canberra-gtk-play", "-i", name].as_slice(),
+            &["pw-play", &file],
+            &["paplay", &file],
         ] {
             let done = Command::new(command[0])
                 .args(&command[1..])

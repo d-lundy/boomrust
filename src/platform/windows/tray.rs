@@ -40,6 +40,7 @@ use crate::core::{
     mark,
     recording::time_text,
     settings::{Settings, Switch, Tools},
+    timer::{self, Span, Timer},
     update::Stage,
 };
 
@@ -63,6 +64,8 @@ pub enum Command {
     Ports,
     /// Compares a file with its SHA-256.
     Check,
+    /// Starts a timer, or stops it.
+    Timer(timer::Wish),
     /// Saves pictures in another format or size.
     Convert,
     /// Finds a program and starts it.
@@ -112,6 +115,7 @@ pub struct Tray {
     /// Whether a page is being captured while the user scrolls.
     scrolls: Cell<bool>,
     awake: Cell<Option<Awake>>,
+    timer: Cell<Option<Timer>>,
     /// The time of day that the menu offers.
     awake_until: Cell<Clock>,
     colors: RefCell<Lines>,
@@ -134,6 +138,7 @@ impl Tray {
             recorded: Cell::default(),
             scrolls: Cell::default(),
             awake: Cell::default(),
+            timer: Cell::default(),
             awake_until: Cell::default(),
             colors: RefCell::default(),
             has_last_saved: Cell::default(),
@@ -213,6 +218,7 @@ impl Tray {
             is_recording: self.recorded.get().is_some(),
             scrolls: self.scrolls.get(),
             awake: self.awake.get(),
+            timer: self.timer.get(),
             awake_until: self.awake_until.get(),
             colors: self.colors.borrow().clone(),
             has_last_saved: self.has_last_saved.get(),
@@ -233,6 +239,11 @@ impl Tray {
     /// While a page is captured, the line for captures finishes that. The menu is made when it opens.
     pub fn show_scrolling(&self, scrolls: bool) {
         self.scrolls.set(scrolls);
+    }
+
+    /// The menu shows how long the timer still runs. It is made each time it opens.
+    pub fn show_timer(&self, timer: Option<Timer>) {
+        self.timer.set(timer);
     }
 
     /// Shows that the computer is kept awake, or that it is not.
@@ -294,6 +305,7 @@ pub struct Request {
     is_recording: bool,
     scrolls: bool,
     awake: Option<Awake>,
+    timer: Option<Timer>,
     awake_until: Clock,
     colors: Lines,
     has_last_saved: bool,
@@ -375,6 +387,7 @@ impl Request {
                 text_snippets,
                 system_monitor,
                 file_check,
+                timer,
                 keep_awake,
             } = self.tools;
             // One line for each tool, in the same order as in Settings.
@@ -428,6 +441,19 @@ impl Request {
             }
             if system_monitor {
                 add(menu, "System Mon&itor", MF_STRING, Command::Monitor);
+            }
+            if timer && let Ok(times) = CreatePopupMenu() {
+                if self.timer.is_some() {
+                    add(times, "&Stop", MF_STRING, Command::Timer(timer::Wish::Stop));
+                    let _ = AppendMenuW(times, MF_SEPARATOR, 0, None);
+                }
+                for span in Span::USUAL {
+                    let start = Command::Timer(timer::Wish::Start(span));
+                    add(times, &span.to_string(), MF_STRING, start);
+                }
+                let title = timer::title(self.timer, SystemTime::now()).replacen("er", "&er", 1);
+                let title = wide(title);
+                let _ = AppendMenuW(menu, MF_POPUP, times.0 as usize, PCWSTR(title.as_ptr()));
             }
             if recording {
                 let record = if self.is_recording {
@@ -601,6 +627,7 @@ mod tests {
             is_recording: false,
             scrolls: false,
             awake: None,
+            timer: None,
             awake_until: Clock::default(),
             colors: Lines {
                 colors: vec![("#FF0000".into(), [255, 0, 0]), ("#000000".into(), [0; 3])],

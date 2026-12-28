@@ -55,7 +55,16 @@ pub fn open_page(address: &str) {
 
 /// Plays one of the system's own sounds.
 pub fn play_sound() {
-    if let Some(sound) = NSSound::soundNamed(ns_string!("Pop")) {
+    play(ns_string!("Pop"));
+}
+
+/// The one for the timer.
+pub fn play_alarm() {
+    play(ns_string!("Glass"));
+}
+
+fn play(name: &NSString) {
+    if let Some(sound) = NSSound::soundNamed(name) {
         sound.play();
     }
 }

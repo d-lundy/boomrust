@@ -35,6 +35,14 @@ pub fn tell_history(entries: usize, pictures: usize) {
     }
 }
 
+/// Says that the time is up, for the test of the timer.
+pub fn tell_timer(message: &str) {
+    if enabled() {
+        let line = format!("timer: {message}\n");
+        eprint!("{}", line.as_str());
+    }
+}
+
 /// Says what runs for the tools, for the test that turns them on and off.
 pub fn tell_in_use(shortcuts: usize, listeners: usize) {
     if enabled() {

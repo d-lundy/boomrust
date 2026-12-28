@@ -8,14 +8,17 @@ use super::{
 };
 use crate::core::settings::{Settings, Switch};
 
+/// Next to each other in the first window, so that it fits on a laptop.
+const COLUMNS: usize = 3;
+
 /// What it does, in one sentence, and its sign.
 fn describe(tool: Switch) -> (&'static str, &'static str) {
     match tool {
-        Switch::Recording => ("Record a part of the screen as a video", icons::RECORD),
+        Switch::Recording => ("Record the screen as a video", icons::RECORD),
         Switch::ColorPicker => ("Copy any color on the screen", icons::PIPETTE),
         Switch::QuickSearch => ("Start programs, or calculate", icons::ROCKET),
         Switch::TextSnippets => ("Copy texts that you need often", icons::SNIPPET),
-        Switch::SystemMonitor => ("See what the computer is busy with", icons::ACTIVITY),
+        Switch::SystemMonitor => ("See how busy the computer is", icons::ACTIVITY),
         Switch::ScreenRuler => ("Measure anything on the screen", icons::RULER),
         Switch::CopyText => ("Copy text from the screen", icons::SCAN_TEXT),
         Switch::ChangeText => ("Sort lines, format JSON and more", icons::LETTERS),
@@ -23,12 +26,13 @@ fn describe(tool: Switch) -> (&'static str, &'static str) {
         Switch::PortFinder => ("See which program uses a port", icons::PORT),
         Switch::ClipboardHistory => ("Find what you copied before", icons::CLIPBOARD),
         Switch::FileCheck => ("Check a download's SHA-256", icons::FILE_CHECK),
-        Switch::KeepAwake => ("Stop the computer from going to sleep", icons::COFFEE),
+        Switch::Timer => ("Say when the time is up", icons::TIMER),
+        Switch::KeepAwake => ("Keep the computer from sleeping", icons::COFFEE),
         _ => ("Capture a part of the screen", icons::CAPTURE),
     }
 }
 
-/// With `is_wide`, two tools are next to each other. `no_history` says why the clipboard history
+/// With `is_wide`, there are several next to each other. `no_history` says why the clipboard history
 /// can't work here. `keys` are those of a tool, if it has some, and `set` gets the tool and whether it
 /// should be on.
 pub fn list<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static>(
@@ -76,16 +80,11 @@ pub fn list<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static>(
         return div().children(rows(all.into(), colors));
     }
     let mut all = all.into_iter();
-    let mut pairs = Vec::new();
-    while let Some(first) = all.next() {
-        let second = all.next().unwrap_or_else(|| div().into_any_element());
-        let half = |tool| div().flex_1().min_w_0().child(tool);
-        let pair = div().flex().items_center().gap(px(24.0));
-        pairs.push(
-            pair.child(half(first))
-                .child(half(second))
-                .into_any_element(),
-        );
+    let mut lines = Vec::new();
+    while all.len() > 0 {
+        let cells = [(); COLUMNS].map(|()| div().flex_1().min_w_0().children(all.next()));
+        let line = div().flex().items_center().gap(px(24.0)).children(cells);
+        lines.push(line.into_any_element());
     }
-    div().children(rows(pairs, colors))
+    div().children(rows(lines, colors))
 }

@@ -35,8 +35,18 @@ fn while_open<R>(run: impl FnOnce() -> R) -> R {
     result
 }
 
-/// Tells what went wrong. It does not wait for an answer.
+/// Tells what went wrong, while everything else goes on. The desktop may take long to show it.
+pub fn error_soon(title: &str, reason: &str) {
+    let (title, reason) = (title.to_owned(), reason.to_owned());
+    std::thread::spawn(move || show_error(&title, &reason));
+}
+
+/// The same for a process that ends right after it. It does not wait for the user.
 pub fn error(_: MainThread, title: &str, reason: &str) {
+    show_error(title, reason);
+}
+
+fn show_error(title: &str, reason: &str) {
     if notice::tell(title, reason) {
         return;
     }

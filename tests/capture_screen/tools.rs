@@ -521,3 +521,28 @@ pub fn keep_awake(program: &str, list: impl Fn(u32) -> (bool, bool)) {
     expect((false, false), "after a crash");
     println!("ok: the system lists boomrust while it keeps the computer awake, and not after that");
 }
+
+/// The first timer is stopped and the second one is replaced, so only the third one says something.
+pub fn timer(program: &str) {
+    let folder = tempfile::tempdir().unwrap();
+    let file = SettingsFile::new(folder.path().join("settings.toml"));
+    file.create().unwrap();
+    turn(&file, [false; WITH_SHORTCUTS.len()]);
+    file.save(&Change::Switch(Switch::Timer, true)).unwrap();
+    let (running, said) = start_and_hear(program, folder.path(), "timer: ");
+    let ask = |time: &str| {
+        let mut command = Command::new(program);
+        let command = command.args(["timer", time]);
+        let status = command.env("BOOMRUST_DATA", folder.path()).status();
+        assert!(status.unwrap().success());
+    };
+    // Until then, it may still start.
+    std::thread::sleep(Duration::from_secs(2));
+    for time in ["4s", "off", "5s", "6s"] {
+        ask(time);
+    }
+    let first = said.recv_timeout(Duration::from_secs(30));
+    assert_eq!(first, Ok("Your timer for 6 seconds is over.".into()));
+    drop(running);
+    println!("ok: only the last timer says that the time is up");
+}

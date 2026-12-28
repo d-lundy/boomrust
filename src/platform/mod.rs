@@ -10,6 +10,7 @@ pub mod history;
 pub mod reader;
 pub mod recent;
 pub mod scroll;
+mod timer;
 mod updates;
 
 pub use updates::exist as updates_exist;

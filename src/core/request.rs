@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{awake::Wish, settings::Switch, shortcut::Then};
+use super::{awake::Wish, settings::Switch, shortcut::Then, timer};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Request {
@@ -12,6 +12,8 @@ pub enum Request {
     Check,
     /// Keep the computer awake, or no longer.
     Awake(Wish),
+    /// Start a timer, or stop it.
+    Timer(timer::Wish),
     /// Edit this picture.
     Edit(PathBuf),
     /// Cut the beginning and the end off this video. Without one, off the last recording.
@@ -69,6 +71,7 @@ boomrust monitor             show what the computer is busy with
 boomrust check               see if a download is the right file
 boomrust awake               keep the computer awake, or stop it
 boomrust awake 1h            ... for 1 hour, also 2h, 18:00, on and off
+boomrust timer 10m           say when the time is up, also 90s, 1h30m and off
 boomrust open                choose a picture to edit
 boomrust settings            show Settings
 boomrust --version           print the version
@@ -101,6 +104,7 @@ boomrust monitor             show what the computer is busy with
 boomrust check               see if a download is the right file
 boomrust awake               keep the computer awake, or stop it
 boomrust awake 1h            ... for 1 hour, also 2h, 18:00, on and off
+boomrust timer 10m           say when the time is up, also 90s, 1h30m and off
 boomrust open                choose a picture to edit
 boomrust clipboard           edit the picture on the clipboard
 boomrust settings            show Settings
@@ -134,6 +138,10 @@ pub fn parse(arguments: &[String], folder: &Path) -> Result<Request, String> {
         ["awake", length] => Wish::from_key(length)
             .map(Request::Awake)
             .ok_or_else(|| format!("\"awake\" does not know {length}.")),
+        ["timer"] => Err("\"timer\" needs a time, for example 10m.".into()),
+        ["timer", ref time @ ..] => timer::Wish::from_key(&time.join(" "))
+            .map(Request::Timer)
+            .ok_or_else(|| format!("\"timer\" does not know {}.", time.join(" "))),
         #[cfg(target_os = "linux")]
         ["clipboard"] => Ok(Request::Clipboard),
         #[cfg(target_os = "linux")]
@@ -171,6 +179,7 @@ impl Request {
             Self::Trim(_) => Some(Switch::Recording),
             Self::Check => Some(Switch::FileCheck),
             Self::Awake(_) => Some(Switch::KeepAwake),
+            Self::Timer(_) => Some(Switch::Timer),
             Self::Edit(_) | Self::Open | Self::Recent => Some(Switch::Screenshots),
             #[cfg(target_os = "linux")]
             Self::Clipboard => Some(Switch::Screenshots),
@@ -191,6 +200,7 @@ impl Request {
         match self {
             Self::Capture(then) => format!("capture {}", then.key()),
             Self::Awake(wish) => format!("awake {}", wish.key()),
+            Self::Timer(wish) => format!("timer {}", wish.key()),
             Self::Edit(path) => {
                 format!("edit {}", super::message::escape(&path.to_string_lossy()))
             }
@@ -220,6 +230,7 @@ impl Request {
         Some(match line.split_once(' ').unwrap_or((line, "")) {
             ("capture", then) => Self::Capture(Then::from_key(then)?),
             ("awake", wish) => Self::Awake(Wish::from_key(wish)?),
+            ("timer", wish) => Self::Timer(timer::Wish::from_key(wish)?),
             ("edit", path) => Self::Edit(full(path)?),
             ("trim", "") => Self::Trim(None),
             ("trim", path) => Self::Trim(Some(full(path)?)),
@@ -281,6 +292,11 @@ mod tests {
         assert_eq!(ask("open"), Ok(Request::Open));
         assert_eq!(ask("check"), Ok(Request::Check));
         assert_eq!(Request::from_line("check"), Some(Request::Check));
+        assert_eq!(
+            ask("timer 10 min"),
+            Ok(Request::from_line("timer 10m").unwrap())
+        );
+        assert_eq!(ask("timer off"), Ok(Request::Timer(timer::Wish::Stop)));
         assert_eq!(ask("recent"), Ok(Request::Recent));
         assert_eq!(Request::from_line("recent"), Some(Request::Recent));
         assert_eq!(ask("settings"), Ok(Request::Settings));
@@ -295,6 +311,8 @@ mod tests {
             "awake 3h",
             "awake 25:00",
             "awake 1h 2h",
+            "timer",
+            "timer x",
             "",
         ] {
             assert!(ask(wrong).is_err(), "{wrong}");

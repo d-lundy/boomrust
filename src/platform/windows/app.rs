@@ -51,7 +51,7 @@ use crate::core::{
 use crate::platform::{
     awake, history, reader, recent,
     scroll::{self, Scroller},
-    updates,
+    timer, updates,
 };
 
 enum Capture {
@@ -188,6 +188,7 @@ pub fn run(after_restart: bool, request: Option<Request>) {
 
     use_looks(&loaded.settings);
     awake::start(AWAKE, &loaded.settings);
+    timer::start(TIMER);
     history::start(HISTORY);
 
     let bench = timing::bench_runs() > 0;
@@ -235,6 +236,7 @@ fn use_switches(settings: &Settings) {
     use_looks(settings);
     explain_refused(use_tools(settings));
     awake::follow(settings);
+    timer::follow(settings);
     history::follow(settings);
 }
 
@@ -351,6 +353,7 @@ fn answer(request: Request) {
         Request::Capture(Then::Choose) => start_capture(),
         Request::Capture(then) => start_capture_for(then),
         Request::Awake(wish) => awake::answer(wish),
+        Request::Timer(wish) => timer::answer(wish),
         Request::History => show_history(Source::Copied),
         Request::Change => show_tool("change"),
         Request::Ports => show_tool("ports"),
@@ -446,6 +449,7 @@ fn run_command_now(command: Command) {
         Command::Measure => after(MENU_FADE, || start_capture_for(Then::Measure)),
         Command::CopyText => after(MENU_FADE, || start_capture_for(Then::Text)),
         Command::Awake(wish) => awake::answer(wish),
+        Command::Timer(wish) => timer::answer(wish),
         Command::AwakeUntil => awake::until(settings().awake_until),
         Command::History => show_history(Source::Copied),
         Command::ChangeText => show_tool("change"),
@@ -1065,18 +1069,33 @@ const HISTORY: history::Host = history::Host {
     failed: |source, reason| say(source.trouble(), reason),
 };
 
+/// Shows what a tool has done. A countdown or a capture keeps its place on the screen, and the menu says it
+/// as well.
+fn tell_if_free(text: &str) {
+    if with_app(|app| matches!(app.capture, Capture::Idle)) == Some(true) {
+        let screen = capture::under_pointer();
+        tell(screen, text);
+    }
+}
+
 const AWAKE: awake::Host = awake::Host {
     show: |awake| {
         with_app(|app| app.tray.show_awake(awake));
     },
-    tell: |text| {
-        // A countdown or a capture keeps its place on the screen. The icon says it as well.
-        if with_app(|app| matches!(app.capture, Capture::Idle)) == Some(true) {
-            let screen = capture::under_pointer();
-            tell(screen, text);
-        }
-    },
+    tell: tell_if_free,
     failed: |reason| say("The computer can't be kept awake", reason),
+};
+
+const TIMER: timer::Host = timer::Host {
+    show: |timer| {
+        with_app(|app| app.tray.show_timer(timer));
+    },
+    tell: tell_if_free,
+    ring: |message| {
+        // Also without the sounds of captures. Nobody looks at the screen all the time.
+        system::play_alarm();
+        say("Time is up", message);
+    },
 };
 
 const UPDATES: updates::Host = updates::Host {
@@ -1095,7 +1114,11 @@ const UPDATES: updates::Host = updates::Host {
                 || app.windows.iter().any(|(_, kind)| !matches!(*kind, "settings" | "welcome"))
         });
         // A restart would also let the computer sleep, and forget what was copied.
-        is_busy != Some(false) || dialog::is_open() || awake::is_running() || history::has_unsaved()
+        is_busy != Some(false)
+            || dialog::is_open()
+            || awake::is_running()
+            || timer::is_running()
+            || history::has_unsaved()
     },
     show: |stage| {
         with_app(|app| {

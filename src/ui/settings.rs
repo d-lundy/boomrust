@@ -57,6 +57,7 @@ enum Tab {
     ColorPicker,
     CopyText,
     FileCheck,
+    Timer,
     KeepAwake,
     PortFinder,
     ConvertPictures,
@@ -72,7 +73,7 @@ enum Tab {
 }
 
 /// In the order of the list on the side: all tools together, each tool, and what is for several.
-const TABS: [(Tab, &str, &str); 18] = [
+const TABS: [(Tab, &str, &str); 19] = [
     (Tab::Tools, "Tools", icons::TOOLS),
     (Tab::ChangeText, "Change Text", icons::LETTERS),
     (Tab::ClipboardHistory, "Clipboard History", icons::CLIPBOARD),
@@ -85,6 +86,7 @@ const TABS: [(Tab, &str, &str); 18] = [
     (Tab::QuickSearch, "Quick Search", icons::ROCKET),
     (Tab::TextSnippets, "Text Snippets", icons::SNIPPET),
     (Tab::SystemMonitor, "System Monitor", icons::ACTIVITY),
+    (Tab::Timer, "Timer", icons::TIMER),
     (Tab::Recording, "Recording", icons::RECORD),
     (Tab::ScreenRuler, "Screen Ruler", icons::RULER),
     (Tab::Screenshots, "Screenshots", icons::CAPTURE),
@@ -120,6 +122,7 @@ impl Tab {
             Self::SystemMonitor => tools.system_monitor,
             Self::ClipboardHistory => tools.clipboard_history,
             Self::FileCheck => tools.file_check,
+            Self::Timer => tools.timer,
             Self::KeepAwake => tools.keep_awake,
             Self::Shortcuts => tools.have_shortcuts(),
             Self::Saving => tools.saves(),
@@ -951,6 +954,36 @@ impl SettingsWindow {
         sections
     }
 
+    /// How to start a timer, and what happens at its end.
+    fn timer(&self, colors: Colors, cx: &mut Context<Self>) -> Vec<Div> {
+        let all = self.confirmations("Say when it starts and stops", colors, cx);
+        let mut sections: Vec<_> = rows(all.into_iter().collect(), colors).collect();
+        let start = if self.outside.has_tray() {
+            format!(
+                "Choose Timer in the {}, and for how long. ",
+                words::TRAY_MENU
+            )
+        } else {
+            String::new()
+        };
+        let search = if self.settings.quick_search {
+            " In Quick Search, type “timer 25”."
+        } else {
+            ""
+        };
+        let help = format!(
+            "{start}The command “boomrust timer 25m” takes any time up to a day, also “90s” and “1h30m”.{search}"
+        );
+        let end = format!(
+            "When the time is up, you hear a sound, and a message stays until you close it. If this {} is \
+             asleep then, it comes as soon as it wakes up. The timer ends when you quit boomrust.",
+            words::COMPUTER
+        );
+        let texts = explain([("timer-help", help), ("timer-end", end)], colors);
+        sections.push(texts.pt(px(12.0)));
+        sections
+    }
+
     /// For tools that save nothing. With others, this is on the page for saving, and counts for all.
     fn confirmations(
         &self,
@@ -1200,6 +1233,7 @@ impl Render for SettingsWindow {
             Tab::CopyText => sections.extend(self.copy_text(colors, cx)),
             Tab::ClipboardHistory => sections.extend(self.clipboard_history(colors, cx)),
             Tab::FileCheck => sections.push(self.file_check(colors)),
+            Tab::Timer => sections.extend(self.timer(colors, cx)),
             Tab::KeepAwake => sections.extend(self.keep_awake(colors, cx)),
             Tab::General => {
                 let mut all = vec![

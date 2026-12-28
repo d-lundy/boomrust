@@ -25,6 +25,7 @@ use crate::core::{
     picture::Picture,
     recording::time_text,
     settings::{Settings, Switch, Tools},
+    timer::{self, Span, Timer},
     update::Stage,
 };
 
@@ -48,6 +49,8 @@ pub enum Command {
     Ports,
     /// Compares a file with its SHA-256.
     Check,
+    /// Starts a timer, or stops it.
+    Timer(timer::Wish),
     /// Saves pictures in another format or size.
     Convert,
     /// Finds a program and starts it.
@@ -109,6 +112,8 @@ struct State {
     scrolls: bool,
     /// While the computer is kept awake.
     awake: Option<Awake>,
+    /// While a timer runs.
+    timer: Option<Timer>,
     /// The time of day that the menu offers.
     awake_until: Clock,
     colors: Lines,
@@ -237,6 +242,15 @@ fn entries(state: &State) -> Vec<Entry> {
     ];
     awake.extend([hour, hours, until, endless]);
     let awake_title = awake::title(state.awake, SystemTime::now()).replacen("wake", "_wake", 1);
+    let mut timer = vec![
+        Entry::new("_Stop", Command::Timer(timer::Wish::Stop)).shown(state.timer.is_some()),
+        line().shown(state.timer.is_some()),
+    ];
+    timer.extend(
+        Span::USUAL
+            .map(|span| Entry::new(span.to_string(), Command::Timer(timer::Wish::Start(span)))),
+    );
+    let timer_title = timer::title(state.timer, SystemTime::now()).replacen("er", "_er", 1);
     let Tools {
         screenshots,
         recent_captures,
@@ -252,6 +266,7 @@ fn entries(state: &State) -> Vec<Entry> {
         text_snippets,
         system_monitor,
         file_check,
+        timer: has_timer,
         keep_awake,
     } = state.tools;
     let numbered = (0..).zip(&state.colors.colors);
@@ -293,6 +308,7 @@ fn entries(state: &State) -> Vec<Entry> {
         Entry::new("Q_uick Search", Command::Search).shown(quick_search),
         Entry::new("Text S_nippets", Command::Snippets).shown(text_snippets),
         Entry::new("System Mon_itor", Command::Monitor).shown(system_monitor),
+        Entry::menu(timer_title, timer).shown(has_timer),
         Entry::new(record, Command::Record)
             .usable(!state.scrolls)
             .shown(recording),
@@ -514,11 +530,13 @@ impl Menu {
         Vec::new()
     }
 
-    /// Every change is announced, so the panel's copy is never old. Only the time that the computer stays
-    /// awake is not, because nothing here runs like a clock.
+    /// Every change is announced, so the panel's copy is never old. Only the time that is left is not,
+    /// because nothing here runs like a clock.
     fn about_to_show(&self, number: i32) -> bool {
         let mut state = read(&self.state);
-        let is_old = number == 0 && state.awake.is_some_and(|awake| awake.until().is_some());
+        let runs =
+            state.timer.is_some() || state.awake.is_some_and(|awake| awake.until().is_some());
+        let is_old = number == 0 && runs;
         if is_old {
             state.revision += 1;
         }
@@ -619,6 +637,11 @@ impl Tray {
     /// While a page is captured, the line for captures finishes that.
     pub fn show_scrolling(&self, scrolls: bool) {
         self.change(|state| state.scrolls = scrolls);
+    }
+
+    /// Shows how long the timer still runs, or that there is none.
+    pub fn show_timer(&self, timer: Option<Timer>) {
+        self.change(|state| state.timer = timer);
     }
 
     /// Shows that the computer is kept awake, and in the menu for how long, or that it is not.
@@ -765,6 +788,7 @@ mod tests {
         text_snippets: true,
         system_monitor: true,
         file_check: true,
+        timer: true,
         keep_awake: true,
     };
 
@@ -785,7 +809,8 @@ mod tests {
             text_snippets,
             system_monitor,
             file_check,
-        ]: [bool; 14]|
+            timer,
+        ]: [bool; 15]|
          -> Vec<String> {
             let state = State {
                 tools: Tools {
@@ -804,6 +829,7 @@ mod tests {
                     text_snippets,
                     system_monitor,
                     file_check,
+                    timer,
                 },
                 ..State::default()
             };
@@ -816,13 +842,13 @@ mod tests {
             shown.map(|entry| entry.title.replace('_', "")).collect()
         };
         assert_eq!(
-            shown([false; 14]),
+            shown([false; 15]),
             ["Tools…", "Settings…", "", "Quit boomrust"]
         );
         assert_eq!(
             shown([
                 false, true, false, false, false, false, false, false, false, false, false, false,
-                false, false
+                false, false, false
             ]),
             [
                 "Record",
@@ -839,7 +865,7 @@ mod tests {
         assert_eq!(
             shown([
                 false, false, true, true, true, true, true, true, true, true, true, true, true,
-                true
+                true, true
             ]),
             [
                 "Change Copied Text",
@@ -853,6 +879,7 @@ mod tests {
                 "Quick Search",
                 "Text Snippets",
                 "System Monitor",
+                "Timer",
                 "Measure the Screen",
                 "",
                 "Clear Clipboard History",
@@ -867,11 +894,11 @@ mod tests {
         assert!(
             !shown([
                 true, false, false, false, false, false, false, false, false, false, false, false,
-                false, false
+                false, false, false
             ])
             .contains(&"Record".into())
         );
-        assert_eq!(shown([true; 14]).len(), 26);
+        assert_eq!(shown([true; 15]).len(), 27);
     }
 
     #[test]
@@ -883,22 +910,22 @@ mod tests {
         };
         let title = |number| find(entries(&state), number).map(|entry| entry.title.into_owned());
         assert_eq!(title(2), Some("Clipboard _History".into()));
-        assert_eq!(title(12), Some("_Record".into()));
-        assert_eq!(title(14), Some("_Capture".into()));
-        assert_eq!(title(2003), Some("Capture After _10 Seconds".into()));
-        assert_eq!(title(2013), Some("Play Sound".into()));
+        assert_eq!(title(13), Some("_Record".into()));
+        assert_eq!(title(15), Some("_Capture".into()));
+        assert_eq!(title(2103), Some("Capture After _10 Seconds".into()));
+        assert_eq!(title(2113), Some("Play Sound".into()));
         for wrong in [
             0,
             -1,
-            25,
-            28,
+            26,
+            29,
             701,
             702,
             707,
-            1401,
-            1701,
-            2000,
-            2014,
+            1501,
+            1801,
+            2100,
+            2114,
             i32::MIN,
             i32::MAX,
         ] {
@@ -908,18 +935,18 @@ mod tests {
             recorded: Some(3),
             ..state.clone()
         };
-        assert_eq!(entries(&recording)[11].title, "Stop _Recording");
-        assert!(!entries(&recording)[13].is_usable);
+        assert_eq!(entries(&recording)[12].title, "Stop _Recording");
+        assert!(!entries(&recording)[14].is_usable);
         let scrolling = State {
             scrolls: true,
             ..state.clone()
         };
-        assert!(!entries(&scrolling)[11].is_usable);
-        let finish = &entries(&scrolling)[13];
+        assert!(!entries(&scrolling)[12].is_usable);
+        let finish = &entries(&scrolling)[14];
         assert!(finish.is_usable && finish.title == "_Finish Scrolling");
         let all = Entry::menu("boomrust", entries(&state));
         let (_, _, lines) = layout(0, &all, -1);
-        assert_eq!(lines.len(), 26);
+        assert_eq!(lines.len(), 27);
         let (_, _, lines) = layout(0, &all, 0);
         assert!(lines.is_empty());
         assert_eq!(title(7), Some("Keep A_wake".into()));
@@ -950,10 +977,10 @@ mod tests {
             ..state.clone()
         };
         let command = |number| find(entries(&update), number).and_then(|entry| entry.command);
-        assert_eq!(command(25), Some(Command::Update));
-        assert_eq!(command(27), Some(Command::Quit));
+        assert_eq!(command(26), Some(Command::Update));
+        assert_eq!(command(28), Some(Command::Quit));
         let look = |state, number| find(entries(state), number).unwrap().look();
-        for not_usable in [17, 21] {
+        for not_usable in [18, 22] {
             let look = look(&state, not_usable);
             assert_eq!(look.get("enabled"), Some(&OwnedVariant::from(false)));
         }
@@ -970,14 +997,14 @@ mod tests {
             ..State::default()
         };
         let entry = |number| find(entries(&state), number);
-        assert_eq!(entry(17).unwrap().title, "Last C_olors");
+        assert_eq!(entry(18).unwrap().title, "Last C_olors");
         let command = |number| entry(number).and_then(|entry| entry.command);
-        assert_eq!(command(1702), Some(Command::CopyColor(1)));
-        assert_eq!(command(1704), Some(Command::CopyContrast));
-        assert_eq!(command(1705), None);
-        let look = entry(1701).unwrap().look();
+        assert_eq!(command(1802), Some(Command::CopyColor(1)));
+        assert_eq!(command(1804), Some(Command::CopyContrast));
+        assert_eq!(command(1805), None);
+        let look = entry(1801).unwrap().look();
         let picture = Vec::<u8>::try_from(look["icon-data"].try_clone().unwrap()).unwrap();
         assert!(picture.starts_with(b"\x89PNG"));
-        assert!(!entry(1704).unwrap().look().contains_key("icon-data"));
+        assert!(!entry(1804).unwrap().look().contains_key("icon-data"));
     }
 }

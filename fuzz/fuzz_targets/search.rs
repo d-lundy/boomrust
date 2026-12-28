@@ -1,7 +1,7 @@
 //! What is typed in quick search or pasted in the file check, and the files that describe programs on Linux. No text breaks it.
 #![no_main]
 
-use boomrust_fuzz::core::{calculator, checksum, desktop_entry, search, units};
+use boomrust_fuzz::core::{calculator, checksum, desktop_entry, search, timer, units};
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|input: (&str, &str)| {
@@ -10,6 +10,7 @@ fuzz_target!(|input: (&str, &str)| {
         assert!(result.parse::<f64>().unwrap().is_finite());
     }
     let _ = units::convert(typed);
+    let _ = timer::typed(typed);
     if let Some(Ok(sum)) = checksum::expected(text, typed) {
         assert_eq!(sum.len(), 64);
     }
