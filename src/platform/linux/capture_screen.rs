@@ -14,6 +14,7 @@ use crate::{
         geometry::Area,
         parts::parts_at,
         picture::Picture,
+        ruler::{self, size_text},
         selection::{self, PixelRect, PointRect},
         settings::Switch,
         shortcut::Then,
@@ -40,6 +41,8 @@ const HOVER: Color = [0x48, 0x48, 0x4d];
 const TEXT: Color = [0xf4, 0xf4, 0xf6];
 const ACCENT: Color = [0x2f, 0x6f, 0xeb];
 const FOCUS: Color = [0x7d, 0xb0, 0xff];
+/// The ruler, and the pixel in the middle of the magnifier.
+const RED: Color = [255, 51, 51];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -60,6 +63,8 @@ pub enum Outcome {
     Text(PixelRect),
     /// Copy the color of one pixel.
     Color(Color),
+    /// How large something is.
+    Measure(PixelRect),
     /// The user turned this on or off. The capture goes on.
     Switched(Switch, bool),
 }
@@ -115,6 +120,8 @@ pub struct Options {
     pub then: Then,
     /// How a color is written.
     pub colors: ColorFormat,
+    /// How many pixels the ruler counts as one.
+    pub ruler_scale: f64,
     /// The area that was selected last time on this display.
     pub last: Option<PixelRect>,
 }
@@ -200,6 +207,8 @@ const BUTTONS: [Button; 7] = [
 /// Where the magnifier is, the pixel in its middle, and its color.
 type Magnified = (Area, (i32, i32), Color);
 
+type Room = (PixelRect, [PixelRect; 6]);
+
 pub struct CaptureScreen {
     shot: Shot,
     options: Options,
@@ -215,6 +224,8 @@ pub struct CaptureScreen {
     /// While Space is down, a drag moves the whole selection.
     holds_space: bool,
     selection: Option<PixelRect>,
+    /// What the ruler measures around the pointer, and the lines that show it.
+    room: Option<Room>,
     parts: Parts,
     hint: (Area, String),
     label: Option<(Area, String)>,
@@ -276,10 +287,15 @@ impl CaptureScreen {
             words.push_str("        W  windows");
         }
         words.push_str("        M  magnifier        Esc  cancel");
-        let is_picking = options.then == Then::Color;
+        let is_picking = options.then.looks_at_pixels();
         if is_picking {
-            words =
-                "Click to copy the color        ← ↑ ↓ →  by one pixel        Esc  cancel".into();
+            words = match options.then {
+                Then::Measure => {
+                    "Click to copy the size, or drag over something        ← ↑ ↓ →  by one pixel        Esc  cancel"
+                }
+                _ => "Click to copy the color        ← ↑ ↓ →  by one pixel        Esc  cancel",
+            }
+            .into();
         }
         let (width, height) = (
             f64::from(shot.picture.width),
@@ -306,6 +322,7 @@ impl CaptureScreen {
             pointer: (-1.0, -1.0),
             holds_space: false,
             selection: None,
+            room: None,
             parts: Parts::default(),
             hint: (hint, words),
             label: None,
@@ -436,15 +453,27 @@ impl CaptureScreen {
         self.outcomes.push(outcome);
     }
 
-    /// Whether a click takes a color instead of an area.
+    /// Whether a click is about the pixel under the pointer, not about a window.
     fn is_picking(&self) -> bool {
-        self.options.then == Then::Color
+        self.options.then.looks_at_pixels()
     }
 
-    /// Copies the color under the pointer.
+    /// Copies the color under the pointer, or the size of what is there.
     fn pick(&mut self) {
+        if self.options.then == Then::Measure {
+            let area = self.selection.or(self.room.map(|(room, _)| room));
+            return area.map_or((), |area| self.finish(Outcome::Measure(area)));
+        }
         if let Some((color, _)) = self.color_at(self.pointer) {
             self.finish(Outcome::Color(color));
+        }
+    }
+
+    /// The size of an area as it is shown.
+    fn size_of(&self, area: PixelRect) -> String {
+        match self.options.then {
+            Then::Measure => size_text(area, self.options.ruler_scale),
+            _ => area.label(),
         }
     }
 
@@ -457,6 +486,7 @@ impl CaptureScreen {
             Then::Both => Outcome::CopyAndSave,
             Then::Record => Outcome::Record,
             Then::Text => Outcome::Text,
+            Then::Measure => Outcome::Measure,
             // Then nothing can be selected.
             Then::Color => return,
         });
@@ -471,7 +501,8 @@ impl CaptureScreen {
         // The keys belong to different tools, too.
         let is_possible = match (outcome, self.options.then) {
             (Outcome::Text(_), then) => then == Then::Text,
-            (_, Then::Text) => false,
+            (Outcome::Measure(_), then) => then == Then::Measure,
+            (_, Then::Text | Then::Measure) => false,
             (Outcome::Record(_), _) => self.options.can_record,
             (Outcome::Scroll(_), then) => self.options.can_scroll && then != Then::Record,
             (_, then) => then != Then::Record,
@@ -503,7 +534,7 @@ impl CaptureScreen {
 
     /// With the button down.
     fn mouse_dragged(&mut self, end: (f64, f64)) {
-        if self.is_picking() {
+        if self.options.then == Then::Color {
             return self.point_at(end);
         }
         let start = match self.press {
@@ -533,8 +564,10 @@ impl CaptureScreen {
     fn mouse_up(&mut self) {
         let press = std::mem::replace(&mut self.press, Press::Up);
         if self.is_picking() {
-            if !matches!(press, Press::Up) {
-                self.pick();
+            match press {
+                Press::Click(_) => self.pick(),
+                Press::Drag(_) => self.selected(),
+                Press::Up | Press::Button(_) => {}
             }
             return;
         }
@@ -752,7 +785,7 @@ impl CaptureScreen {
             self.changed.push(self.hint.0);
         }
         let label = area.map(|area| {
-            let text = area.label();
+            let text = self.size_of(area);
             let letters = (LABEL_FONT_SIZE * self.scale) as f32;
             let size = (
                 f64::from(self.letters.measure(&text, letters, false)) + 12.0 * self.scale,
@@ -823,6 +856,15 @@ impl CaptureScreen {
             self.changed.extend(mark);
         }
 
+        let measures = self.options.then == Then::Measure && on_screen && !dragging;
+        let room = measures.then(|| self.room_at(at)).flatten();
+        let old = std::mem::replace(&mut self.room, room);
+        if old != room {
+            for (_, lines) in [old, room].into_iter().flatten() {
+                self.changed.extend(lines.map(area_of));
+            }
+        }
+
         let magnify = self.magnifies && on_screen && choosing;
         let magnifier = magnify.then(|| self.color_at(at)).flatten();
         let magnifier = magnifier.map(|(color, (x, y))| {
@@ -860,6 +902,14 @@ impl CaptureScreen {
         }
         let (x, y) = (at.0 as u32, at.1 as u32);
         Some((self.shot.picture.color(x, y)?, (x, y)))
+    }
+
+    /// The room around a point, and the lines that show it.
+    fn room_at(&self, at: (f64, f64)) -> Option<Room> {
+        let pixel = (at.0 as u32, at.1 as u32);
+        let room = ruler::room_at(pixel, self.pixels, |area| self.shot.part(area).ok())?;
+        let lines = ruler::lines(room, pixel, self.scale, self.pixels);
+        Some((room, lines))
     }
 
     /// The part of a window that a click would take, if Alt is down. Where the desktop does not
@@ -926,7 +976,7 @@ impl CaptureScreen {
     /// Draws everything inside `part`, for windows that forget what was there.
     pub fn draw(&mut self, frame: &mut Frame, part: Area) {
         if self.is_picking() {
-            // A color is picked from the screen as it is.
+            // Pixels are shown as they are.
             frame.copy(&self.shot.picture, part);
         } else {
             frame.copy_dimmed(&self.shot.picture, part, LIGHT);
@@ -934,7 +984,17 @@ impl CaptureScreen {
         if let Some(area) = self.selection.map(area_of) {
             frame.copy(&self.shot.picture, area.intersect(part));
             let line = self.px(1.0).max(1);
-            frame.border(area.grow(line), line, WHITE, part);
+            // White could not be seen on a screen that is not darker.
+            let color = match self.options.then {
+                Then::Measure => RED,
+                _ => WHITE,
+            };
+            frame.border(area.grow(line), line, color, part);
+        }
+        if let Some((_, lines)) = self.room {
+            for line in lines {
+                frame.fill(area_of(line).intersect(part), RED);
+            }
         }
         if let Some(mark) = self.window_mark {
             frame.tint(mark.intersect(part), ACCENT, 0.22);
@@ -1010,12 +1070,18 @@ impl CaptureScreen {
             place.left + (half + 1) * zoom,
             place.top + (half + 1) * zoom,
         );
-        frame.border(middle.grow(line), line, [255, 51, 51], part);
+        frame.border(middle.grow(line), line, RED, part);
         let words = Area {
             top: place.top + side,
             ..place
         };
-        let text = self.options.colors.write_short(color);
+        let measured = (self.options.then == Then::Measure)
+            .then(|| self.selection.or(self.room.map(|(room, _)| room)))
+            .flatten();
+        let text = match measured {
+            Some(area) => self.size_of(area),
+            None => self.options.colors.write_short(color),
+        };
         let font = ((LABEL_FONT_SIZE * self.scale) as f32, false);
         self.letters.write(frame, words, &text, font, WHITE, part);
         frame.border(place, line, WHITE, part);

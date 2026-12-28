@@ -24,6 +24,7 @@ use crate::core::{
     last_areas::LastAreas,
     message::{self, read_line},
     picture::Picture,
+    ruler::size_text,
     selection::{PixelRect, PointRect},
     settings::{self, Change, Settings, color_text},
     shortcut::Then,
@@ -56,6 +57,8 @@ pub enum News {
     Selected,
     SettingsChanged,
     Color(Color),
+    /// What the ruler found, as it is copied.
+    Measured(String),
     Record(Order),
     Scroll(Order),
     /// A picture follows. This is its place on the desktop, and the scale there.
@@ -107,6 +110,7 @@ impl News {
             Self::Selected => "selected".into(),
             Self::SettingsChanged => "settings-changed".into(),
             Self::Color(color) => format!("color {}", color_text(*color)),
+            Self::Measured(size) => format!("measured {size}"),
             Self::Wish(wish, place, scale) => {
                 let name = WISHES.iter().find(|(known, _)| known == wish);
                 let name = name.map_or("", |(_, name)| name);
@@ -124,6 +128,7 @@ impl News {
             ("selected", "") => Self::Selected,
             ("settings-changed", "") => Self::SettingsChanged,
             ("color", color) => Self::Color(settings::color(color)?),
+            ("measured", size) if !size.is_empty() => Self::Measured(size.into()),
             ("failed", reason) => Self::Failed(reason.into()),
             ("record", order) => Self::Record(Order::from_line(order)?),
             ("scroll", order) => Self::Scroll(Order::from_line(order)?),
@@ -177,6 +182,11 @@ fn select(then: Then) -> Result<(), String> {
         let (wish, area) = match outcome {
             Outcome::Color(color) => {
                 say(&News::Color(color));
+                return Ok(());
+            }
+            Outcome::Measure(area) => {
+                let scale = settings.ruler_scale(shot.display.scale);
+                say(&News::Measured(size_text(area, scale)));
                 return Ok(());
             }
             Outcome::Copy(area) => (Wish::Copy, area),
@@ -247,6 +257,7 @@ fn options(settings: &Settings, then: Then, last: Option<PixelRect>, shot: &Shot
         can_scroll: settings.scrolling,
         then,
         colors: settings.copies_colors_as(),
+        ruler_scale: settings.ruler_scale(shot.display.scale),
         // The display may have another size now.
         last: last.filter(|area| area.is_inside(shot.pixels())),
     }
@@ -380,6 +391,7 @@ mod tests {
             News::Selected,
             News::SettingsChanged,
             News::Color([1, 2, 255]),
+            News::Measured("12 × 34.5".into()),
             News::Failed("No screen.".into()),
         ] {
             assert_eq!(News::from_line(&news.to_line()), Some(news));

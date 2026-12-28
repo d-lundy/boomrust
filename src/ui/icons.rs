@@ -202,6 +202,14 @@ pub const DELETE: &str = lines!(
     r#"<path d="M3 6h18"/>"#
     r#"<path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>"#
 );
+/// `ruler-dimension-line`, without the lower line
+pub const RULER: &str = lines!(
+    r#"<rect width="20" height="10" x="2" y="7" rx="2"/>"#
+    r#"<path d="M6 7v4"/>"#
+    r#"<path d="M10 7v3"/>"#
+    r#"<path d="M14 7v4"/>"#
+    r#"<path d="M18 7v3"/>"#
+);
 /// `image-down`
 pub const CONVERT: &str = lines!(
     r#"<path d="M10.3 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10l-3.1-3.1a2 2 0 0 0-2.814.014L6 21"/>"#

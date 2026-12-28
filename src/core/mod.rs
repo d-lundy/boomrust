@@ -25,6 +25,7 @@ pub mod reading;
 pub mod recording;
 pub mod render;
 pub mod request;
+pub mod ruler;
 pub mod scroll;
 pub mod selection;
 pub mod settings;

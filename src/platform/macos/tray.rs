@@ -35,6 +35,8 @@ pub enum Command {
     /// Also stops a recording.
     Record,
     PickColor,
+    /// Measures something on the screen.
+    Measure,
     CopyText,
     /// Changes the text on the clipboard.
     ChangeText,
@@ -83,6 +85,7 @@ pub struct Tray {
     change_text: MenuItem,
     ports: MenuItem,
     convert: MenuItem,
+    measure: MenuItem,
     history: MenuItem,
     recent: MenuItem,
     clear_history: MenuItem,
@@ -125,6 +128,7 @@ impl Tray {
         let change_text = item("Change Copied Text");
         let ports = item("Open Ports");
         let convert = item("Convert Pictures…");
+        let measure = item("Measure the Screen");
         let history = item("Clipboard History");
         let recent = item("Recent Captures");
         let clear_history = item("Clear Clipboard History");
@@ -148,6 +152,7 @@ impl Tray {
             (change_text.id().clone(), Command::ChangeText),
             (ports.id().clone(), Command::Ports),
             (convert.id().clone(), Command::Convert),
+            (measure.id().clone(), Command::Measure),
             (history.id().clone(), Command::History),
             (trim.id().clone(), Command::Trim),
             (recent.id().clone(), Command::Recent),
@@ -220,6 +225,7 @@ impl Tray {
             change_text,
             ports,
             convert,
+            measure,
             history,
             recent,
             clear_history,
@@ -319,6 +325,7 @@ impl Tray {
             (tools.keep_awake, &self.keep_awake),
             (tools.port_finder, &self.ports),
             (tools.recording, &self.record),
+            (tools.screen_ruler, &self.measure),
             (tools.screenshots, &self.capture),
             (tools.any(), &after_tools),
             // What else they can do.

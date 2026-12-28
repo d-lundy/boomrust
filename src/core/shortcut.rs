@@ -36,10 +36,12 @@ pub enum Purpose {
     Ports,
     /// Save pictures in another format or size.
     Convert,
+    /// Measure something on the screen.
+    Ruler,
 }
 
 impl Purpose {
-    pub const COUNT: usize = 10;
+    pub const COUNT: usize = 11;
     pub const ALL: [Self; Self::COUNT] = [
         Self::Choose,
         Self::Copy,
@@ -51,6 +53,7 @@ impl Purpose {
         Self::Change,
         Self::Ports,
         Self::Convert,
+        Self::Ruler,
     ];
 
     /// What the user reads.
@@ -66,6 +69,7 @@ impl Purpose {
             Self::Change => "Change text",
             Self::Ports => "Open ports",
             Self::Convert => "Convert pictures",
+            Self::Ruler => "Measure the screen",
         }
     }
 
@@ -84,6 +88,7 @@ impl Purpose {
             Self::Change => Switch::ChangeText,
             Self::Ports => Switch::PortFinder,
             Self::Convert => Switch::ConvertPictures,
+            Self::Ruler => Switch::ScreenRuler,
             Self::Choose | Self::Copy | Self::Save => Switch::Screenshots,
         }
     }
@@ -100,6 +105,7 @@ impl Purpose {
             Self::Change => "change",
             Self::Ports => "ports",
             Self::Convert => "convert",
+            Self::Ruler => "ruler",
         }
     }
 
@@ -134,6 +140,8 @@ pub enum Then {
     Color,
     /// Copy the text or the QR code in the area.
     Text,
+    /// Copy how large the area is, or without one the room around a pixel.
+    Measure,
 }
 
 impl Then {
@@ -149,13 +157,15 @@ impl Then {
             Self::Record => "record",
             Self::Color => "color",
             Self::Text => "text",
+            Self::Measure => "measure",
         }
     }
 
     pub fn from_key(key: &str) -> Option<Self> {
-        let mut all = Self::ALL
-            .into_iter()
-            .chain([Self::Record, Self::Color, Self::Text]);
+        let mut all =
+            Self::ALL
+                .into_iter()
+                .chain([Self::Record, Self::Color, Self::Text, Self::Measure]);
         all.find(|then| then.key() == key)
     }
 
@@ -165,6 +175,7 @@ impl Then {
             Self::Record => Switch::Recording,
             Self::Color => Switch::ColorPicker,
             Self::Text => Switch::CopyText,
+            Self::Measure => Switch::ScreenRuler,
             Self::Choose | Self::Copy | Self::Save | Self::Both => Switch::Screenshots,
         }
     }
@@ -172,7 +183,13 @@ impl Then {
     /// Whether it only takes something from the screen. That is also possible during a recording, and
     /// the pointer would hide what is under it.
     pub fn only_reads(self) -> bool {
-        matches!(self, Self::Color | Self::Text)
+        matches!(self, Self::Color | Self::Text | Self::Measure)
+    }
+
+    /// Whether it is about the pixel under the pointer, with the screen as it is. Then there are no
+    /// windows to click, and no buttons.
+    pub fn looks_at_pixels(self) -> bool {
+        matches!(self, Self::Color | Self::Measure)
     }
 }
 

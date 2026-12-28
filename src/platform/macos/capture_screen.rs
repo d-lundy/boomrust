@@ -30,6 +30,7 @@ use crate::core::{
     document::Color,
     parts::parts_at,
     picture::Picture,
+    ruler::{self, size_text},
     selection::{self, PixelRect, PointRect},
     settings::Switch,
     shortcut::Then,
@@ -64,6 +65,8 @@ pub enum Outcome {
     Text(PixelRect),
     /// Copy the color of one pixel.
     Color(Color),
+    /// How large something is.
+    Measure(PixelRect),
     /// The user turned this on or off. The capture goes on.
     Switched(Switch, bool),
 }
@@ -83,6 +86,8 @@ pub struct Options {
     pub then: Then,
     /// How a color is written.
     pub colors: ColorFormat,
+    /// How many pixels the ruler counts as one.
+    pub ruler_scale: f64,
     /// The area that was selected last time on this display.
     pub last: Option<PixelRect>,
 }
@@ -217,6 +222,8 @@ struct ViewState {
     /// While Space is down, a drag moves the whole selection.
     holds_space: Cell<bool>,
     selection: Cell<Option<PixelRect>>,
+    /// What the ruler measures around the pointer.
+    room: Cell<Option<PixelRect>>,
     parts: RefCell<Parts>,
     layers: Layers,
     label_text: RefCell<String>,
@@ -228,6 +235,8 @@ struct Layers {
     dim: [Retained<CALayer>; 4],
     border: Retained<CALayer>,
     label: Retained<CATextLayer>,
+    /// The lines of the ruler.
+    ruler: [Retained<CALayer>; 6],
     font: Retained<NSFont>,
     hint: Retained<CATextLayer>,
     window: Retained<CALayer>,
@@ -298,7 +307,7 @@ define_class!(
         fn mouse_dragged(&self, event: &NSEvent) {
             let state = self.ivars();
             let end = self.location(event);
-            if self.is_picking() {
+            if state.options.then == Then::Color {
                 return self.point_at(end);
             }
             let start = match state.press.get() {
@@ -322,9 +331,13 @@ define_class!(
             let state = self.ivars();
             let press = state.press.replace(Press::Up);
             if self.is_picking() {
-                if !matches!(press, Press::Up) {
-                    self.point_at(self.location(event));
-                    self.pick();
+                match press {
+                    Press::Up => {}
+                    Press::Click(_) => {
+                        self.point_at(self.location(event));
+                        self.pick();
+                    }
+                    Press::Drag(_) => self.selected(),
                 }
                 return;
             }
@@ -427,13 +440,14 @@ impl View {
             size: (size.width, size.height),
             pixels: shot.pixels(),
             shot,
-            highlights: Cell::new(options.highlight_windows && options.then != Then::Color),
-            magnifies: Cell::new(options.magnifier || options.then == Then::Color),
+            highlights: Cell::new(options.highlight_windows && !options.then.looks_at_pixels()),
+            magnifies: Cell::new(options.magnifier || options.then.looks_at_pixels()),
             options,
             press: Cell::new(Press::Up),
             pointer: Cell::new((-1.0, -1.0)),
             holds_space: Cell::new(false),
             selection: Cell::new(None),
+            room: Cell::new(None),
             parts: RefCell::default(),
             layers,
             label_text: RefCell::default(),
@@ -451,10 +465,14 @@ impl View {
         view.setLayer(Some(&picture));
         view.setWantsLayer(true);
         view.setAccessibilityElement(true);
-        view.setAccessibilityLabel(Some(&NSString::from_str(if options.then == Then::Color {
-            "Frozen screen. Click to copy the color under the pointer."
-        } else {
-            "Frozen screen. Drag to select an area, or click a window. With Option, click a part of it."
+        view.setAccessibilityLabel(Some(&NSString::from_str(match options.then {
+            Then::Color => "Frozen screen. Click to copy the color under the pointer.",
+            Then::Measure => {
+                "Frozen screen. Click to copy the size of what is under the pointer, or drag over something."
+            }
+            _ => {
+                "Frozen screen. Drag to select an area, or click a window. With Option, click a part of it."
+            }
         })));
         // SAFETY: the owner is the view itself and handles mouse movement.
         let tracking = unsafe {
@@ -549,15 +567,28 @@ impl View {
         (self.ivars().done)(self.mtm(), outcome);
     }
 
-    /// Whether a click takes a color instead of an area.
+    /// Whether a click is about the pixel under the pointer, not about a window.
     fn is_picking(&self) -> bool {
-        self.ivars().options.then == Then::Color
+        self.ivars().options.then.looks_at_pixels()
     }
 
-    /// Copies the color under the pointer.
+    /// Copies the color under the pointer, or the size of what is there.
     fn pick(&self) {
+        let state = self.ivars();
+        if state.options.then == Then::Measure {
+            let area = state.selection.get().or(state.room.get());
+            return area.map_or((), |area| self.finish(Outcome::Measure(area)));
+        }
         if let Some((color, _)) = self.color_at(self.ivars().pointer.get()) {
             self.finish(Outcome::Color(color));
+        }
+    }
+
+    /// The size of an area as it is shown.
+    fn size_of(&self, area: PixelRect) -> String {
+        match self.ivars().options.then {
+            Then::Measure => size_text(area, self.ivars().options.ruler_scale),
+            _ => area.label(),
         }
     }
 
@@ -570,6 +601,7 @@ impl View {
             Then::Both => Outcome::CopyAndSave,
             Then::Record => Outcome::Record,
             Then::Text => Outcome::Text,
+            Then::Measure => Outcome::Measure,
             // Then nothing can be selected.
             Then::Color => return,
         });
@@ -637,7 +669,8 @@ impl View {
         // The keys belong to different tools, too.
         let is_possible = match (outcome, options.then) {
             (Outcome::Text(_), then) => then == Then::Text,
-            (_, Then::Text) => false,
+            (Outcome::Measure(_), then) => then == Then::Measure,
+            (_, Then::Text | Then::Measure) => false,
             (Outcome::Record(_), _) => options.can_record,
             (Outcome::Scroll(_), then) => options.can_scroll && then != Then::Record,
             (_, then) => then != Then::Record,
@@ -686,7 +719,7 @@ impl View {
             });
             let around = selection::surroundings(points, state.size);
             for (layer, rect) in layers.dim.iter().zip(around) {
-                // A color is picked from the screen as it is.
+                // Pixels are shown as they are.
                 layer.setHidden(self.is_picking());
                 layer.setFrame(frame(rect));
             }
@@ -706,7 +739,7 @@ impl View {
 
     fn place_label(&self, area: PixelRect, points: PointRect) {
         let state = self.ivars();
-        let text = area.label();
+        let text = self.size_of(area);
         if *state.label_text.borrow() != text {
             set_text(&state.layers.label, &text);
             *state.label_text.borrow_mut() = text;
@@ -753,16 +786,34 @@ impl View {
         let part = part.flatten().map(|part| part.to_points(state.shot.scale));
         let window = part.or(window);
         let magnify = state.magnifies.get() && on_screen && choosing;
+        let room = state.options.then == Then::Measure && on_screen && !dragging;
+        let room = room.then(|| self.room_at(at)).flatten();
+        state.room.set(room.map(|(room, _)| room));
         without_animation(|| {
             layers.window.setHidden(window.is_none());
             if let Some(window) = window {
                 layers.window.setFrame(frame(window));
+            }
+            for (n, line) in layers.ruler.iter().enumerate() {
+                line.setHidden(room.is_none());
+                if let Some((_, lines)) = room {
+                    line.setFrame(frame(lines[n].to_points(state.shot.scale)));
+                }
             }
             layers.magnifier.setHidden(!magnify);
             if magnify {
                 self.magnify(at);
             }
         });
+    }
+
+    /// The room around a point, and the lines that show it.
+    fn room_at(&self, at: (f64, f64)) -> Option<(PixelRect, [PixelRect; 6])> {
+        let state = self.ivars();
+        let (scale, pixels) = (state.shot.scale, state.pixels);
+        let pixel = ((at.0 * scale) as u32, (at.1 * scale) as u32);
+        let room = ruler::room_at(pixel, pixels, |area| state.shot.part(area).ok())?;
+        Some((room, ruler::lines(room, pixel, scale, pixels)))
     }
 
     /// The part of a window that a click would take, if Option is down.
@@ -845,7 +896,14 @@ impl View {
             width: f64::from(state.pixels.0) * MAGNIFIER_ZOOM,
             height: f64::from(state.pixels.1) * MAGNIFIER_ZOOM,
         }));
-        set_text(&layers.color, &state.options.colors.write_short(color));
+        let measured = (state.options.then == Then::Measure)
+            .then(|| state.selection.get().or(state.room.get()))
+            .flatten();
+        let text = match measured {
+            Some(area) => self.size_of(area),
+            None => state.options.colors.write_short(color),
+        };
+        set_text(&layers.color, &text);
     }
 }
 
@@ -853,6 +911,7 @@ impl Layers {
     fn new(picture: &CALayer, image: &AnyObject, shot: &Shot, options: Options) -> Self {
         let white = CGColor::new_srgb(1.0, 1.0, 1.0, 1.0);
         let dark = CGColor::new_srgb(0.0, 0.0, 0.0, 0.75);
+        let red = CGColor::new_srgb(1.0, 0.2, 0.2, 1.0);
         let font = NSFont::monospacedDigitSystemFontOfSize_weight(LABEL_FONT_SIZE, 0.0);
         let text = || {
             let layer = CATextLayer::new();
@@ -886,9 +945,20 @@ impl Layers {
         picture.addSublayer(&window);
 
         let border = CALayer::new();
-        border.setBorderColor(Some(&white));
+        // White could not be seen on a screen that is not darker.
+        border.setBorderColor(Some(match options.then {
+            Then::Measure => &red,
+            _ => &white,
+        }));
         border.setBorderWidth(1.0);
         picture.addSublayer(&border);
+        let ruler = std::array::from_fn(|_| {
+            let layer = CALayer::new();
+            layer.setBackgroundColor(Some(&red));
+            layer.setHidden(true);
+            picture.addSublayer(&layer);
+            layer
+        });
 
         let label = text();
         label.setCornerRadius(4.0);
@@ -902,9 +972,12 @@ impl Layers {
             Then::Color => {
                 "Click to copy the color        ← ↑ ↓ →  by one pixel        Esc  cancel"
             }
+            Then::Measure => {
+                "Click to copy the size, or drag over something        ← ↑ ↓ →  by one pixel        Esc  cancel"
+            }
             _ => "Drag, or click a window        ⌥  part of it",
         });
-        let is_picking = options.then == Then::Color;
+        let is_picking = options.then.looks_at_pixels();
         if !is_picking && options.last.is_some() {
             words.push_str("        R  last area");
         }
@@ -951,7 +1024,7 @@ impl Layers {
             }
             .grown(1.0),
         ));
-        middle.setBorderColor(Some(&CGColor::new_srgb(1.0, 0.2, 0.2, 1.0)));
+        middle.setBorderColor(Some(&red));
         middle.setBorderWidth(1.0);
         magnifier.addSublayer(&middle);
         let color = text();
@@ -968,6 +1041,7 @@ impl Layers {
             dim,
             border,
             label,
+            ruler,
             font,
             hint,
             window,

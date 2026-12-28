@@ -9,10 +9,10 @@ Terminal=false
 StartupNotify=false
 StartupWMClass=io.github.d-lundy.boomrust
 Categories=Graphics;Utility;
-Keywords=screenshot;capture;snapshot;screen;record;video;color;picker;text;ocr;qr;clipboard;history;awake;port;convert;tools;
+Keywords=screenshot;capture;snapshot;screen;record;video;color;picker;text;ocr;qr;clipboard;history;awake;port;convert;ruler;measure;tools;
 MimeType=image/png;image/jpeg;image/webp;
 X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
-Actions=capture;record;color;text;change;convert;ports;history;awake;open;clipboard;settings;quit;
+Actions=capture;record;color;measure;text;change;convert;ports;history;awake;open;clipboard;settings;quit;
 
 [Desktop Action capture]
 Name=Capture
@@ -25,6 +25,10 @@ Exec=boomrust record
 [Desktop Action color]
 Name=Pick a Color
 Exec=boomrust color
+
+[Desktop Action measure]
+Name=Measure the Screen
+Exec=boomrust measure
 
 [Desktop Action text]
 Name=Copy Text from Screen

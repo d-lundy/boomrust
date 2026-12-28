@@ -13,6 +13,7 @@ fn describe(tool: Switch) -> (&'static str, &'static str) {
     match tool {
         Switch::Recording => ("Record a part of the screen as a video", icons::RECORD),
         Switch::ColorPicker => ("Copy any color on the screen", icons::PIPETTE),
+        Switch::ScreenRuler => ("Measure anything on the screen", icons::RULER),
         Switch::CopyText => ("Copy text from the screen", icons::SCAN_TEXT),
         Switch::ChangeText => ("Sort lines, format JSON and more", icons::LETTERS),
         Switch::ConvertPictures => ("Save as PNG, JPEG or WebP", icons::CONVERT),

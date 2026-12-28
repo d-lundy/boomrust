@@ -47,6 +47,8 @@ pub enum Command {
     /// Also stops a recording.
     Record,
     PickColor,
+    /// Measures something on the screen.
+    Measure,
     CopyText,
     /// Changes the text on the clipboard.
     ChangeText,
@@ -331,6 +333,7 @@ impl Request {
                 change_text,
                 port_finder,
                 convert_pictures,
+                screen_ruler,
                 keep_awake,
             } = self.tools;
             // One line for each tool, in the same order as in Settings.
@@ -382,6 +385,9 @@ impl Request {
                     "&Record"
                 };
                 add(menu, record, usable(!self.scrolls), Command::Record);
+            }
+            if screen_ruler {
+                add(menu, "&Measure the Screen", MF_STRING, Command::Measure);
             }
             let capture = usable(!self.is_recording && !self.scrolls);
             if screenshots {

@@ -27,6 +27,8 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **The color picker is off at first,** like every later tool. People turn on what they want.
 - **It uses the capture screen,** without the dark cover, because that would change the colors. The mouse pointer is never in that picture, because it would hide the pixel under it.
 - **`C` in the capture screen stays,** also with the color picker off. It then copies HEX, because nobody could see or change the setting.
+- **The ruler uses the same screen as the color picker.** Colors that differ by less than 24, all three channels together, are the same area for it, so that noise and soft shadows don't end a line at once.
+- **The ruler counts pixels at first,** as the capture screen does. Counting points is a setting, because who builds apps or web pages needs that on a sharp display.
 - **Text and QR codes are read in a process of their own,** `boomrust --read`. On a Mac, it needs about 170 MB for a moment, which are gone afterwards. A picture from the screen can hold anything, so if one makes the reader fail, the menu bar goes on.
 - **If the search for QR codes fails, boomrust reads the text alone.** `rqrr` gives up on some rare pictures that look a little like a code. Fuzzing found one.
 - **A QR code wins over the text around it.** People select the code, and often "Scan me" with it.

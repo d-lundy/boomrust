@@ -49,6 +49,7 @@ boomrust record              record a part of the screen, or stop recording
 boomrust trim                cut the beginning and the end off the last recording
 boomrust trim VIDEO          ... or off this MP4 video
 boomrust color               pick a color from the screen and copy it
+boomrust measure             measure something on the screen and copy its size
 boomrust text                copy the text or the QR code in a part of the screen
 boomrust history             find and copy again what you copied before
 boomrust change              change the text that you copied
@@ -76,6 +77,7 @@ boomrust record              record a part of the screen, or stop recording
 boomrust trim                cut the beginning and the end off the last recording
 boomrust trim VIDEO          ... or off this MP4 video
 boomrust color               pick a color from the screen and copy it
+boomrust measure             measure something on the screen and copy its size
 boomrust text                copy the text or the QR code in a part of the screen
 boomrust history             find and copy again what you copied before
 boomrust change              change the text that you copied
@@ -107,6 +109,7 @@ pub fn parse(arguments: &[String], folder: &Path) -> Result<Request, String> {
         ["trim", path] if !path.is_empty() => Ok(Request::Trim(Some(folder.join(path)))),
         ["color"] => Ok(Request::Capture(Then::Color)),
         ["text"] => Ok(Request::Capture(Then::Text)),
+        ["measure"] => Ok(Request::Capture(Then::Measure)),
         ["awake"] => Ok(Request::Awake(Wish::Toggle)),
         ["awake", length] => Wish::from_key(length)
             .map(Request::Awake)
@@ -265,7 +268,7 @@ mod tests {
             let edit = Request::Edit(format!("{ROOT}{path}").into());
             prop_assert!(!edit.to_line().contains('\n'));
             prop_assert_eq!(Request::from_line(&edit.to_line()), Some(edit));
-            for then in Then::ALL.into_iter().chain([Then::Record]) {
+            for then in Then::ALL.into_iter().chain([Then::Record, Then::Color, Then::Text, Then::Measure]) {
                 let capture = Request::Capture(then);
                 prop_assert_eq!(Request::from_line(&capture.to_line()), Some(capture));
             }

@@ -733,6 +733,31 @@ fn pick_colors(desktop: &Desktop, program: &Program) {
     println!("ok: a click copies the color of the pixel, and so does Enter");
 }
 
+/// Measures the screen with a click and with a drag.
+fn ruler(desktop: &Desktop, program: &Program) {
+    for by_drag in [false, true] {
+        program.run(&["measure"]);
+        if is_slow_to_look() {
+            sleep(Duration::from_millis(1500));
+        }
+        wait_until("the capture screen", || !desktop.is_free());
+        let wanted = if by_drag {
+            desktop.drag((100, 120), (420, 330));
+            "321 × 211"
+        } else {
+            desktop.move_to((200, 210));
+            sleep(Duration::from_millis(500));
+            desktop.keep("1-ruler");
+            desktop.click((200, 210));
+            // Each pixel differs by 1 from the next one, and 24 count as another color.
+            "47 × 47"
+        };
+        wait_until("the end of the capture", || desktop.is_free());
+        wait_until("the size", || clipboard::text().as_deref() == Some(wanted));
+    }
+    println!("ok: a click copies how much room is around the pixel, and a drag its size");
+}
+
 /// Copies the text of a window that is really on the screen.
 fn copy_text(desktop: &Desktop, program: &Program) {
     program.run(&["settings"]);
@@ -1419,10 +1444,10 @@ fn tray(program: &mut Program) {
     };
     let answer = call("GetLayout", (0, -1, Vec::new()));
     let (_, (_, _, lines)): (u32, panel::Layout) = answer.body().deserialize().unwrap();
-    assert_eq!(lines.len(), 19);
+    assert_eq!(lines.len(), 20);
     println!("ok: a panel gets the icon and its menu");
     // The last line is "Quit".
-    let body = (21, "clicked", zbus::Variant::from(0), 0u32);
+    let body = (22, "clicked", zbus::Variant::from(0), 0u32);
     let to = Some(name.as_str());
     let on = Some("com.canonical.dbusmenu");
     // It may be gone before it has answered.
@@ -1518,6 +1543,7 @@ pub fn main() {
     recent_captures(&desktop, &program);
     command_line(&desktop, &program);
     pick_colors(&desktop, &program);
+    ruler(&desktop, &program);
     copy_text(&desktop, &program);
     change_text(&desktop, &program);
     port_finder(&desktop, &program);

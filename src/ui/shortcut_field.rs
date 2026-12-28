@@ -269,6 +269,7 @@ impl ShortcutField {
                     Purpose::Change => "change",
                     Purpose::Ports => "ports",
                     Purpose::Convert => "convert",
+                    Purpose::Ruler => "measure",
                     Purpose::Choose | Purpose::Copy | Purpose::Save => "capture",
                 };
                 let other = if self.outside.has_tray() {
@@ -279,6 +280,7 @@ impl ShortcutField {
                         Purpose::Change => "change text",
                         Purpose::Ports => "see the open ports",
                         Purpose::Convert => "convert pictures",
+                        Purpose::Ruler => "measure the screen",
                         _ => action,
                     };
                     format!("{verb} from the {} icon", words::TRAY)
@@ -330,6 +332,7 @@ fn describe(purpose: Purpose) -> (&'static str, &'static str) {
         Purpose::Change => "the change shortcut",
         Purpose::Ports => "the ports shortcut",
         Purpose::Convert => "the convert shortcut",
+        Purpose::Ruler => "the ruler shortcut",
     };
     (purpose.name(), name)
 }
@@ -486,6 +489,12 @@ impl ShortcutField {
                 "convert",
                 "converts pictures",
                 "It opens a window for pictures that need another format or size.",
+            ),
+            (
+                Purpose::Ruler,
+                "measure",
+                "measures the screen",
+                "The size of what you click is copied.",
             ),
         ]
         .into_iter()

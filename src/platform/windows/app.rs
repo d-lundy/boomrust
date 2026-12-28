@@ -40,6 +40,7 @@ use crate::core::{
     reading::Found,
     recording::Recording,
     request::Request,
+    ruler::size_text,
     selection::{PixelRect, PointRect},
     settings::{Change, Settings, Switch, Tools},
     shortcut::{Purpose, Shortcut, Then},
@@ -404,6 +405,7 @@ fn run_command_now(command: Command) {
         Command::CaptureIn(seconds) => count_down(seconds, settings().then),
         Command::Record => after(MENU_FADE, || start_capture_for(Then::Record)),
         Command::PickColor => after(MENU_FADE, || start_capture_for(Then::Color)),
+        Command::Measure => after(MENU_FADE, || start_capture_for(Then::Measure)),
         Command::CopyText => after(MENU_FADE, || start_capture_for(Then::Text)),
         Command::Awake(wish) => awake::answer(wish),
         Command::History => show_history(Source::Copied),
@@ -1140,6 +1142,7 @@ fn show_capture(mt: MainThread) {
                 can_scroll: settings.scrolling,
                 then,
                 colors: settings.copies_colors_as(),
+                ruler_scale: settings.ruler_scale(shot.display.scale),
                 // The display may have another size now.
                 last: last.filter(|area| area.is_inside(shot.pixels())),
             };
@@ -1199,6 +1202,15 @@ fn finish_now(outcome: Outcome) {
             return match clipboard::copy_text(&name) {
                 Ok(()) => tell(frame, &format!("Copied {name}")),
                 Err(reason) => dialog::error(mt, "The color could not be copied", &reason),
+            };
+        }
+        Outcome::Measure(area) => {
+            let size = size_text(area, settings().ruler_scale(screen.shot().display.scale));
+            let frame = screen.shot().display;
+            drop((screen, next_editor));
+            return match clipboard::copy_text(&size) {
+                Ok(()) => tell(frame, &format!("Copied {size}")),
+                Err(reason) => dialog::error(mt, "The size could not be copied", &reason),
             };
         }
         Outcome::Record(area) => {

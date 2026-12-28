@@ -363,6 +363,7 @@ fn run_command_now(command: Command) {
         Command::CaptureIn(seconds) => count_down(seconds, settings().then),
         Command::Record => after(MENU_FADE, || start_capture_for(Then::Record)),
         Command::PickColor => after(MENU_FADE, || start_capture_for(Then::Color)),
+        Command::Measure => after(MENU_FADE, || start_capture_for(Then::Measure)),
         Command::CopyText => after(MENU_FADE, || start_capture_for(Then::Text)),
         Command::Awake(wish) => awake::answer(wish),
         Command::History => show_history(Source::Copied),
@@ -1191,6 +1192,13 @@ fn selected(news: News, picture: Option<Picture>) {
             return match clipboard::copy_text(&name) {
                 Ok(()) => tell(&format!("Copied {name}")),
                 Err(reason) => say("The color could not be copied", reason),
+            };
+        }
+        News::Measured(size) => {
+            end_selecting();
+            return match clipboard::copy_text(&size) {
+                Ok(()) => tell(&format!("Copied {size}")),
+                Err(reason) => say("The size could not be copied", reason),
             };
         }
         News::Wish(wish, place, scale) => (wish, place, scale),

@@ -59,6 +59,7 @@ use crate::core::{
     document::Color,
     parts::parts_at,
     picture::Picture,
+    ruler::{self, size_text},
     selection::{self, PixelRect, PointRect},
     settings::Switch,
     shortcut::Then,
@@ -84,6 +85,8 @@ const TEXT: [u8; 3] = [0xf4, 0xf4, 0xf6];
 const ACCENT: [u8; 3] = [0x2f, 0x6f, 0xeb];
 const FOCUS: [u8; 3] = [0x7d, 0xb0, 0xff];
 const WHITE: [u8; 3] = [255; 3];
+/// The ruler, and the pixel in the middle of the magnifier.
+const RED: [u8; 3] = [255, 51, 51];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -104,6 +107,8 @@ pub enum Outcome {
     Text(PixelRect),
     /// Copy the color of one pixel.
     Color(Color),
+    /// How large something is.
+    Measure(PixelRect),
     /// The user turned this on or off. The capture goes on.
     Switched(Switch, bool),
 }
@@ -123,6 +128,8 @@ pub struct Options {
     pub then: Then,
     /// How a color is written.
     pub colors: ColorFormat,
+    /// How many pixels the ruler counts as one.
+    pub ruler_scale: f64,
     /// The area that was selected last time on this display.
     pub last: Option<PixelRect>,
 }
@@ -300,6 +307,8 @@ const FIRST_BUTTON: usize = 100;
 /// Where the magnifier is, the pixel in its middle, and its color.
 type Magnified = (RECT, (i32, i32), Color);
 
+type Room = (PixelRect, [PixelRect; 6]);
+
 struct View {
     window: Cell<HWND>,
     shot: Shot,
@@ -318,6 +327,8 @@ struct View {
     /// While Space is down, a drag moves the whole selection.
     holds_space: Cell<bool>,
     selection: Cell<Option<PixelRect>>,
+    /// What the ruler measures around the pointer, and the lines that show it.
+    room: Cell<Option<Room>>,
     parts: RefCell<Parts>,
     font: Font,
     button_font: Font,
@@ -380,9 +391,12 @@ impl View {
             Then::Color => {
                 "Click to copy the color        ← ↑ ↓ →  by one pixel        Esc  cancel"
             }
+            Then::Measure => {
+                "Click to copy the size, or drag over something        ← ↑ ↓ →  by one pixel        Esc  cancel"
+            }
             _ => "Drag, or click a window        Alt  part of it",
         });
-        let is_picking = options.then == Then::Color;
+        let is_picking = options.then.looks_at_pixels();
         if !is_picking && options.last.is_some() {
             words.push_str("        R  last area");
         }
@@ -413,6 +427,7 @@ impl View {
             pointer: Cell::new((-1.0, -1.0)),
             holds_space: Cell::default(),
             selection: Cell::default(),
+            room: Cell::default(),
             parts: RefCell::default(),
             button_font: Font::new(LETTERS, 13.0 * scale, 600),
             sign_font: Font::new(SIGNS, 16.0 * scale, 400),
@@ -437,7 +452,7 @@ impl View {
         self.shot.finish()?;
         timing::mark("picture");
         if self.is_picking() {
-            // A color is picked from the screen as it is.
+            // Pixels are shown as they are.
             let all = whole_rect(PixelRect::whole(self.pixels));
             self.shot.picture().copy_to(dimmed.dc, all, (0, 0));
         } else {
@@ -532,16 +547,35 @@ impl View {
         (self.done)(main_thread(), outcome);
     }
 
-    /// Whether a click takes a color instead of an area.
+    /// Whether a click is about the pixel under the pointer, not about a window.
     fn is_picking(&self) -> bool {
-        self.options.then == Then::Color
+        self.options.then.looks_at_pixels()
     }
 
-    /// Copies the color under the pointer.
+    /// Copies the color under the pointer, or the size of what is there.
     fn pick(&self) {
+        if self.options.then == Then::Measure {
+            return self
+                .measured()
+                .map_or((), |area| self.finish(Outcome::Measure(area)));
+        }
         if let Some((color, _)) = self.color_at(self.pointer.get()) {
             self.finish(Outcome::Color(color));
         }
+    }
+
+    /// The size of an area as it is shown.
+    fn size_of(&self, area: PixelRect) -> String {
+        match self.options.then {
+            Then::Measure => size_text(area, self.options.ruler_scale),
+            _ => area.label(),
+        }
+    }
+
+    /// What the user drags over, or else the room around the pointer.
+    fn measured(&self) -> Option<PixelRect> {
+        let room = self.room.get().map(|(room, _)| room);
+        self.selection.get().or(room)
     }
 
     /// Something is selected. A shortcut may already say what to do with it.
@@ -553,6 +587,7 @@ impl View {
             Then::Both => Outcome::CopyAndSave,
             Then::Record => Outcome::Record,
             Then::Text => Outcome::Text,
+            Then::Measure => Outcome::Measure,
             // Then nothing can be selected.
             Then::Color => return,
         });
@@ -567,7 +602,8 @@ impl View {
         // The keys belong to different tools, too.
         let is_possible = match (outcome, self.options.then) {
             (Outcome::Text(_), then) => then == Then::Text,
-            (_, Then::Text) => false,
+            (Outcome::Measure(_), then) => then == Then::Measure,
+            (_, Then::Text | Then::Measure) => false,
             (Outcome::Record(_), _) => self.options.can_record,
             (Outcome::Scroll(_), then) => self.options.can_scroll && then != Then::Record,
             (_, then) => then != Then::Record,
@@ -596,7 +632,7 @@ impl View {
 
     /// With the button down.
     fn mouse_dragged(&self, end: (f64, f64)) {
-        if self.is_picking() {
+        if self.options.then == Then::Color {
             return self.point_at(end);
         }
         let start = match self.press.get() {
@@ -626,6 +662,9 @@ impl View {
             if !matches!(press, Press::Up) {
                 // SAFETY: no arguments. `press` is up already.
                 let _ = unsafe { ReleaseCapture() };
+                if matches!(press, Press::Drag(_)) {
+                    return self.selected();
+                }
                 self.point_at(at);
                 self.pick();
             }
@@ -655,7 +694,9 @@ impl View {
     /// Something else took the mouse, for example a system window.
     fn mouse_lost(&self) {
         if !matches!(self.press.replace(Press::Up), Press::Up) {
-            self.select(self.selection.get());
+            // The ruler starts again.
+            let area = self.selection.get().filter(|_| !self.is_picking());
+            self.select(area);
         }
     }
 
@@ -793,7 +834,7 @@ impl View {
             self.changed(self.hint.0);
         }
         let label = area.map(|area| {
-            let text = area.label();
+            let text = self.size_of(area);
             let size = (
                 f64::from(self.font.measure(&text).0) + 12.0 * self.scale,
                 LABEL_HEIGHT * self.scale,
@@ -879,6 +920,17 @@ impl View {
         if old != mark {
             for place in [old, mark].into_iter().flatten() {
                 self.changed(place);
+            }
+        }
+
+        let measures = self.options.then == Then::Measure && on_screen && !dragging;
+        let room = measures.then(|| self.room_at(at)).flatten();
+        let old = self.room.replace(room);
+        if old != room {
+            for (_, lines) in [old, room].into_iter().flatten() {
+                for line in lines {
+                    self.changed(whole_rect(line));
+                }
             }
         }
 
@@ -1012,7 +1064,17 @@ impl View {
                     .copy_to(dc, clear, (clear.left, clear.top));
             }
             let line = self.px(1.0).max(1);
-            paint::frame(dc, grown(area, line), line, WHITE);
+            // White could not be seen on a screen that is not darker.
+            let color = match self.options.then {
+                Then::Measure => RED,
+                _ => WHITE,
+            };
+            paint::frame(dc, grown(area, line), line, color);
+        }
+        if let Some((_, lines)) = self.room.get() {
+            for line in lines {
+                paint::fill(dc, whole_rect(line), RED);
+            }
         }
         if let Some(mark) = self.window_mark.get() {
             if let Some(seen) = common(mark, part) {
@@ -1061,6 +1123,14 @@ impl View {
         self.font.write(self.back.borrow().dc, place, text, WHITE);
     }
 
+    /// The room around a point, and the lines that show it.
+    fn room_at(&self, at: (f64, f64)) -> Option<Room> {
+        let pixel = (at.0 as u32, at.1 as u32);
+        let room = ruler::room_at(pixel, self.pixels, |area| self.shot.part(area).ok())?;
+        let lines = ruler::lines(room, pixel, self.scale, self.pixels);
+        Some((room, lines))
+    }
+
     fn draw_magnifier(&self, place: RECT, (x, y): (i32, i32), color: Color) {
         let dc = self.back.borrow().dc;
         let (zoom, side) = (self.zoom(), self.magnifier_side());
@@ -1094,12 +1164,18 @@ impl View {
             right: place.left + (half + 1) * zoom,
             bottom: place.top + (half + 1) * zoom,
         };
-        paint::frame(dc, grown(middle, line), line, [255, 51, 51]);
+        paint::frame(dc, grown(middle, line), line, RED);
         let words = RECT {
             top: place.top + side,
             ..place
         };
-        let text = self.options.colors.write_short(color);
+        let measured = (self.options.then == Then::Measure)
+            .then(|| self.measured())
+            .flatten();
+        let text = match measured {
+            Some(area) => self.size_of(area),
+            None => self.options.colors.write_short(color),
+        };
         self.font.write(dc, words, &text, WHITE);
         paint::frame(dc, place, line, WHITE);
     }

@@ -85,6 +85,7 @@ pub fn main() {
     a_tool_that_is_off_can_not_be_used(mt);
     println!("ok: a tool that is off can not be used");
     a_color_can_be_picked(mt);
+    the_screen_can_be_measured(mt);
     println!("ok: a color can be picked");
     the_last_area_can_be_taken_again(mt);
     println!("ok: the last area can be taken again");
@@ -279,6 +280,48 @@ fn a_color_can_be_picked(mt: MainThread) {
     let color = Outcome::Color([37, 48, 120]);
     assert_eq!(screen.key(b'C'.into(), &[]), Some(color));
     assert_eq!(screen.key(VK_ESCAPE.0, &[]), Some(Outcome::Cancel));
+}
+
+/// A click measures the square under the pointer, and a drag what it covers.
+fn the_screen_can_be_measured(mt: MainThread) {
+    let options = Options {
+        then: Then::Measure,
+        magnifier: false,
+        last: Some(DRAGGED),
+        ..ALL_ON
+    };
+    let square = |x, y| PixelRect {
+        x,
+        y,
+        width: 20,
+        height: 20,
+    };
+    let screen = Driver::open(mt, options);
+    for key in b"RWM" {
+        assert_eq!(screen.key((*key).into(), &[]), None);
+    }
+    for key in b"ACSR" {
+        assert_eq!(screen.key((*key).into(), &[CONTROL]), None);
+    }
+    screen.send(WM_LBUTTONDOWN, 1, (250, 250));
+    assert_eq!(OUTCOME.take(), None);
+    screen.send(WM_LBUTTONUP, 0, (250, 250));
+    let measured = Some(Outcome::Measure(square(240, 240)));
+    assert_eq!(OUTCOME.take(), measured);
+    drop(screen);
+
+    let screen = Driver::open(mt, options);
+    screen.send(WM_MOUSEMOVE, 0, (250, 250));
+    // Ten pixels further there is another square.
+    assert_eq!(screen.key(VK_RIGHT.0, &[SHIFT]), None);
+    let measured = Some(Outcome::Measure(square(260, 240)));
+    assert_eq!(screen.key(ENTER, &[]), measured);
+    drop(screen);
+
+    let screen = Driver::open(mt, options);
+    screen.drag((100, 80), (599, 399));
+    assert_eq!(OUTCOME.take(), Some(Outcome::Measure(DRAGGED)));
+    assert_eq!(SELECTED.get(), 0);
 }
 
 fn the_last_area_can_be_taken_again(mt: MainThread) {
@@ -556,6 +599,7 @@ const ALL_ON: Options = Options {
     can_scroll: true,
     then: Then::Choose,
     colors: ColorFormat::Hex,
+    ruler_scale: 1.0,
     last: None,
 };
 const DRAGGED: PixelRect = PixelRect {

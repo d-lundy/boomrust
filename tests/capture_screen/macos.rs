@@ -56,6 +56,7 @@ pub fn main() {
     a_tool_that_is_off_can_not_be_used(mtm);
     println!("ok: a tool that is off can not be used");
     a_color_can_be_picked(mtm);
+    the_screen_can_be_measured(mtm);
     println!("ok: a color can be picked");
     the_last_area_can_be_taken_again(mtm);
     println!("ok: the last area can be taken again");
@@ -222,6 +223,50 @@ fn a_color_can_be_picked(mtm: MainThreadMarker) {
         Some(Outcome::Color([37, 48, 120]))
     );
     assert_eq!(screen.key(53, "\u{1b}", NONE), Some(Outcome::Cancel));
+}
+
+/// A click measures the square under the pointer, and a drag what it covers.
+fn the_screen_can_be_measured(mtm: MainThreadMarker) {
+    const COMMAND: NSEventModifierFlags = NSEventModifierFlags::Command;
+    let options = Options {
+        then: Then::Measure,
+        magnifier: false,
+        last: Some(DRAGGED),
+        ..ALL_ON
+    };
+    let square = |x, y| PixelRect {
+        x,
+        y,
+        width: 20,
+        height: 20,
+    };
+    let screen = Driver::open(mtm, options);
+    for (code, key) in [(15, "r"), (13, "w"), (46, "m")] {
+        assert_eq!(screen.key(code, key, NONE), None, "{key}");
+    }
+    for (code, key) in [(0, "a"), (8, "c"), (1, "s"), (15, "r")] {
+        assert_eq!(screen.key(code, key, COMMAND), None, "{key}");
+    }
+    screen.mouse(NSEventType::LeftMouseDown, (125.0, 125.0));
+    assert_eq!(OUTCOME.take(), None);
+    screen.mouse(NSEventType::LeftMouseUp, (125.0, 125.0));
+    let measured = Some(Outcome::Measure(square(240, 240)));
+    assert_eq!(OUTCOME.take(), measured);
+    drop(screen);
+
+    let screen = Driver::open(mtm, options);
+    screen.mouse(NSEventType::MouseMoved, (125.0, 125.0));
+    // Ten pixels further there is another square.
+    const SHIFT: NSEventModifierFlags = NSEventModifierFlags::Shift;
+    assert_eq!(screen.key(124, "", SHIFT), None);
+    let measured = Some(Outcome::Measure(square(260, 240)));
+    assert_eq!(screen.key(36, "\r", NONE), measured);
+    drop(screen);
+
+    let screen = Driver::open(mtm, options);
+    screen.drag((50.0, 40.0), (300.0, 200.0));
+    assert_eq!(OUTCOME.take(), Some(Outcome::Measure(DRAGGED)));
+    assert_eq!(SELECTED.get(), 0);
 }
 
 fn the_last_area_can_be_taken_again(mtm: MainThreadMarker) {
@@ -497,6 +542,7 @@ const ALL_ON: Options = Options {
     can_scroll: true,
     then: Then::Choose,
     colors: ColorFormat::Hex,
+    ruler_scale: 1.0,
     last: None,
 };
 const DRAGGED: PixelRect = PixelRect {

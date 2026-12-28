@@ -98,7 +98,7 @@ fn outcome(settings: &Settings, colors: Colors) -> Div {
         .text_size(px(10.0))
         .text_color(gpui::white());
     let done = match settings.then {
-        Then::Choose | Then::Record | Then::Color | Then::Text => {
+        Then::Choose | Then::Record | Then::Color | Then::Text | Then::Measure => {
             let shown = |(name, _): &(&str, &str)| match *name {
                 "Record" => settings.recording,
                 "Scroll" => settings.scrolling,

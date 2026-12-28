@@ -23,6 +23,7 @@ const HISTORY: &str = "cmd+ctrl+alt+shift+f16";
 const CHANGE: &str = "cmd+ctrl+alt+shift+f15";
 const PORTS: &str = "cmd+ctrl+alt+shift+f14";
 const CONVERT: &str = "cmd+ctrl+alt+shift+f13";
+const RULER: &str = "cmd+ctrl+alt+shift+f12";
 
 struct Running(Child);
 
@@ -34,17 +35,18 @@ impl Drop for Running {
 }
 
 /// All but Keep Awake, which has no shortcut and never listens. The first ones need the screen.
-const WITH_SHORTCUTS: [Switch; 8] = [
+const WITH_SHORTCUTS: [Switch; 9] = [
     Switch::Screenshots,
     Switch::Recording,
     Switch::ColorPicker,
     Switch::CopyText,
+    Switch::ScreenRuler,
     Switch::ClipboardHistory,
     Switch::ChangeText,
     Switch::PortFinder,
     Switch::ConvertPictures,
 ];
-const NEED_SCREEN: usize = 4;
+const NEED_SCREEN: usize = 5;
 
 /// Which of them are on.
 type Mix = [bool; WITH_SHORTCUTS.len()];
@@ -115,6 +117,7 @@ pub fn check(program: &str, each: usize, listeners: usize) {
         (Purpose::Change, CHANGE),
         (Purpose::Ports, PORTS),
         (Purpose::Convert, CONVERT),
+        (Purpose::Ruler, RULER),
     ] {
         let keys = keys.parse::<Shortcut>().unwrap();
         file.save(&Change::Shortcut(purpose, Some(keys))).unwrap();
@@ -131,7 +134,7 @@ pub fn check(program: &str, each: usize, listeners: usize) {
         let right = format!("{} shortcuts, {listeners} listeners", each * count);
         assert_eq!(line, Ok(right), "{mix:?}");
         let has_folder = || folder.path().join(HISTORY_FOLDER).exists();
-        wait_until("the clipboard history", || has_folder() == mix[4]);
+        wait_until("the clipboard history", || has_folder() == mix[5]);
     };
     file.save(&Change::Switch(Switch::KeepAwake, true)).unwrap();
     // From the start.

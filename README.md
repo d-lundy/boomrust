@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/images/icon.png" width="112" alt="">
   <h1>boomrust</h1>
-  <p><b>A small, fast toolbox for macOS, Windows and Linux: screenshots, screen recordings, a color picker, text from the screen, a clipboard history, quick changes to copied text, pictures in other formats, and a list of open ports.</b></p>
+  <p><b>A small, fast toolbox for macOS, Windows and Linux: screenshots, screen recordings, a color picker, a screen ruler, text from the screen, a clipboard history, quick changes to copied text, pictures in other formats, and a list of open ports.</b></p>
   <p>
     <a href="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
     <a href="https://github.com/d-lundy/boomrust/actions/workflows/release.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/release.yml/badge.svg?branch=main" alt="Release build"></a>
@@ -31,7 +31,7 @@
 
 ## What it does
 
-boomrust has nine tools. Turn on only what you need, in Settings under **Tools**. A tool that is off is not in the menu, its
+boomrust has ten tools. Turn on only what you need, in Settings under **Tools**. A tool that is off is not in the menu, its
 shortcut is free for other apps, and nothing of it runs.
 
 | Tool | | On at first |
@@ -44,6 +44,7 @@ shortcut is free for other apps, and nothing of it runs.
 | **Keep Awake** | Stop the computer from going to sleep, for a while or until you stop it | no |
 | **Port Finder** | See which program has a port open, and end it | no |
 | **Recording** | Record a part of the screen as a video | yes |
+| **Screen Ruler** | Measure anything on the screen in pixels | no |
 | **Screenshots** | Capture a part of the screen, draw on it, copy, save or pin it | yes |
 
 Press **Ctrl+Shift+X**, then drag an area or click a window. On the Mac, that is Control, not Command. You can choose
@@ -116,6 +117,9 @@ and without losing quality. What you cut off is not in the new file. The start m
 of about two. **Save as GIF** in the same window makes a GIF of up to one minute, for places that show no videos.
 
 **Pick a color** with a click anywhere on the screen. It is copied as HEX, RGB or HSL.
+
+**Measure the screen:** lines go from the pointer to where the color changes, and you see how much room that is. A click copies
+the size. Or drag over something to measure that.
 
 **Copy text** from a video, a picture or a window that lets you select nothing: drag over it. If there is a QR code, you get
 what it says.
@@ -251,7 +255,7 @@ What boomrust can do depends on the desktop:
 | `Ctrl+Shift+X` | works at once | from KDE 6, KDE asks you | from GNOME 48, GNOME asks you | set it yourself |
 | Icon in the panel | if the panel shows such icons | yes | only with an extension, which Ubuntu has | if the bar shows such icons |
 | Highlight the window under the pointer | yes | no | no | no |
-| Color Picker, Copy Text, Change Text, Convert Pictures, Port Finder, Keep Awake | yes | yes | yes | yes |
+| Color Picker, Screen Ruler, Copy Text, Change Text, Convert Pictures, Port Finder, Keep Awake | yes | yes | yes | yes |
 | Clipboard History | yes | yes | no | yes |
 
 - **Set the key yourself:** where boomrust can't have a shortcut, add one for the command `boomrust capture` in your
@@ -286,6 +290,7 @@ boomrust recent            # find a recent capture, if they are kept
 boomrust record            # choose an area and record it
 boomrust trim video.mp4    # cut the beginning and the end off a video
 boomrust color             # click a color to copy it
+boomrust measure           # click or drag to copy a size
 boomrust text              # select an area to copy its text
 boomrust history           # show what you copied before
 boomrust awake 1h          # keep the computer awake for an hour, "off" stops it

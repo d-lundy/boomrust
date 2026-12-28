@@ -5,11 +5,12 @@ shows how to use it, [AGENTS.md](AGENTS.md) how to work on it, and [docs/design.
 
 ## Goal
 
-A small toolbox for everyday use on macOS, Windows and Linux. It has nine tools, and each can be turned on and off:
+A small toolbox for everyday use on macOS, Windows and Linux. It has ten tools, and each can be turned on and off:
 
 - **Screenshots:** capture a part of the screen, draw on it, copy, save or pin it.
 - **Recording:** record a part of the screen as a video.
 - **Color Picker:** click anywhere on the screen to copy its color.
+- **Screen Ruler:** measure anything on the screen in pixels.
 - **Copy Text:** copy the text or the QR code in a part of the screen.
 - **Change Text:** tidy up copied text: letters, lines, JSON and more.
 - **Convert Pictures:** save pictures as PNG, JPEG or WebP, also smaller.
@@ -51,7 +52,7 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 ### Menu bar or taskbar
 
 - One copy runs at a time. Starting boomrust again does not add a second icon.
-- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, copy text, change copied text, convert pictures, show the open ports, show and clear what was copied, keep the computer awake, open an image, edit the image on the clipboard, turn common
+- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, measure the screen, copy text, change copied text, convert pictures, show the open ports, show and clear what was copied, keep the computer awake, open an image, edit the image on the clipboard, turn common
   options on and off, open Tools and Settings, and quit. What there is only for screenshots is in a menu of its own,
   **Screenshots**. It has only what the tools that are on can do. It can show the last saved file in Finder or Explorer, also after a restart.
 - On Linux, some desktops have no place for the icon. There, opening boomrust again shows Settings, and the command line
@@ -102,6 +103,16 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
   the pixel under the pointer. The arrow keys move by 1 or 10 pixels, and Return takes that pixel.
 - Colors are copied as HEX, RGB or HSL, as style sheets write them. The magnifier shows the same numbers.
 - A color can also be picked while a recording runs.
+
+### Screen ruler
+
+- It is off at first. The menu, a shortcut of its own or the command line starts it.
+- The capture screen opens as it is, not darkened, with the magnifier. Lines go from the pointer left, right, up and down to
+  where the color changes. The magnifier shows how wide and high that is.
+- A click copies the size, for example `320 × 48`. The arrow keys move by 1 or 10 pixels, and Return copies.
+- Dragging measures the area instead, and copies its size when the button goes up.
+- Sizes are in pixels. Or they are in points, as apps and web pages count on a display with a scale.
+- It also works while a recording runs. Nothing but the size is kept.
 
 ### Copy and save
 

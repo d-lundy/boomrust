@@ -58,6 +58,7 @@ enum Tab {
     KeepAwake,
     PortFinder,
     ConvertPictures,
+    ScreenRuler,
     Recording,
     Screenshots,
     Shortcuts,
@@ -66,7 +67,7 @@ enum Tab {
 }
 
 /// In the order of the list on the side: all tools together, each tool, and what is for several.
-const TABS: [(Tab, &str, &str); 13] = [
+const TABS: [(Tab, &str, &str); 14] = [
     (Tab::Tools, "Tools", icons::TOOLS),
     (Tab::ChangeText, "Change Text", icons::LETTERS),
     (Tab::ClipboardHistory, "Clipboard History", icons::CLIPBOARD),
@@ -76,6 +77,7 @@ const TABS: [(Tab, &str, &str); 13] = [
     (Tab::KeepAwake, "Keep Awake", icons::COFFEE),
     (Tab::PortFinder, "Port Finder", icons::PORT),
     (Tab::Recording, "Recording", icons::RECORD),
+    (Tab::ScreenRuler, "Screen Ruler", icons::RULER),
     (Tab::Screenshots, "Screenshots", icons::CAPTURE),
     (Tab::Shortcuts, "Shortcuts", icons::KEYBOARD),
     (Tab::Saving, "Saving", icons::SAVE),
@@ -103,6 +105,7 @@ impl Tab {
             Self::ChangeText => tools.change_text,
             Self::PortFinder => tools.port_finder,
             Self::ConvertPictures => tools.convert_pictures,
+            Self::ScreenRuler => tools.screen_ruler,
             Self::ClipboardHistory => tools.clipboard_history,
             Self::KeepAwake => tools.keep_awake,
             Self::Shortcuts => tools.have_shortcuts(),
@@ -635,6 +638,23 @@ impl SettingsWindow {
         sections
     }
 
+    /// What the ruler counts, and how to use it.
+    fn screen_ruler(&self, colors: Colors, cx: &mut Context<Self>) -> Vec<Div> {
+        const NAME: &str = "Count as apps and web pages do";
+        const NOTE: &str = "On a sharp display, they count several pixels as one";
+        let mut all = vec![self.switch(Switch::RulerPoints, NAME, Some(NOTE), colors, cx)];
+        all.extend(self.confirmations("Say when it is done", colors, cx));
+        let mut help = self.how_to_start("Measure the Screen", "measure");
+        help.push_str(
+            " Lines go from the pointer to where the color changes. Click to copy the size, or drag over \
+             something to measure that. Esc cancels.",
+        );
+        let help = words("ruler-help", help).text_color(colors.quiet);
+        let mut sections: Vec<_> = rows(all, colors).collect();
+        sections.push(div().pt(px(12.0)).child(help));
+        sections
+    }
+
     /// How to copy text, and what is missing for it.
     fn copy_text(&self, colors: Colors, cx: &mut Context<Self>) -> Vec<Div> {
         let mut sections: Vec<_> = rows(
@@ -1058,6 +1078,7 @@ impl Render for SettingsWindow {
             Tab::ChangeText => sections.push(self.change_text(colors)),
             Tab::PortFinder => sections.push(self.port_finder(colors)),
             Tab::ConvertPictures => sections.push(self.convert_pictures(colors)),
+            Tab::ScreenRuler => sections.extend(self.screen_ruler(colors, cx)),
             Tab::CopyText => sections.extend(self.copy_text(colors, cx)),
             Tab::ClipboardHistory => sections.extend(self.clipboard_history(colors, cx)),
             Tab::KeepAwake => sections.extend(self.keep_awake(colors, cx)),
