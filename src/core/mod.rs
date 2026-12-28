@@ -15,6 +15,7 @@ pub mod frame;
 pub mod geometry;
 pub mod gif;
 pub mod history;
+pub mod icon;
 pub mod last_areas;
 pub mod link;
 pub mod mark;

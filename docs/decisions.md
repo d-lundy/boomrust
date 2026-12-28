@@ -203,6 +203,8 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **A new shape can be adjusted at once.** The bar with "Duplicate" and "Delete" appears only after a click on an item, because it would cover the place for the next shape.
 - **Rotate and flip are part of "Crop",** because they are rare.
 - **Icons are SVG from Lucide,** as in boomzip. A dashed line, a filled pointer and the mark are drawn for boomrust, because Lucide has none that fit.
+- **boomrust draws the icons itself** (`src/core/icon.rs`), and reads the few shapes that they consist of. A test compares each one with a complete SVG library. GPUI's own way, and its elements for pictures, bring much code that nothing else here needs. Without them, the program is 0.4 MB smaller on Windows and 0.9 MB on the Mac. The price is 4 MB of memory for a window without other pictures.
+- **Pictures are read by the three decoders that boomrust needs,** and not by the part of the `image` library that recognizes every format, because that keeps all of them in the program.
 - **A shortcut that is taken opens Settings,** with the reason next to the shortcut, instead of an alert.
 - **Each tool has a second row of options.** One row would not fit the smallest window. The space for both is always kept free, so the picture does not jump when the tool changes.
 - **The style of a shape is remembered for its tool,** like color and size.

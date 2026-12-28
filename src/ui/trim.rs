@@ -11,13 +11,13 @@ use std::{
 use gpui::{
     AccessibleAction, Bounds, Context, CursorStyle, Div, Entity, FocusHandle, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, RenderImage, Role,
-    SharedString, Stateful, Window, canvas, div, img, prelude::*, px, relative,
+    SharedString, Stateful, Window, canvas, div, prelude::*, px, relative,
 };
 
 use super::{
     controls::{
-        BAR, CORNER, Colors, INNER_CORNER, SMALL, alert, button, dimmed, keep_focus, main_button,
-        root, title_bar, window_buttons, window_buttons_width, words,
+        self, BAR, CORNER, Colors, INNER_CORNER, SMALL, alert, button, dimmed, keep_focus,
+        main_button, root, title_bar, window_buttons, window_buttons_width, words,
     },
     frame,
     keys::{CloseWindow, HANDLE, Nudge, Save, TRIM},
@@ -540,11 +540,11 @@ impl TrimWindow {
                     .rounded(px(CORNER))
                     .overflow_hidden()
                     .bg(colors.control)
-                    .children(video.large[end as usize].as_ref().map(|(_, image)| {
-                        img(image.clone())
-                            .size_full()
-                            .object_fit(ObjectFit::Contain)
-                    })),
+                    .children(
+                        video.large[end as usize]
+                            .as_ref()
+                            .map(|(_, image)| controls::image(image.clone(), ObjectFit::Contain)),
+                    ),
             )
             .child(
                 div()
@@ -666,9 +666,7 @@ impl TrimWindow {
                                     .w(relative(1.0 / SMALL_ONES as f32))
                                     .h_full()
                                     .flex_none()
-                                    .child(
-                                        img(image.clone()).size_full().object_fit(ObjectFit::Cover),
-                                    )
+                                    .child(controls::image(image.clone(), ObjectFit::Cover))
                             })),
                     )
                     .child(away().left_0().w(relative(left)))

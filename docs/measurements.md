@@ -41,6 +41,19 @@ The versions in this table still had the license texts of all three systems. Sin
 on Windows and 58 KB on the Mac. With the system monitor, that is 7,025 and 3,218 KB on the Mac, 8,987 and 4,906 KB on Windows x64,
 8,094 and 4,723 KB on Windows ARM64, and 18,528, 6,511 and 8,363 KB on Linux.
 
+Since boomrust draws its icons itself and has only the decoders it needs (2026-12-28), it is smaller:
+
+| Size | Before | Now |
+| --- | --- | --- |
+| Windows x64 app, installer | 8,990 and 4,906 KB | 8,624 and 4,805 KB |
+| Windows ARM64 app, installer | 8,096 and 4,723 KB | 7,786 and 4,628 KB |
+| Linux program, `.deb`, `.tar.gz` | 18,528, 6,511 and 8,363 KB | 17,276, 6,173 and 7,867 KB |
+| Mac, only the program | 6,843 KB | 5,895 KB |
+
+The menu bar process needs 12.4 MB before and after. The Settings window needs 32 MB instead of 28, because GPUI keeps colored
+pictures in a texture of 4 MB, and icons are now such pictures (3 starts each on a Mac). Drawing an icon takes 0.02 ms, once for each
+size and color. How fast the windows open was not measured, because the display was asleep.
+
 The color picker changed neither speed nor memory: the capture screen opened in 71 and 70 ms instead of 72 and 72 ms (2 rounds of 12), and the menu bar process needed 14.7 MB before, after, and with all tools on (averages of 6 starts each). The picker itself opens as fast as the capture screen: 63 ms from the command to the window, against 59 ms (medians of 6, without the time that macOS then needs to show it).
 
 Copy Text changed neither speed nor memory: the capture screen opened in 73 ms before and after (12 captures each), and the menu bar process needed 14.8 MB before, 14.7 MB after, and 14.6 MB with all tools on (4 starts each). Reading takes a process of its own, 0.1 s for an empty area and 0.2 to 0.6 s for a window full of text, with 160 to 180 MB for that moment. The first text after an update takes about 13 s, because macOS prepares its engine once for each version of a program. On Windows and Linux, the QR reader makes the program about 200 KB larger. Macs have one built in.
@@ -240,7 +253,7 @@ GPUI shows a window before it has drawn it. Until then the window is see-through
 The limits on the Mac are 4 and 7.05 MB. The Windows version can't keep them, so it has its own.
 
 - **The installer:** the ARM64 app is 2.3 MB when compressed, the x64 app 2.6 MB. The other 2 MB are Inno Setup itself. No setting makes that smaller.
-- **The app:** GPUI brings decoders for pictures that boomrust does not need (JPEG alone is 0.4 MB, then EXR and TIFF), and its own text and SVG drawing. On macOS, the system does more of this. boomrust can't turn them off, because GPUI chooses them. Linking the C library from Windows already saved 0.1 MB. Building the two libraries that draw and compress for size as well saves another 0.1 MB, but would slow down drawing.
+- **The app:** GPUI brings decoders for pictures that boomrust does not need, like EXR and TIFF, because its clipboard on Windows can read them all, and its own text and SVG drawing. On macOS, the system does more of this. boomrust can't turn them off, because GPUI chooses them. Linking the C library from Windows already saved 0.1 MB. Building the two libraries that draw and compress for size as well saves another 0.1 MB, but would slow down drawing.
 - The uninstaller of Inno Setup adds 4.4 MB to the folder.
 
 ## Why windows needed 280 MB at first

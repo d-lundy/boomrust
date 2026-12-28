@@ -16,6 +16,7 @@ use tiny_skia::{
 use crate::core::{
     document::Color,
     geometry::Area,
+    icon,
     picture::{Picture, byte_size},
     selection::PixelRect,
 };
@@ -327,18 +328,11 @@ impl Layer {
         Some(Self(pixmap))
     }
 
-    /// One of the icons in `ui::icons`, which are black.
-    pub fn icon(svg: &str, side: u32, [r, g, b]: Color) -> Option<Self> {
-        let tree = resvg::usvg::Tree::from_str(svg, &resvg::usvg::Options::default()).ok()?;
+    /// One of the icons in `ui::icons`.
+    pub fn icon(shapes: &str, side: u32, [r, g, b]: Color) -> Option<Self> {
+        let covered = icon::draw(shapes, side)?;
         let mut pixmap = Pixmap::new(side, side)?;
-        let scale = side as f32 / tree.size().width();
-        resvg::render(
-            &tree,
-            Transform::from_scale(scale, scale),
-            &mut pixmap.as_mut(),
-        );
-        for pixel in pixmap.pixels_mut() {
-            let alpha = pixel.alpha();
+        for (pixel, alpha) in pixmap.pixels_mut().iter_mut().zip(covered) {
             let part = |c: u8| ((u16::from(c) * u16::from(alpha) + 127) / 255) as u8;
             *pixel = PremultipliedColorU8::from_rgba(part(r), part(g), part(b), alpha)
                 .unwrap_or(PremultipliedColorU8::TRANSPARENT);

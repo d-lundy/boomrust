@@ -7,9 +7,12 @@ use std::{
 };
 
 use image::{
-    DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder, ImageError, ImageFormat,
-    ImageReader, Limits,
-    codecs::{jpeg::JpegEncoder, webp::WebPEncoder},
+    DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder, ImageError, ImageFormat, Limits,
+    codecs::{
+        jpeg::{JpegDecoder, JpegEncoder},
+        png::PngDecoder,
+        webp::{WebPDecoder, WebPEncoder},
+    },
 };
 
 use super::picture::{MAX_SIDE, Picture, byte_size};
@@ -110,25 +113,25 @@ pub fn open(path: &Path) -> Result<Picture, String> {
 
 /// Reads a PNG, JPEG or WebP picture. The bytes may come from anywhere.
 pub fn decode(bytes: &[u8]) -> Result<Picture, String> {
-    let mut reader = ImageReader::new(Cursor::new(bytes))
-        .with_guessed_format()
-        .map_err(|error| reason(&error))?;
-    if !matches!(
-        reader.format(),
-        Some(ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP)
-    ) {
-        return Err("boomrust opens PNG, JPEG and WebP pictures.".into());
-    }
     // Until the size is known, memory is needed only for things like a color profile. A small
     // file can hold a profile that unpacks to a gigabyte.
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_SIDE);
     limits.max_image_height = Some(MAX_SIDE);
     limits.max_alloc = Some(MAX_EXTRA_BYTES);
-    reader.limits(limits.clone());
 
     let read = |error: ImageError| unreadable(&error);
-    let mut decoder = reader.into_decoder().map_err(read)?;
+    let bytes = Cursor::new(bytes);
+    // Not with `ImageReader`, which brings the code for every format that GPUI asks for.
+    let mut decoder: Box<dyn ImageDecoder> = match image::guess_format(bytes.get_ref()) {
+        Ok(ImageFormat::Png) => {
+            Box::new(PngDecoder::with_limits(bytes, limits.clone()).map_err(read)?)
+        }
+        Ok(ImageFormat::Jpeg) => Box::new(JpegDecoder::new(bytes).map_err(read)?),
+        Ok(ImageFormat::WebP) => Box::new(WebPDecoder::new(bytes).map_err(read)?),
+        _ => return Err("boomrust opens PNG, JPEG and WebP pictures.".into()),
+    };
+    decoder.set_limits(limits.clone()).map_err(read)?;
     let (width, height) = decoder.dimensions();
     byte_size(width, height)?;
     limits.max_alloc = Some(decoder.total_bytes() * 2 + MAX_EXTRA_BYTES);

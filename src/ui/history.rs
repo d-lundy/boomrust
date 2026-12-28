@@ -4,13 +4,13 @@
 use std::{collections::HashMap, ops::Range, sync::Arc};
 
 use gpui::{
-    AnyElement, Context, Div, Entity, FontWeight, RenderImage, Role, ScrollStrategy, SharedString,
-    UniformListScrollHandle, Window, div, img, prelude::*, px, uniform_list,
+    AnyElement, Context, Div, Entity, FontWeight, ObjectFit, RenderImage, Role, ScrollStrategy,
+    SharedString, UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
 };
 
 use super::{
     controls::{
-        BAR, CORNER, Colors, INNER_CORNER, Look, SMALL, Urgency, alert, button, dimmed,
+        self, BAR, CORNER, Colors, INNER_CORNER, Look, SMALL, Urgency, alert, button, dimmed,
         icon_button, keep_focus, message, root, says_marked, title_bar, window_buttons,
         window_buttons_width, words,
     },
@@ -297,7 +297,9 @@ impl HistoryWindow {
                     .aria_label(format!("QR code: {}", code.title))
                     .rounded(px(CORNER))
                     .overflow_hidden()
-                    .child(img(code.image.clone()).size(px(code.side))),
+                    .child(
+                        controls::image(code.image.clone(), ObjectFit::Fill).size(px(code.side)),
+                    ),
             )
             .child(
                 div()
@@ -376,13 +378,7 @@ impl HistoryWindow {
                 .rounded(px(INNER_CORNER))
                 .overflow_hidden()
                 .bg(colors.control)
-                .child(
-                    img(preview.clone())
-                        .size_full()
-                        // Otherwise a tall picture makes itself taller than its place.
-                        .aspect_ratio(wide / high)
-                        .object_fit(gpui::ObjectFit::Contain),
-                ),
+                .child(controls::image(preview.clone(), ObjectFit::Contain)),
             (Content::Picture(_), _) => sign(icons::IMAGE),
             (Content::Text(text, _), _) if history::is_link(text) => sign(icons::LINK),
             (Content::Text(..), _) => sign(icons::TEXT),

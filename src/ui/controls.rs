@@ -3,14 +3,15 @@
 //! Every control has a role and a name for screen readers, takes part in Tab order, and
 //! works with Return and Space.
 
-use std::rc::Rc;
+use std::{rc::Rc, sync::Arc};
 
 use accesskit::{Live, Node};
 use gpui::{
-    AccessibleAction, AnyElement, App, Background, Context, Div, ElementId, FocusHandle,
-    FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, Render, Role,
-    SharedString, Stateful, Toggled, Window, WindowAppearance, WindowControlArea, deferred, div,
-    linear_color_stop, linear_gradient, prelude::*, px, rgb, rgba,
+    AccessibleAction, AnyElement, App, Background, Canvas, Context, Div, ElementId, FocusHandle,
+    FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ObjectFit, Render,
+    RenderImage, Role, SharedString, Stateful, Toggled, Window, WindowAppearance,
+    WindowControlArea, canvas, deferred, div, linear_color_stop, linear_gradient, prelude::*, px,
+    rgb, rgba,
 };
 
 use crate::core::words;
@@ -485,6 +486,17 @@ pub fn unavailable(name: &'static str, reason: &'static str, colors: Colors) -> 
     labels(name.into(), Some(reason), colors)
         .id(name)
         .map(|labels| spoken(labels, format!("{name}. {reason}")))
+}
+
+/// A picture, as large as its place allows. GPUI's `img` could also load files, and would bring code for
+/// every format of pictures that there is.
+pub fn image(image: Arc<RenderImage>, fit: ObjectFit) -> Canvas<()> {
+    let paint = move |bounds, (), window: &mut Window, _: &mut App| {
+        let place = fit.get_bounds(bounds, image.size(0));
+        let painted = window.paint_image(bounds, place, Default::default(), image, 0, false);
+        debug_assert!(painted.is_ok());
+    };
+    canvas(|_, _, _| (), paint).size_full()
 }
 
 /// A panel that floats above the picture.
