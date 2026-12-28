@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 
 use gpui::{
-    AnyElement, Context, Div, DragMoveEvent, Entity, ExternalPaths, FocusHandle, FontWeight,
-    MouseUpEvent, PathPromptOptions, Window, canvas, div, prelude::*, px,
+    AnyElement, Context, Div, FocusHandle, FontWeight, PathPromptOptions, Window, div, prelude::*,
+    px,
 };
 
 use super::{
@@ -12,6 +12,7 @@ use super::{
         BAR, Choice, Colors, Look, SMALL, alert, button, choices, dimmed, icon_button, keep_focus,
         main_button, root, rows, setting, title_bar, window_buttons, window_buttons_width, words,
     },
+    drop::{self, TakesFiles},
     frame, icons,
     keys::{AddImage, CONVERT, CloseWindow, Save},
     outside::Shared,
@@ -53,6 +54,16 @@ pub struct ConvertWindow {
     problem: Option<String>,
     /// The user has closed the window, and it goes as soon as the file is complete.
     closes: bool,
+}
+
+impl TakesFiles for ConvertWindow {
+    fn dragged(&mut self) -> &mut Vec<PathBuf> {
+        &mut self.dragged
+    }
+
+    fn take(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        self.add(paths, cx);
+    }
 }
 
 impl ConvertWindow {
@@ -357,22 +368,6 @@ fn name_of(path: &std::path::Path) -> String {
     name.to_string_lossy().into_owned()
 }
 
-/// GPUI ignores a drop if a key was the last thing before it, so this takes it.
-fn listen(this: &Entity<ConvertWindow>, window: &mut Window) {
-    let view = this.downgrade();
-    window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
-        if phase.bubble() {
-            let is_dropping = cx.has_active_drag();
-            let _ = view.update(cx, |this, cx| {
-                let paths = std::mem::take(&mut this.dragged);
-                if is_dropping && !paths.is_empty() {
-                    this.add(paths, cx);
-                }
-            });
-        }
-    });
-}
-
 impl Render for ConvertWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(windows)]
@@ -393,8 +388,7 @@ impl Render for ConvertWindow {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("Convert Pictures"),
             );
-        let this = cx.entity();
-        let page = root(colors)
+        let page = drop::watch(root(colors), cx)
             .key_context(CONVERT)
             .track_focus(&self.home)
             .on_action(cx.listener(|this, _: &CloseWindow, window, _| {
@@ -404,11 +398,6 @@ impl Render for ConvertWindow {
             }))
             .on_action(cx.listener(|this, _: &AddImage, _, cx| this.choose(cx)))
             .on_action(cx.listener(|this, _: &Save, _, cx| this.start(cx)))
-            .on_drag_move(
-                cx.listener(|this, event: &DragMoveEvent<ExternalPaths>, _, cx| {
-                    this.dragged = event.drag(cx).paths().to_vec();
-                }),
-            )
             .child(
                 frame::round(div(), window, true, true)
                     .relative()
@@ -416,11 +405,7 @@ impl Render for ConvertWindow {
                     .flex()
                     .flex_col()
                     .bg(colors.list)
-                    .child(
-                        canvas(|_, _, _| (), move |_, (), window, _| listen(&this, window))
-                            .absolute()
-                            .size_full(),
-                    )
+                    .child(drop::area(cx))
                     .child(bar)
                     .child(self.list(colors, cx))
                     .child(self.bottom(colors, cx)),
@@ -434,7 +419,9 @@ impl Render for ConvertWindow {
 mod tests {
     use std::rc::Rc;
 
-    use gpui::{FileDropEvent, TestAppContext, VisualTestContext, point, size};
+    use gpui::{
+        Entity, ExternalPaths, FileDropEvent, TestAppContext, VisualTestContext, point, size,
+    };
 
     use super::*;
     use crate::{

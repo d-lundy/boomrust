@@ -354,6 +354,7 @@ fn answer(request: Request) {
         Request::History => show_history(Source::Copied),
         Request::Change => show_tool("change"),
         Request::Ports => show_tool("ports"),
+        Request::Check => show_tool("check"),
         Request::Convert => show_tool("convert"),
         Request::Search => show_tool("search"),
         Request::Snippets => show_tool("snippets"),
@@ -449,6 +450,7 @@ fn run_command_now(command: Command) {
         Command::History => show_history(Source::Copied),
         Command::ChangeText => show_tool("change"),
         Command::Ports => show_tool("ports"),
+        Command::Check => show_tool("check"),
         Command::Convert => show_tool("convert"),
         Command::Search => show_tool("search"),
         Command::Snippets => show_tool("snippets"),
@@ -798,6 +800,7 @@ fn open_window(kind: &'static str) -> Option<WindowLink> {
             | "recent"
             | "change"
             | "ports"
+            | "check"
             | "convert"
             | "search"
             | "snippets"

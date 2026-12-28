@@ -46,6 +46,8 @@ pub enum Command {
     ChangeText,
     /// Shows which programs have a port open.
     Ports,
+    /// Compares a file with its SHA-256.
+    Check,
     /// Saves pictures in another format or size.
     Convert,
     /// Finds a program and starts it.
@@ -249,6 +251,7 @@ fn entries(state: &State) -> Vec<Entry> {
         quick_search,
         text_snippets,
         system_monitor,
+        file_check,
         keep_awake,
     } = state.tools;
     let numbered = (0..).zip(&state.colors.colors);
@@ -284,6 +287,7 @@ fn entries(state: &State) -> Vec<Entry> {
         Entry::new("Pic_k a Color", Command::PickColor).shown(color_picker),
         Entry::new("Con_vert Pictures…", Command::Convert).shown(convert_pictures),
         Entry::new("Copy Te_xt from Screen", Command::CopyText).shown(copy_text),
+        Entry::new("Check _a File…", Command::Check).shown(file_check),
         Entry::menu(awake_title, awake).shown(keep_awake),
         Entry::new("Open _Ports", Command::Ports).shown(port_finder),
         Entry::new("Q_uick Search", Command::Search).shown(quick_search),
@@ -760,6 +764,7 @@ mod tests {
         quick_search: true,
         text_snippets: true,
         system_monitor: true,
+        file_check: true,
         keep_awake: true,
     };
 
@@ -779,7 +784,8 @@ mod tests {
             quick_search,
             text_snippets,
             system_monitor,
-        ]: [bool; 13]|
+            file_check,
+        ]: [bool; 14]|
          -> Vec<String> {
             let state = State {
                 tools: Tools {
@@ -797,6 +803,7 @@ mod tests {
                     quick_search,
                     text_snippets,
                     system_monitor,
+                    file_check,
                 },
                 ..State::default()
             };
@@ -809,13 +816,13 @@ mod tests {
             shown.map(|entry| entry.title.replace('_', "")).collect()
         };
         assert_eq!(
-            shown([false; 13]),
+            shown([false; 14]),
             ["Tools…", "Settings…", "", "Quit boomrust"]
         );
         assert_eq!(
             shown([
                 false, true, false, false, false, false, false, false, false, false, false, false,
-                false
+                false, false
             ]),
             [
                 "Record",
@@ -831,7 +838,8 @@ mod tests {
         );
         assert_eq!(
             shown([
-                false, false, true, true, true, true, true, true, true, true, true, true, true
+                false, false, true, true, true, true, true, true, true, true, true, true, true,
+                true
             ]),
             [
                 "Change Copied Text",
@@ -839,6 +847,7 @@ mod tests {
                 "Pick a Color",
                 "Convert Pictures…",
                 "Copy Text from Screen",
+                "Check a File…",
                 "Keep Awake",
                 "Open Ports",
                 "Quick Search",
@@ -858,11 +867,11 @@ mod tests {
         assert!(
             !shown([
                 true, false, false, false, false, false, false, false, false, false, false, false,
-                false
+                false, false
             ])
             .contains(&"Record".into())
         );
-        assert_eq!(shown([true; 13]).len(), 25);
+        assert_eq!(shown([true; 14]).len(), 26);
     }
 
     #[test]
@@ -874,22 +883,22 @@ mod tests {
         };
         let title = |number| find(entries(&state), number).map(|entry| entry.title.into_owned());
         assert_eq!(title(2), Some("Clipboard _History".into()));
-        assert_eq!(title(11), Some("_Record".into()));
-        assert_eq!(title(13), Some("_Capture".into()));
-        assert_eq!(title(1903), Some("Capture After _10 Seconds".into()));
-        assert_eq!(title(1913), Some("Play Sound".into()));
+        assert_eq!(title(12), Some("_Record".into()));
+        assert_eq!(title(14), Some("_Capture".into()));
+        assert_eq!(title(2003), Some("Capture After _10 Seconds".into()));
+        assert_eq!(title(2013), Some("Play Sound".into()));
         for wrong in [
             0,
             -1,
-            24,
-            27,
-            601,
-            602,
-            607,
-            1301,
-            1601,
-            1900,
-            1914,
+            25,
+            28,
+            701,
+            702,
+            707,
+            1401,
+            1701,
+            2000,
+            2014,
             i32::MIN,
             i32::MAX,
         ] {
@@ -899,21 +908,21 @@ mod tests {
             recorded: Some(3),
             ..state.clone()
         };
-        assert_eq!(entries(&recording)[10].title, "Stop _Recording");
-        assert!(!entries(&recording)[12].is_usable);
+        assert_eq!(entries(&recording)[11].title, "Stop _Recording");
+        assert!(!entries(&recording)[13].is_usable);
         let scrolling = State {
             scrolls: true,
             ..state.clone()
         };
-        assert!(!entries(&scrolling)[10].is_usable);
-        let finish = &entries(&scrolling)[12];
+        assert!(!entries(&scrolling)[11].is_usable);
+        let finish = &entries(&scrolling)[13];
         assert!(finish.is_usable && finish.title == "_Finish Scrolling");
         let all = Entry::menu("boomrust", entries(&state));
         let (_, _, lines) = layout(0, &all, -1);
-        assert_eq!(lines.len(), 25);
+        assert_eq!(lines.len(), 26);
         let (_, _, lines) = layout(0, &all, 0);
         assert!(lines.is_empty());
-        assert_eq!(title(6), Some("Keep A_wake".into()));
+        assert_eq!(title(7), Some("Keep A_wake".into()));
         let awake = State {
             awake: Some(Awake::new(
                 Length::TwoHours,
@@ -923,12 +932,12 @@ mod tests {
             ..state.clone()
         };
         let entry = |number| find(entries(&awake), number).unwrap();
-        assert_eq!(entry(6).title, "A_wake: 2 h left");
-        assert_eq!(entry(601).command, Some(Command::Awake(Wish::Stop)));
+        assert_eq!(entry(7).title, "A_wake: 2 h left");
+        assert_eq!(entry(701).command, Some(Command::Awake(Wish::Stop)));
         let one = Command::Awake(Wish::Start(Length::Hour));
-        assert_eq!(entry(603).command, Some(one));
-        assert_eq!(entry(605).command, Some(Command::AwakeUntil));
-        assert_eq!(entry(605).title, "Un_til 18:00");
+        assert_eq!(entry(703).command, Some(one));
+        assert_eq!(entry(705).command, Some(Command::AwakeUntil));
+        assert_eq!(entry(705).title, "Un_til 18:00");
         let menu = Menu {
             state: Arc::new(Mutex::new(awake)),
             run: |_| {},
@@ -941,10 +950,10 @@ mod tests {
             ..state.clone()
         };
         let command = |number| find(entries(&update), number).and_then(|entry| entry.command);
-        assert_eq!(command(24), Some(Command::Update));
-        assert_eq!(command(26), Some(Command::Quit));
+        assert_eq!(command(25), Some(Command::Update));
+        assert_eq!(command(27), Some(Command::Quit));
         let look = |state, number| find(entries(state), number).unwrap().look();
-        for not_usable in [16, 20] {
+        for not_usable in [17, 21] {
             let look = look(&state, not_usable);
             assert_eq!(look.get("enabled"), Some(&OwnedVariant::from(false)));
         }
@@ -961,14 +970,14 @@ mod tests {
             ..State::default()
         };
         let entry = |number| find(entries(&state), number);
-        assert_eq!(entry(16).unwrap().title, "Last C_olors");
+        assert_eq!(entry(17).unwrap().title, "Last C_olors");
         let command = |number| entry(number).and_then(|entry| entry.command);
-        assert_eq!(command(1602), Some(Command::CopyColor(1)));
-        assert_eq!(command(1604), Some(Command::CopyContrast));
-        assert_eq!(command(1605), None);
-        let look = entry(1601).unwrap().look();
+        assert_eq!(command(1702), Some(Command::CopyColor(1)));
+        assert_eq!(command(1704), Some(Command::CopyContrast));
+        assert_eq!(command(1705), None);
+        let look = entry(1701).unwrap().look();
         let picture = Vec::<u8>::try_from(look["icon-data"].try_clone().unwrap()).unwrap();
         assert!(picture.starts_with(b"\x89PNG"));
-        assert!(!entry(1604).unwrap().look().contains_key("icon-data"));
+        assert!(!entry(1704).unwrap().look().contains_key("icon-data"));
     }
 }

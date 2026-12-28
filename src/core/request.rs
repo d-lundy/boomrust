@@ -8,6 +8,8 @@ use super::{awake::Wish, settings::Switch, shortcut::Then};
 pub enum Request {
     /// Also records, picks colors and copies text.
     Capture(Then),
+    /// Compare a file with its SHA-256.
+    Check,
     /// Keep the computer awake, or no longer.
     Awake(Wish),
     /// Edit this picture.
@@ -64,6 +66,7 @@ boomrust convert             save pictures in another format or size
 boomrust search              find a program and start it, or calculate
 boomrust snippets            copy a text that you saved
 boomrust monitor             show what the computer is busy with
+boomrust check               see if a download is the right file
 boomrust awake               keep the computer awake, or stop it
 boomrust awake 1h            ... for 1 hour, also 2h, 18:00, on and off
 boomrust open                choose a picture to edit
@@ -95,6 +98,7 @@ boomrust convert             save pictures in another format or size
 boomrust search              find a program and start it, or calculate
 boomrust snippets            copy a text that you saved
 boomrust monitor             show what the computer is busy with
+boomrust check               see if a download is the right file
 boomrust awake               keep the computer awake, or stop it
 boomrust awake 1h            ... for 1 hour, also 2h, 18:00, on and off
 boomrust open                choose a picture to edit
@@ -113,6 +117,7 @@ pub fn parse(arguments: &[String], folder: &Path) -> Result<Request, String> {
         ["history"] => Ok(Request::History),
         ["change"] => Ok(Request::Change),
         ["ports"] => Ok(Request::Ports),
+        ["check"] => Ok(Request::Check),
         ["convert"] => Ok(Request::Convert),
         ["search"] => Ok(Request::Search),
         ["snippets"] => Ok(Request::Snippets),
@@ -164,6 +169,7 @@ impl Request {
         match self {
             Self::Capture(then) => Some(then.tool()),
             Self::Trim(_) => Some(Switch::Recording),
+            Self::Check => Some(Switch::FileCheck),
             Self::Awake(_) => Some(Switch::KeepAwake),
             Self::Edit(_) | Self::Open | Self::Recent => Some(Switch::Screenshots),
             #[cfg(target_os = "linux")]
@@ -196,6 +202,7 @@ impl Request {
             Self::History => "history".into(),
             Self::Change => "change".into(),
             Self::Ports => "ports".into(),
+            Self::Check => "check".into(),
             Self::Convert => "convert".into(),
             Self::Search => "search".into(),
             Self::Snippets => "snippets".into(),
@@ -220,6 +227,7 @@ impl Request {
             ("history", "") => Self::History,
             ("change", "") => Self::Change,
             ("ports", "") => Self::Ports,
+            ("check", "") => Self::Check,
             ("convert", "") => Self::Convert,
             ("search", "") => Self::Search,
             ("snippets", "") => Self::Snippets,
@@ -271,6 +279,8 @@ mod tests {
             Ok(Request::from_line("awake 18:00").unwrap())
         );
         assert_eq!(ask("open"), Ok(Request::Open));
+        assert_eq!(ask("check"), Ok(Request::Check));
+        assert_eq!(Request::from_line("check"), Some(Request::Check));
         assert_eq!(ask("recent"), Ok(Request::Recent));
         assert_eq!(Request::from_line("recent"), Some(Request::Recent));
         assert_eq!(ask("settings"), Ok(Request::Settings));

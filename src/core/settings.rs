@@ -129,6 +129,7 @@ pub struct Settings {
     pub quick_search: bool,
     pub text_snippets: bool,
     pub system_monitor: bool,
+    pub file_check: bool,
     pub keep_awake: bool,
     /// Lets the display turn off while the computer is kept awake.
     pub display_sleeps: bool,
@@ -210,6 +211,7 @@ impl Default for Settings {
             quick_search: false,
             text_snippets: false,
             system_monitor: false,
+            file_check: false,
             keep_awake: false,
             display_sleeps: false,
             awake_until: Clock::default(),
@@ -324,6 +326,7 @@ pub enum Switch {
     Recording,
     ColorPicker,
     CopyText,
+    FileCheck,
     KeepAwake,
     ClipboardHistory,
     ChangeText,
@@ -339,12 +342,13 @@ pub enum Switch {
 impl Switch {
     /// The tools, in the order in which the user sees them: by name, so that none comes first for being
     /// more important.
-    pub const TOOLS: [Self; 13] = [
+    pub const TOOLS: [Self; 14] = [
         Self::ChangeText,
         Self::ClipboardHistory,
         Self::ColorPicker,
         Self::ConvertPictures,
         Self::CopyText,
+        Self::FileCheck,
         Self::KeepAwake,
         Self::PortFinder,
         Self::QuickSearch,
@@ -355,7 +359,7 @@ impl Switch {
         Self::SystemMonitor,
     ];
 
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::HighlightWindows,
         Self::Magnifier,
         Self::Pointer,
@@ -371,6 +375,7 @@ impl Switch {
         Self::Recording,
         Self::ColorPicker,
         Self::CopyText,
+        Self::FileCheck,
         Self::KeepAwake,
         Self::DisplaySleeps,
         Self::ClipboardHistory,
@@ -395,6 +400,7 @@ impl Switch {
             Self::Recording => "Recording",
             Self::ColorPicker => "Color Picker",
             Self::CopyText => "Copy Text",
+            Self::FileCheck => "File Check",
             Self::KeepAwake => "Keep Awake",
             Self::ClipboardHistory => "Clipboard History",
             Self::ChangeText => "Change Text",
@@ -435,6 +441,7 @@ impl Switch {
             Self::QuickSearch => ("toolbox", "quick_search"),
             Self::TextSnippets => ("toolbox", "text_snippets"),
             Self::SystemMonitor => ("toolbox", "system_monitor"),
+            Self::FileCheck => ("toolbox", "file_check"),
             Self::KeepAwake => ("toolbox", "keep_awake"),
             Self::DisplaySleeps => ("awake", "display_sleeps"),
             Self::ClipboardHistory => ("toolbox", "clipboard_history"),
@@ -455,6 +462,7 @@ pub struct Tools {
     pub recording: bool,
     pub color_picker: bool,
     pub copy_text: bool,
+    pub file_check: bool,
     pub keep_awake: bool,
     pub clipboard_history: bool,
     pub change_text: bool,
@@ -468,7 +476,7 @@ pub struct Tools {
 
 impl Tools {
     pub fn any(self) -> bool {
-        self.have_shortcuts() || self.keep_awake
+        self.have_shortcuts() || self.keep_awake || self.file_check
     }
 
     pub fn have_shortcuts(self) -> bool {
@@ -539,6 +547,7 @@ impl Settings {
             Switch::QuickSearch => self.quick_search,
             Switch::TextSnippets => self.text_snippets,
             Switch::SystemMonitor => self.system_monitor,
+            Switch::FileCheck => self.file_check,
             Switch::KeepAwake => self.keep_awake,
             Switch::DisplaySleeps => self.display_sleeps,
             Switch::ClipboardHistory => self.clipboard_history,
@@ -574,6 +583,7 @@ impl Settings {
             Switch::QuickSearch => &mut self.quick_search,
             Switch::TextSnippets => &mut self.text_snippets,
             Switch::SystemMonitor => &mut self.system_monitor,
+            Switch::FileCheck => &mut self.file_check,
             Switch::KeepAwake => &mut self.keep_awake,
             Switch::DisplaySleeps => &mut self.display_sleeps,
             Switch::ClipboardHistory => &mut self.clipboard_history,
@@ -668,6 +678,7 @@ impl Settings {
             recording: self.recording,
             color_picker: self.color_picker,
             copy_text: self.copy_text,
+            file_check: self.file_check,
             keep_awake: self.keep_awake,
             clipboard_history: self.clipboard_history,
             change_text: self.change_text,

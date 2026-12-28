@@ -4,7 +4,7 @@ What each tool of boomrust does, and its keys. [Back to the README](../README.md
 
 Turn tools on and off in Settings under **Tools**. At first, only Screenshots and Recording are on. A tool that is off is not in
 the menu, its shortcut is free for other apps, and nothing of it runs. Most tools can have a shortcut of their own: set it on the
-tool's page in Settings.
+tool's page in Settings. The [command line](#command-line) can open all of them.
 
 | Screen | Text, clipboard and pictures | Computer |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ tool's page in Settings.
 | [Recording](#recording) | [Change Text](#change-text) | [System Monitor](#system-monitor) |
 | [Color Picker](#color-picker) | [Text Snippets](#text-snippets) | [Port Finder](#port-finder) |
 | [Screen Ruler](#screen-ruler) | [Convert Pictures](#convert-pictures) | [Keep Awake](#keep-awake) |
-| [Copy Text](#copy-text) | | [Command line](#command-line) |
+| [Copy Text](#copy-text) | | [File Check](#file-check) |
 
 ## Screenshots
 
@@ -152,6 +152,19 @@ of it and press `Return`. It is on the clipboard, and you can paste it.
 Choose **Convert Pictures** in the menu, drop pictures on the window, and choose a format and a size. The new files are next to
 the old ones, which stay as they are. They don't say where a photo was taken.
 
+## File Check
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/check-dark.webp">
+  <img src="images/check-light.webp" width="420" alt="A file with its SHA-256, and a green line that says that it is the same">
+</picture>
+
+Many download pages show a SHA-256, a long number that belongs to exactly one file. Choose **Check a File…** in the menu, drop the
+download on the window, and paste that number. boomrust says whether your file is the same.
+
+- You can paste a whole line or a list for several files. boomrust finds the right number by the file's name.
+- It is only as safe as the page with the number.
+
 ## Quick Search
 
 <picture>
@@ -203,6 +216,7 @@ boomrust capture --copy    # capture and copy at once; also --save
 boomrust recent            # find a recent capture, if they are kept
 boomrust record            # choose an area and record it
 boomrust trim video.mp4    # cut the beginning and the end off a video
+boomrust check             # see if a download is the right file
 boomrust color             # click a color to copy it
 boomrust measure           # click or drag to copy a size
 boomrust text              # select an area to copy its text

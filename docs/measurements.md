@@ -1,7 +1,7 @@
 # Measured speed, memory and size
 
 The next table is from when boomrust had two tools. The sizes since then, and what each new tool changed, are below it. Speed and memory
-were last measured as a whole with six tools, on 2026-12-27, and not yet with all thirteen.
+were last measured as a whole with six tools, on 2026-12-27, and not yet with all of them.
 
 Version 0.1.0, the packaged app, measured on 2026-12-24 on a Mac with an M4 Max, macOS 27.3 and one 5120x1440 display at scale 1.
 

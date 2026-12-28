@@ -17,9 +17,8 @@ use std::{
 };
 
 use minisign_verify::{PublicKey, Signature};
-use sha2::{Digest, Sha256};
 
-use super::files;
+use super::{checksum, files};
 
 /// Where the releases are. Another place and key can be built in to try an update.
 const PAGE: &str = match option_env!("BOOMRUST_UPDATE_PAGE") {
@@ -374,19 +373,7 @@ impl Source {
 
 fn is_what_was_signed(file: &Path, size: u64, sum: &str) -> Result<bool> {
     let mut file = File::open(file)?;
-    let mut hash = Sha256::new();
-    let mut buffer = vec![0; 64 << 10];
-    loop {
-        match file.read(&mut buffer)? {
-            0 => break,
-            count => hash.update(&buffer[..count]),
-        }
-    }
-    let found: String = hash
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let found = checksum::sha256(&mut file, &Default::default())?;
     Ok(file.metadata()?.len() == size && found == sum)
 }
 

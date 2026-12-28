@@ -1,8 +1,10 @@
 //! The windows, drawn with GPUI. Each runs in a process of its own.
 
 mod change;
+mod check;
 mod controls;
 mod convert;
+mod drop;
 mod editor;
 mod frame;
 mod history;
@@ -43,6 +45,7 @@ use image::{Frame, RgbaImage};
 
 use self::{
     change::ChangeWindow,
+    check::CheckWindow,
     convert::ConvertWindow,
     editor::Editor,
     history::HistoryWindow,
@@ -140,6 +143,17 @@ pub fn run(kind: &str) {
                     size(px(change::WIDTH), px(change::HEIGHT)),
                     cx,
                     |window, cx| ChangeWindow::new(outside, window, cx),
+                    |view, news, cx| {
+                        if let News::Message(message) = news {
+                            view.hear(&message, cx);
+                        }
+                    },
+                ),
+                "check" => open_panel(
+                    "Check a File",
+                    size(px(check::WIDTH), px(check::HEIGHT)),
+                    cx,
+                    |window, cx| CheckWindow::new(outside, window, cx),
                     |view, news, cx| {
                         if let News::Message(message) = news {
                             view.hear(&message, cx);

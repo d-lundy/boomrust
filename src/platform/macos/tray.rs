@@ -48,6 +48,8 @@ pub enum Command {
     ChangeText,
     /// Shows which programs have a port open.
     Ports,
+    /// Compares a file with its SHA-256.
+    Check,
     /// Saves pictures in another format or size.
     Convert,
     /// Finds a program and starts it.
@@ -98,6 +100,7 @@ pub struct Tray {
     copy_text: MenuItem,
     change_text: MenuItem,
     ports: MenuItem,
+    check: MenuItem,
     convert: MenuItem,
     search: MenuItem,
     snippets: MenuItem,
@@ -149,6 +152,7 @@ impl Tray {
         let copy_text = item("Copy Text from Screen");
         let change_text = item("Change Copied Text");
         let ports = item("Open Ports");
+        let check = item("Check a File…");
         let convert = item("Convert Pictures…");
         let search = item("Quick Search");
         let snippets = item("Text Snippets");
@@ -181,6 +185,7 @@ impl Tray {
             (copy_text.id().clone(), Command::CopyText),
             (change_text.id().clone(), Command::ChangeText),
             (ports.id().clone(), Command::Ports),
+            (check.id().clone(), Command::Check),
             (convert.id().clone(), Command::Convert),
             (search.id().clone(), Command::Search),
             (snippets.id().clone(), Command::Snippets),
@@ -267,6 +272,7 @@ impl Tray {
             copy_text,
             change_text,
             ports,
+            check,
             convert,
             search,
             snippets,
@@ -391,6 +397,7 @@ impl Tray {
             (tools.color_picker, &self.pick_color),
             (tools.convert_pictures, &self.convert),
             (tools.copy_text, &self.copy_text),
+            (tools.file_check, &self.check),
             (tools.keep_awake, &self.keep_awake),
             (tools.port_finder, &self.ports),
             (tools.quick_search, &self.search),

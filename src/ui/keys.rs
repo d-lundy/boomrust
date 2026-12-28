@@ -95,6 +95,8 @@ pub const SEARCH: &str = "Search";
 pub const CHANGE: &str = "Change";
 /// The same with open ports.
 pub const PORTS: &str = "Ports";
+/// The window that checks a file.
+pub const CHECK: &str = "Check";
 /// The window that converts pictures.
 pub const CONVERT: &str = "Convert";
 /// The quick search.
@@ -272,6 +274,8 @@ pub fn bind(cx: &mut App) {
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(CHANGE)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(PORTS)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(CONVERT)));
+    bindings.push(KeyBinding::new("escape", CloseWindow, Some(CHECK)));
+    bindings.push(KeyBinding::new(native("cmd-o"), AddImage, Some(CHECK)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(QUICK)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(MONITOR)));
     bindings.push(KeyBinding::new(native("cmd-o"), AddImage, Some(CONVERT)));

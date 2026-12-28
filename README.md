@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/images/icon.png" width="112" alt="">
   <h1>boomrust</h1>
-  <p><b>Thirteen small tools for your screen, your clipboard and your computer, in one fast app for macOS, Windows and Linux.</b></p>
+  <p><b>Fourteen small tools for your screen, your clipboard and your computer, in one fast app for macOS, Windows and Linux.</b></p>
   <p>
     <a href="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-2563eb" alt="GPL 3.0 license"></a>
@@ -44,6 +44,7 @@
 
 **Computer**
 
+- [File Check](docs/guide.md#file-check): see if a download is complete and unchanged
 - [Quick Search](docs/guide.md#quick-search): start a program, or calculate
 - [System Monitor](docs/guide.md#system-monitor): see what the computer is busy with
 - [Port Finder](docs/guide.md#port-finder): see which program has a port open, and end it

@@ -49,7 +49,7 @@ What boomrust can do depends on the desktop:
 | `Ctrl+Shift+X` | works at once | from KDE 6, KDE asks you | from GNOME 48, GNOME asks you | set it yourself |
 | Icon in the panel | if the panel shows such icons | yes | only with an extension, which Ubuntu has | if the bar shows such icons |
 | Highlight the window under the pointer | yes | no | no | no |
-| Color Picker, Screen Ruler, Copy Text, Change Text, Convert Pictures, Port Finder, Quick Search, Text Snippets, System Monitor, Keep Awake | yes | yes | yes | yes |
+| Color Picker, Screen Ruler, Copy Text, Change Text, Convert Pictures, File Check, Port Finder, Quick Search, Text Snippets, System Monitor, Keep Awake | yes | yes | yes | yes |
 | Clipboard History | yes | yes | no | yes |
 
 - **Set the key yourself:** where boomrust can't have a shortcut, add one for the command `boomrust capture` in your

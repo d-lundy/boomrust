@@ -67,6 +67,8 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **The first window has two columns of tools.** With one below the other, it would be higher than a small screen.
 - **The clipboard history has its own room for pins.** They can use half of it, so that new copies always fit.
 - **An update waits while there are recent captures, or a clipboard history that is not saved,** because the restart would lose them.
+- **File Check knows only SHA-256.** Files with the same MD5 or SHA-1 can be made on purpose, so these prove little, and nearly every page with a SHA-512 has a SHA-256 too. The code was already there, for updates.
+- **File Check has no shortcut and doesn't look at the clipboard by itself.** It is used now and then, and a number that was copied for something else would look like an error.
 - **Keep Awake asks the system once and sets one timer.** The system lists boomrust as the reason, and ends it when boomrust is gone, also after a crash.
 - **Keep Awake has no shortcut.** It is used a few times a day, and `boomrust awake` can be put on any key in the desktop's settings.
 - **The end of Keep Awake is a time of day.** Timers stand still while a computer sleeps, so an hour could take until the next morning.

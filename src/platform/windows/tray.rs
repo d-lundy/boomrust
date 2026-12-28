@@ -61,6 +61,8 @@ pub enum Command {
     ChangeText,
     /// Shows which programs have a port open.
     Ports,
+    /// Compares a file with its SHA-256.
+    Check,
     /// Saves pictures in another format or size.
     Convert,
     /// Finds a program and starts it.
@@ -372,6 +374,7 @@ impl Request {
                 quick_search,
                 text_snippets,
                 system_monitor,
+                file_check,
                 keep_awake,
             } = self.tools;
             // One line for each tool, in the same order as in Settings.
@@ -389,6 +392,9 @@ impl Request {
             }
             if copy_text {
                 add(menu, "Copy Te&xt from Screen", MF_STRING, Command::CopyText);
+            }
+            if file_check {
+                add(menu, "Check &a File…", MF_STRING, Command::Check);
             }
             if keep_awake && let Ok(lengths) = CreatePopupMenu() {
                 if self.awake.is_some() {

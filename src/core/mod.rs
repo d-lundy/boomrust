@@ -4,6 +4,7 @@
 pub mod awake;
 pub mod calculator;
 pub mod change;
+pub mod checksum;
 pub mod clip;
 pub mod color;
 pub mod command;
