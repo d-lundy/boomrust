@@ -2,7 +2,6 @@
 
 1. Set the new version in `Cargo.toml` and `packaging/Info.plist` (`CFBundleShortVersionString`), and raise `CFBundleVersion` by one. Run `cargo check`, which also updates `Cargo.lock`. Commit and push.
 2. Wait until [CI](https://github.com/d-lundy/boomrust/actions/workflows/ci.yml) has passed on this commit. It tests every system. Most merges start no run on `main`. If this commit has none, start one: `gh workflow run ci.yml --ref main`.
-
 3. Do the checks that need a person: [hands-on-check.md](hands-on-check.md), and memory and speed as in [measurements.md](measurements.md).
 4. Tag the tested commit, with the version from step 1:
 

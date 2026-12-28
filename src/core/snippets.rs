@@ -188,6 +188,17 @@ fn push(list: &mut ArrayOfTables, new: &Snippet) {
     list.push(table);
 }
 
+fn prefix(table: &Table) -> Option<&str> {
+    table.decor().prefix()?.as_str()
+}
+
+/// Comments above a snippet that an empty line separates from it. They are about more than this one.
+fn heading(table: &Table) -> Option<String> {
+    let before = prefix(table)?;
+    let (heading, _) = before.rsplit_once("\n\n")?;
+    (!heading.trim().is_empty()).then(|| format!("{heading}\n\n"))
+}
+
 /// Everything else in the file stays, comments too.
 pub fn apply(old: &str, edit: &Edit) -> Result<String, String> {
     let count = parse(old)?.len();
@@ -211,7 +222,20 @@ pub fn apply(old: &str, edit: &Edit) -> Result<String, String> {
         }
         Edit::Remove(old) => {
             let at = place(list, old)?;
+            let heading = list.get(at).and_then(heading);
             list.remove(at);
+            let Some(heading) = heading else {
+                return Ok(file.to_string());
+            };
+            if let Some(next) = list.get_mut(at) {
+                let own = prefix(next).unwrap_or_default().trim_start_matches('\n');
+                let both = format!("{heading}{own}");
+                next.decor_mut().set_prefix(both);
+            } else {
+                let end = file.trailing().as_str().unwrap_or_default();
+                let both = format!("{heading}{end}");
+                file.set_trailing(both);
+            }
         }
     }
     Ok(file.to_string())
@@ -284,6 +308,25 @@ mod tests {
         assert!(file.save(&Edit::Remove(first.clone())).is_err());
         assert!(file.save(&Edit::Change(first, second)).is_err());
         assert_eq!(std::fs::read_to_string(file.path()).unwrap(), text);
+    }
+
+    #[test]
+    fn a_heading_stays_without_its_first_snippet() {
+        let of = |name: &str| format!("[[snippet]]\nname = \"{name}\"\ntext = \"{name}\"\n");
+        let (a, b, c) = (of("a"), of("b"), of("c"));
+        let file = format!("# Work\n\n# about a\n{a}\n# about b\n{b}\n# Home\n\n{c}");
+        let without = |file: &str, name: &str| apply(file, &Edit::Remove(one(name, name))).unwrap();
+        let no_a = without(&file, "a");
+        assert_eq!(no_a, format!("# Work\n\n# about b\n{b}\n# Home\n\n{c}"));
+        let no_c = without(&no_a, "c");
+        assert_eq!(no_c, format!("# Work\n\n# about b\n{b}\n# Home\n\n"));
+        assert!(without(&no_c, "b").contains("# Home"));
+        assert!(!without(&no_c, "b").contains("about b"));
+        // Only its own comment goes with it.
+        assert_eq!(
+            without(&format!("{a}\n# about b\n{b}\n{c}"), "b"),
+            format!("{a}\n{c}")
+        );
     }
 
     #[test]

@@ -158,6 +158,9 @@ fn to_srgb(rgba: &mut [u8], profile: &[u8]) {
     let Ok(from) = ColorProfile::new_from_slice(profile) else {
         return;
     };
+    if from.color_space == DataColorSpace::Gray {
+        return gray_to_srgb(rgba, &from);
+    }
     if from.color_space != DataColorSpace::Rgb {
         return;
     }
@@ -176,6 +179,28 @@ fn to_srgb(rgba: &mut [u8], profile: &[u8]) {
         if transform.transform(&row, pixels).is_err() {
             pixels.copy_from_slice(&row);
             return;
+        }
+    }
+}
+
+fn gray_to_srgb(rgba: &mut [u8], from: &moxcms::ColorProfile) {
+    use moxcms::{ColorProfile, Layout, TransformOptions};
+    let srgb = ColorProfile::new_srgb();
+    let options = TransformOptions::default();
+    let Ok(transform) = from.create_transform_8bit(Layout::Gray, &srgb, Layout::Rgb, options)
+    else {
+        return;
+    };
+    let all: [u8; 256] = std::array::from_fn(|gray| gray as u8);
+    let mut new = [0; 3 * 256];
+    if transform.transform(&all, &mut new).is_err() {
+        return;
+    }
+    for pixel in rgba.as_chunks_mut::<4>().0 {
+        // A picture with colors has the wrong profile then.
+        if pixel[0] == pixel[1] && pixel[1] == pixel[2] {
+            let at = usize::from(pixel[0]) * 3;
+            pixel[..3].copy_from_slice(&new[at..at + 3]);
         }
     }
 }
@@ -626,6 +651,33 @@ mod tests {
                 (sum >> 1) ^ (0xedb8_8320 & (sum & 1).wrapping_neg())
             })
         })
+    }
+
+    #[test]
+    fn a_gray_picture_can_have_a_profile() {
+        use image::codecs::png::PngEncoder;
+        // Light itself, without the curve that screens expect.
+        let profile = moxcms::ColorProfile::new_gray_with_gamma(1.0);
+        let mut bytes = Vec::new();
+        let mut encoder = PngEncoder::new(&mut bytes);
+        encoder.set_icc_profile(profile.encode().unwrap()).unwrap();
+        encoder
+            .write_image(&[0, 55, 128, 255], 4, 1, ExtendedColorType::L8)
+            .unwrap();
+        let picture = decode(&bytes).unwrap();
+        for (pixel, wanted) in picture
+            .rgba()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip([0u8, 128, 188, 255])
+        {
+            assert!(
+                pixel[..3].iter().all(|part| part.abs_diff(wanted) <= 2),
+                "{pixel:?}"
+            );
+            assert_eq!(pixel[3], 255);
+        }
     }
 
     #[test]

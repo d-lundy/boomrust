@@ -54,6 +54,22 @@ The menu bar process needs 12.4 MB before and after. The Settings window needs 3
 pictures in a texture of 4 MB, and icons are now such pictures (3 starts each on a Mac). Drawing an icon takes 0.02 ms, once for each
 size and color. How fast the windows open was not measured, because the display was asleep.
 
+With unit conversion, the last colors, QR codes from any text, Keep Awake until a time, File Check, the timer, and settings in a file
+(2026-12-28):
+
+| | Before | Now |
+| --- | --- | --- |
+| Windows x64 app, installer | 8,624 and 4,805 KB | 8,713 and 4,834 KB |
+| Windows ARM64 app, installer | 7,786 and 4,628 KB | 7,868 and 4,656 KB |
+| Linux program, `.deb`, `.tar.gz` | 17,276, 6,173 and 7,867 KB | 17,379, 6,210 and 7,918 KB |
+| Mac, only the program | 5,883 KB | 5,933 KB |
+| Memory, tray only, with all tools on | 11.9 MB | 11.9 MB, and 12.6 to 13.3 MB while a timer runs |
+| Memory, the Settings window | 32 MB | 32 MB |
+| Processor time at rest, in 4 s | 1.2 ms | 1.1 ms |
+
+Memory and time are from a Mac, 3 starts each. A timer that runs uses no processor time that could be told apart from none, except for
+9 ms when it starts. The window of File Check needs 25 to 33 MB. How fast windows open was not measured, because the display was asleep.
+
 The color picker changed neither speed nor memory: the capture screen opened in 71 and 70 ms instead of 72 and 72 ms (2 rounds of 12), and the menu bar process needed 14.7 MB before, after, and with all tools on (averages of 6 starts each). The picker itself opens as fast as the capture screen: 63 ms from the command to the window, against 59 ms (medians of 6, without the time that macOS then needs to show it).
 
 Copy Text changed neither speed nor memory: the capture screen opened in 73 ms before and after (12 captures each), and the menu bar process needed 14.8 MB before, 14.7 MB after, and 14.6 MB with all tools on (4 starts each). Reading takes a process of its own, 0.1 s for an empty area and 0.2 to 0.6 s for a window full of text, with 160 to 180 MB for that moment. The first text after an update takes about 13 s, because macOS prepares its engine once for each version of a program. On Windows and Linux, the QR reader makes the program about 200 KB larger. Macs have one built in.

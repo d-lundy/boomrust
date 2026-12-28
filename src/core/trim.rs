@@ -3,7 +3,8 @@
 //!
 //! What is cut off is gone from the file. A video can begin only at a picture that needs no earlier one,
 //! so the cuts are at the places that `starts` and `ends` give. Many programs would cut anywhere and hide
-//! the rest, but then others can still find it.
+//! the rest, but then others can still find it. If another program did that before, what it hid stays
+//! hidden.
 
 use std::{
     fs::{self, File},
@@ -51,6 +52,8 @@ struct Track {
     scale: u32,
     /// What to subtract from the track's time to get the time of the video, in billionths.
     shift: i128,
+    /// From when to when it is shown, in its own time. The file can hide something before and after.
+    seen: (i64, i64),
     samples: Vec<Sample>,
     // These boxes go to the new file with nothing but their lengths changed.
     header: Vec<u8>,
@@ -247,7 +250,8 @@ impl Movie {
 
         // When it is shown: maybe nothing at first, and then everything.
         let first = part.iter().map(Sample::shown).min().unwrap_or(0);
-        let wait = in_scale((track.time(first) - from).max(0), self.scale).min(length);
+        let begin = first.max(track.seen.0);
+        let wait = in_scale((track.time(begin) - from).max(0), self.scale).min(length);
         let mut edits = Vec::new();
         let mut count = 0u32;
         let mut edit = |length: u64, start: i64| {
@@ -261,11 +265,12 @@ impl Movie {
         }
         // Sound can end a little before the pictures.
         let end = (part.iter().map(|one| one.shown() + i64::from(one.length))).max();
-        let rest = in_scale((track.time(end.unwrap_or(0)) - from).max(0), self.scale);
+        let end = end.unwrap_or(0).min(track.seen.1);
+        let rest = in_scale((track.time(end) - from).max(0), self.scale);
         let rest = rest.min(length).saturating_sub(wait).max(1);
         // An edit can't start before the first one is decoded. Then all are shown later instead.
         let early = (part[0].decode - first).max(0);
-        edit(rest, first + early - part[0].decode);
+        edit(rest, begin + early - part[0].decode);
         let edits = boxed(b"elst", &[&[1, 0, 0, 0], &count.to_be_bytes(), &edits]);
 
         let lengths = runs(part.iter().map(|one| one.length));
@@ -318,30 +323,51 @@ pub fn nearest(places: &[Time], to: Time) -> Option<Time> {
     around.copied().min_by_key(|place| place.abs_diff(to))
 }
 
-/// Where a video can begin and end without anything that nobody sees.
-fn cuts(video: &Track) -> (Vec<Time>, Vec<Time>) {
-    let samples = &video.samples;
+/// The places between two samples, and at the end, where nothing earlier is shown after something later:
+/// how many samples are before it, and the times that are shown around it.
+fn gaps(samples: &[Sample]) -> impl Iterator<Item = (usize, i64, i64)> {
     // The first time that is shown from here on, for each sample.
     let mut later = vec![i64::MAX; samples.len() + 1];
     for (at, one) in samples.iter().enumerate().rev() {
         later[at] = later[at + 1].min(one.shown());
     }
-    let (mut starts, mut ends) = (Vec::new(), Vec::new());
-    let (mut before, mut end) = (i64::MIN, i64::MIN);
-    for (at, one) in samples.iter().enumerate() {
-        // Nothing that comes later is shown before this, and nothing earlier after it.
-        if later[at] > before {
-            if at > 0 {
-                ends.push(video.time(later[at]));
-            }
-            if one.is_key && later[at] == one.shown() {
-                starts.push(video.time(one.shown()));
-            }
-        }
+    let mut before = i64::MIN;
+    samples.iter().enumerate().filter_map(move |(at, one)| {
+        let gap = (later[at] > before).then_some((at, before, later[at]));
         before = before.max(one.shown());
-        end = end.max(one.shown() + i64::from(one.length));
+        gap
+    })
+}
+
+/// The samples that need no earlier one, and before which nothing later is shown.
+fn beginnings(samples: &[Sample]) -> impl Iterator<Item = (usize, i64)> {
+    gaps(samples).filter_map(|(at, _, next)| {
+        let one = &samples[at];
+        (one.is_key && one.shown() == next).then_some((at, next))
+    })
+}
+
+/// Where a video can begin and end without anything that nobody sees, except what is hidden already.
+fn cuts(video: &Track) -> (Vec<Time>, Vec<Time>) {
+    let samples = &video.samples;
+    let (first, last) = video.seen;
+    let (mut starts, mut ends) = (Vec::new(), Vec::new());
+    for (_, shown) in beginnings(samples) {
+        // What is shown first may need pictures that are hidden.
+        let shown = shown.max(first);
+        if shown < last {
+            starts.push(video.time(shown));
+        }
     }
-    ends.push(video.time(end));
+    let places = gaps(samples).filter(|(at, ..)| *at > 0);
+    ends.extend((places.map(|(.., next)| next)).filter(|next| (first + 1..last).contains(next)));
+    let end = (samples
+        .iter()
+        .map(|one| one.shown() + i64::from(one.length)))
+    .max();
+    // In a damaged file, it can end before the part that is shown.
+    ends.extend(end.map(|end| end.min(last).max(first)));
+    let mut ends: Vec<Time> = ends.into_iter().map(|end| video.time(end)).collect();
     // Times that are too close to tell apart.
     starts.dedup();
     ends.dedup();
@@ -351,21 +377,36 @@ fn cuts(video: &Track) -> (Vec<Time>, Vec<Time>) {
 /// Pictures between the cuts, or the pieces of sound that are completely between them.
 fn part(track: &Track, from: Time, to: Time) -> &[Sample] {
     let samples = &track.samples;
-    let is_in = |one: &Sample| {
-        let start = track.time(one.shown());
-        let end = track.time(one.shown() + i64::from(one.length));
-        start >= from
-            && if track.is_video {
-                start < to
-            } else {
-                end <= to
+    let (seen, hidden) = track.seen;
+    let (first, last) = if track.is_video {
+        // If the file hides the beginning, it is before `from`. Maybe not even one picture begins between
+        // the cuts, because the one before is still shown.
+        let mut first = None;
+        for (at, shown) in beginnings(samples) {
+            let start = track.time(shown);
+            if start <= from {
+                first = Some(at);
             }
+            if start >= from {
+                break;
+            }
+        }
+        let is_in = |one: &Sample| one.shown() < hidden && track.time(one.shown()) < to;
+        (first, samples.iter().rposition(is_in))
+    } else {
+        let is_in = |one: &Sample| {
+            let end = one.shown() + i64::from(one.length);
+            (seen..hidden).contains(&one.shown())
+                && track.time(one.shown()) >= from
+                && track.time(end) <= to
+        };
+        let mut all = samples.iter();
+        (all.position(is_in), samples.iter().rposition(is_in))
     };
-    let Some(first) = samples.iter().position(is_in) else {
-        return &[];
-    };
-    let last = samples.iter().rposition(is_in).unwrap_or(first);
-    &samples[first..=last]
+    match (first, last) {
+        (Some(first), Some(last)) if first <= last => &samples[first..=last],
+        _ => &[],
+    }
 }
 
 fn track(body: &[u8], movie_scale: u32, whole: u64) -> Option<Option<Track>> {
@@ -392,15 +433,25 @@ fn track(body: &[u8], movie_scale: u32, whole: u64) -> Option<Option<Track>> {
         return Some(None);
     }
     let edits = child(body, b"edts").and_then(|edits| child(edits, b"elst"));
-    let shift = match edits {
+    let (shift, mut seen) = match edits {
         Some(edits) => shift(edits, scale, movie_scale)?,
-        None => 0,
+        None => (0, (i64::MIN, i64::MAX)),
     };
+    // Both are rounded, so a little less than everything is everything.
+    let end = (samples
+        .iter()
+        .map(|one| one.shown() + i64::from(one.length)))
+    .max()?;
+    let little = i64::from(scale / movie_scale) + 1;
+    if seen.1.saturating_add(little) >= end {
+        seen.1 = i64::MAX;
+    }
     let rest = boxes(about).filter(|(name, _)| name != b"stbl");
     Some(Some(Track {
         is_video,
         scale,
         shift,
+        seen,
         samples,
         header: header.to_vec(),
         media_header: media_header.to_vec(),
@@ -412,14 +463,15 @@ fn track(body: &[u8], movie_scale: u32, whole: u64) -> Option<Option<Track>> {
     }))
 }
 
-/// The usual list of edits: maybe a wait, and then everything from some time on.
-fn shift(edits: &[u8], scale: u32, movie_scale: u32) -> Option<i128> {
+/// The usual list of edits: maybe a wait, and then one part. This gives what to subtract from the track's
+/// time, and where that part is.
+fn shift(edits: &[u8], scale: u32, movie_scale: u32) -> Option<(i128, (i64, i64))> {
     let is_long = is_long(edits)?;
     let count = number(edits, 4)? as usize;
     let size = if is_long { 20 } else { 12 };
     let rows = edits.get(8..)?.get(..count.checked_mul(size)?)?;
     let mut wait = 0i128;
-    let mut start = None;
+    let mut part = None;
     for row in rows.chunks_exact(size) {
         let (length, from, rate) = if is_long {
             let from = i64::from_be_bytes(row[8..16].try_into().ok()?);
@@ -429,16 +481,24 @@ fn shift(edits: &[u8], scale: u32, movie_scale: u32) -> Option<i128> {
             (number(row, 0)?.into(), from, number(row, 8)?)
         };
         // Pauses, repeats and other speeds.
-        if start.is_some() || rate != 0x1_0000 || from < -1 {
+        if part.is_some() || rate != 0x1_0000 || from < -1 {
             return None;
         }
         if from == -1 {
             wait += i128::from(length) * SECOND / i128::from(movie_scale);
         } else {
-            start = Some(i128::from(from) * SECOND / i128::from(scale));
+            let length = i128::from(length) * i128::from(scale) / i128::from(movie_scale);
+            // Some programs write zero for everything.
+            let length = match i64::try_from(length) {
+                Ok(length) if length > 0 => length,
+                _ => i64::MAX,
+            };
+            part = Some((from, from.saturating_add(length)));
         }
     }
-    Some(start.unwrap_or(0) - wait)
+    let (from, to) = part.unwrap_or((0, i64::MAX));
+    let start = i128::from(from) * SECOND / i128::from(scale);
+    Some((start - wait, (from, to)))
 }
 
 fn samples(table: &[u8], whole: u64) -> Option<Vec<Sample>> {
@@ -848,6 +908,75 @@ mod tests {
             .map(|(time, said)| (time - 500, said))
             .collect();
         assert_eq!(plays(&new, true), wanted);
+    }
+
+    /// Changes the edit of the pictures or the sound: how long it is in 600ths, and where it starts.
+    fn hide(file: &mut [u8], track: usize, length: u32, start: u32) {
+        let places = file.windows(4).enumerate();
+        let mut places = places.filter(|(_, name)| name == b"elst");
+        let at = places.nth(track).unwrap().0 + 12;
+        file[at..at + 4].copy_from_slice(&length.to_be_bytes());
+        file[at + 4..at + 8].copy_from_slice(&start.to_be_bytes());
+    }
+
+    /// What a player shows of it.
+    fn visible(file: &[u8], is_video: bool) -> Vec<(i64, String)> {
+        let movie = read(file).unwrap();
+        let track = movie.tracks.iter().find(|track| track.is_video == is_video);
+        let track = track.unwrap();
+        // The last of them is cut short, so it is shown until then.
+        let seen = [track.seen.0, track.seen.1].map(|own| track.time(own) / MS);
+        let mut all = plays(file, is_video);
+        all.retain(|(time, _)| (seen[0]..seen[1]).contains(time));
+        all
+    }
+
+    #[test]
+    fn what_a_file_hides_stays_hidden() {
+        for is_mixed in [false, true] {
+            // Shows only from 1.3 to 3.2 seconds, and nothing begins at 1.3.
+            let mut file = video(40, 10, is_mixed);
+            let late = if is_mixed { 100 } else { 0 };
+            hide(&mut file, 0, 1900 * 600 / 1000, 1300 + late);
+            hide(&mut file, 1, 1900 * 600 / 1000, 1300);
+            let movie = read(&file).unwrap();
+            assert_eq!(movie.starts(), [0, 700 * MS, 1700 * MS]);
+            assert!(movie.ends()[0] > 0);
+            assert_eq!(movie.ends().last(), Some(&(1900 * MS)));
+            assert_eq!(visible(&file, true).len(), 19);
+
+            let same = cut(&file, 0, 1900 * MS);
+            for is_video in [true, false] {
+                assert_eq!(visible(&same, is_video), visible(&file, is_video));
+            }
+            assert_eq!(read(&same).unwrap().ends().last(), Some(&(1900 * MS)));
+            let text = String::from_utf8_lossy(&same);
+            // The first is far from what is shown. The second is needed for it.
+            assert!(!text.contains("picture 0009") && text.contains("picture 0010"));
+            assert!(!text.contains("sound 0025") && !text.contains("sound 0064"));
+
+            let new = cut(&file, 700 * MS, 1700 * MS);
+            let wanted: Vec<_> = (plays(&file, true).into_iter())
+                .filter(|(time, _)| (700..1700).contains(time))
+                .map(|(time, said)| (time - 700, said))
+                .collect();
+            assert_eq!(plays(&new, true), wanted);
+        }
+    }
+
+    #[test]
+    fn one_picture_can_be_all_that_is_shown() {
+        // From the middle of a picture to before the next one, as with a picture that stands still.
+        let mut file = video(20, 10, false);
+        hide(&mut file, 0, 30, 1240);
+        hide(&mut file, 1, 30, 1240);
+        let all = read(&file).unwrap();
+        assert_eq!((all.starts(), all.ends()), (&[0][..], &[50 * MS][..]));
+        let new = cut(&file, 0, 50 * MS);
+        let again = read(&new).unwrap();
+        assert_eq!((again.starts(), again.ends()), (all.starts(), all.ends()));
+        let text = String::from_utf8_lossy(&new);
+        assert!(text.contains("picture 0012") && !text.contains("picture 0013"));
     }
 
     #[test]
