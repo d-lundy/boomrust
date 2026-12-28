@@ -106,6 +106,9 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
   the pixel under the pointer. The arrow keys move by 1 or 10 pixels, and Return takes that pixel.
 - Colors are copied as HEX, RGB or HSL, as style sheets write them. The magnifier shows the same numbers.
 - A color can also be picked while a recording runs.
+- The menu has the last eight colors, each with a small square. Choosing one copies it again and moves it to the top. A line
+  below shows the contrast of the top two, as WCAG 2 defines it and never rounded up, and whether it is enough for text.
+- They are only in memory, and gone when boomrust quits or the tool is turned off.
 
 ### Screen ruler
 

@@ -16,12 +16,14 @@ use objc2_foundation::{NSNotification, NSNotificationCenter};
 use tray_icon::{
     Icon, TrayIcon, TrayIconBuilder,
     menu::{
-        CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu,
+        CheckMenuItem, Icon as Square, IconMenuItem, IsMenuItem, Menu, MenuEvent, MenuId, MenuItem,
+        PredefinedMenuItem, Submenu,
     },
 };
 
 use crate::core::{
     awake::{self, Awake, Length, Wish},
+    color::{Lines, Picked, swatch},
     mark,
     recording::time_text,
     settings::{Settings, Switch, Tools},
@@ -35,6 +37,10 @@ pub enum Command {
     /// Also stops a recording.
     Record,
     PickColor,
+    /// Copies one of the last colors again.
+    CopyColor(usize),
+    /// Copies the contrast of the last two colors.
+    CopyContrast,
     /// Measures something on the screen.
     Measure,
     CopyText,
@@ -98,6 +104,10 @@ pub struct Tray {
     history: MenuItem,
     recent: MenuItem,
     clear_history: MenuItem,
+    last_colors: Submenu,
+    /// All that can be needed. Only those with a color are in the menu.
+    colors: [IconMenuItem; Picked::MOST],
+    contrast: MenuItem,
     keep_awake: Submenu,
     stop_awake: MenuItem,
     /// Between stopping and the lengths.
@@ -144,6 +154,10 @@ impl Tray {
         let history = item("Clipboard History");
         let recent = item("Recent Captures");
         let clear_history = item("Clear Clipboard History");
+        let last_colors = Submenu::new("Last Colors", false);
+        let colors: [_; Picked::MOST] =
+            std::array::from_fn(|_| IconMenuItem::new("", true, None, None));
+        let contrast = item("");
         let stop_awake = item("Stop");
         let lengths = [
             (item("1 Hour"), Length::Hour),
@@ -172,6 +186,7 @@ impl Tray {
             (trim.id().clone(), Command::Trim),
             (recent.id().clone(), Command::Recent),
             (clear_history.id().clone(), Command::ClearHistory),
+            (contrast.id().clone(), Command::CopyContrast),
             (stop_awake.id().clone(), Command::Awake(Wish::Stop)),
             (open.id().clone(), Command::OpenImage),
             (clipboard.id().clone(), Command::EditClipboard),
@@ -182,6 +197,11 @@ impl Tray {
             (update.id().clone(), Command::Update),
             (quit.id().clone(), Command::Quit),
         ];
+        commands.extend(
+            (0..)
+                .zip(&colors)
+                .map(|(at, item)| (item.id().clone(), Command::CopyColor(at))),
+        );
         commands.extend(
             delays
                 .iter()
@@ -247,6 +267,9 @@ impl Tray {
             history,
             recent,
             clear_history,
+            last_colors,
+            colors,
+            contrast,
             keep_awake,
             stop_awake,
             awake_line: PredefinedMenuItem::separator(),
@@ -323,6 +346,25 @@ impl Tray {
         let _ = self.icon.set_tooltip(Some(tip));
     }
 
+    /// The colors that were picked last.
+    pub fn show_colors(&self, lines: Lines) {
+        while self.last_colors.remove_at(0).is_some() {}
+        self.last_colors.set_enabled(!lines.colors.is_empty());
+        for (item, (title, color)) in self.colors.iter().zip(lines.colors) {
+            // Twice as many pixels as it is high in the menu, for sharp displays.
+            let side = 32;
+            item.set_text(title);
+            item.set_icon(Square::from_rgba(swatch(color, side), side, side).ok());
+            // Without the line, the color can still be picked again.
+            let _ = self.last_colors.append(item);
+        }
+        if let Some(title) = lines.contrast {
+            self.contrast.set_text(title);
+            let line = PredefinedMenuItem::separator();
+            let _ = self.last_colors.append_items(&[&line, &self.contrast]);
+        }
+    }
+
     /// Fills the menu with what the tools that are on can do.
     pub fn show_tools(&self, tools: Tools) {
         while self.menu.remove_at(0).is_some() {}
@@ -351,11 +393,15 @@ impl Tray {
             (tools.any(), &after_tools),
             // What else they can do.
             (tools.clipboard_history, &self.clear_history),
+            (tools.color_picker, &self.last_colors),
             (tools.recording, &self.trim),
             (tools.recent_captures, &self.recent),
             (tools.screenshots, &self.more),
             (tools.saves(), &self.last_saved),
-            (tools.saves() || tools.clipboard_history, &after_more),
+            (
+                tools.saves() || tools.clipboard_history || tools.color_picker,
+                &after_more,
+            ),
         ] {
             if is_on {
                 items.push(item);

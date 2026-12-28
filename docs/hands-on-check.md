@@ -22,6 +22,7 @@ These need a person at the Mac. Do all of it before a release, and the part that
 - [ ] Turn on Color Picker, and choose **Pick a Color** in the menu. The screen does not get darker. Click a color whose code you know, for example in the editor, and paste: it is the same code.
 - [ ] Set it to **RGB**, and give it a shortcut. Pick a color with the arrow keys and Return. Do it on a second display with another scale, too.
 - [ ] Pick a color while a recording runs. The recording goes on.
+- [ ] Pick two colors and open **Last Colors** in the menu, on Linux in GNOME and KDE. Each has its square, in light and dark. Choose the second one and paste it: now it is on top. The last line shows the contrast of the two.
 - [ ] Turn on Screen Ruler, and choose **Measure the Screen** in the menu. Point into a button: the lines end at its edges. Click and paste the size. Do it again and drag over a picture whose size you know. On a display with a scale, turn on **Count as apps and web pages do** and measure the same again.
 - [ ] Turn on Copy Text, and choose **Copy Text from Screen** in the menu. Drag over a paragraph and paste it. boomrust said how many lines it copied. Do it again over an empty place: it says that there is nothing, and the clipboard is as before.
 - [ ] Do it over a QR code with a link. boomrust shows the link and does not open it. Paste it.

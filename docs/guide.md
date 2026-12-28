@@ -82,6 +82,9 @@ microphone.
 
 Click anywhere on the screen to copy its color as HEX, RGB or HSL. The arrow keys move by one pixel.
 
+**Last Colors** in the menu has the last eight. Choose one to copy it again. It moves to the top, and the last line shows the
+contrast of the top two: from 4.5:1, text in one color can be read well on the other. boomrust forgets the colors when you quit it.
+
 ## Screen Ruler
 
 <img src="images/ruler.webp" width="640" alt="Lines from the pointer to the edges of a box, and its size">

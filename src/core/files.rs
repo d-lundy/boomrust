@@ -211,7 +211,7 @@ fn not_as(format: Format) -> String {
 
 /// Unlike the encoder in `image`, this one can mark the colors as sRGB. Without the mark,
 /// some apps guess.
-fn encode_png(picture: &Picture) -> Result<Vec<u8>, String> {
+pub fn encode_png(picture: &Picture) -> Result<Vec<u8>, String> {
     let (width, height) = picture.size();
     let mut out = Vec::new();
     let mut encoder = png::Encoder::new(&mut out, width, height);

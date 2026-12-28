@@ -1513,10 +1513,13 @@ fn tray(program: &mut Program) {
     };
     let answer = call("GetLayout", (0, -1, Vec::new()));
     let (_, (_, _, lines)): (u32, panel::Layout) = answer.body().deserialize().unwrap();
-    assert_eq!(lines.len(), 23);
+    let last = lines.last().and_then(|line| line.try_clone().ok()).unwrap();
+    let (quit, about, _) = panel::Layout::try_from(last).unwrap();
+    // The underscore marks the letter to press.
+    let label = about["label"].try_clone().unwrap();
+    assert_eq!(String::try_from(label).unwrap(), "_Quit boomrust");
     println!("ok: a panel gets the icon and its menu");
-    // The last line is "Quit".
-    let body = (25, "clicked", zbus::Variant::from(0), 0u32);
+    let body = (quit, "clicked", zbus::Variant::from(0), 0u32);
     let to = Some(name.as_str());
     let on = Some("com.canonical.dbusmenu");
     // It may be gone before it has answered.

@@ -8,7 +8,7 @@ use std::{
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, WPARAM},
-        Graphics::Gdi::{CreateBitmap, DeleteObject},
+        Graphics::Gdi::{CreateBitmap, DeleteObject, HBITMAP},
         UI::{
             HiDpi::{GetDpiForSystem, GetSystemMetricsForDpi},
             Shell::{
@@ -18,9 +18,10 @@ use windows::{
             },
             WindowsAndMessaging::{
                 AppendMenuW, CreateIconIndirect, CreatePopupMenu, DestroyIcon, DestroyMenu, HICON,
-                HMENU, ICONINFO, MENU_ITEM_FLAGS, MF_CHECKED, MF_GRAYED, MF_POPUP, MF_SEPARATOR,
-                MF_STRING, PostMessageW, SM_CXSMICON, TPM_BOTTOMALIGN, TPM_NONOTIFY, TPM_RETURNCMD,
-                TPM_RIGHTBUTTON, TrackPopupMenu, WM_CONTEXTMENU, WM_NULL,
+                HMENU, ICONINFO, MENU_ITEM_FLAGS, MENUITEMINFOW, MF_CHECKED, MF_GRAYED, MF_POPUP,
+                MF_SEPARATOR, MF_STRING, MIIM_BITMAP, PostMessageW, SM_CXSMICON, SetMenuItemInfoW,
+                TPM_BOTTOMALIGN, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
+                WM_CONTEXTMENU, WM_NULL,
             },
         },
     },
@@ -34,6 +35,8 @@ use super::{
 };
 use crate::core::{
     awake::{self, Awake, Length, Wish},
+    color::{Lines, swatch},
+    document::Color,
     mark,
     recording::time_text,
     settings::{Settings, Switch, Tools},
@@ -47,6 +50,10 @@ pub enum Command {
     /// Also stops a recording.
     Record,
     PickColor,
+    /// Copies one of the last colors again.
+    CopyColor(usize),
+    /// Copies the contrast of the last two colors.
+    CopyContrast,
     /// Measures something on the screen.
     Measure,
     CopyText,
@@ -101,6 +108,7 @@ pub struct Tray {
     /// Whether a page is being captured while the user scrolls.
     scrolls: Cell<bool>,
     awake: Cell<Option<Awake>>,
+    colors: RefCell<Lines>,
     has_last_saved: Cell<bool>,
     can_trim: Cell<bool>,
     has_pins: Cell<bool>,
@@ -120,6 +128,7 @@ impl Tray {
             recorded: Cell::default(),
             scrolls: Cell::default(),
             awake: Cell::default(),
+            colors: RefCell::default(),
             has_last_saved: Cell::default(),
             can_trim: Cell::default(),
             has_pins: Cell::default(),
@@ -197,6 +206,7 @@ impl Tray {
             is_recording: self.recorded.get().is_some(),
             scrolls: self.scrolls.get(),
             awake: self.awake.get(),
+            colors: self.colors.borrow().clone(),
             has_last_saved: self.has_last_saved.get(),
             can_trim: self.can_trim.get(),
             has_pins: self.has_pins.get(),
@@ -226,6 +236,11 @@ impl Tray {
     /// Checks what is on.
     pub fn show_switches(&self, settings: &Settings) {
         *self.switches.borrow_mut() = SWITCHES.map(|(switch, _)| settings.is_on(switch));
+    }
+
+    /// The colors that were picked last.
+    pub fn show_colors(&self, colors: Lines) {
+        *self.colors.borrow_mut() = colors;
     }
 
     /// The menu has only what the tools that are on can do.
@@ -270,6 +285,7 @@ pub struct Request {
     is_recording: bool,
     scrolls: bool,
     awake: Option<Awake>,
+    colors: Lines,
     has_last_saved: bool,
     can_trim: bool,
     has_pins: bool,
@@ -281,7 +297,9 @@ pub struct Request {
 impl Request {
     pub fn open(self) {
         let mut commands = Vec::new();
-        let Some(menu) = self.menu(&mut commands) else {
+        // The menu shows them, but does not own them.
+        let mut squares = Vec::new();
+        let Some(menu) = self.menu(&mut commands, &mut squares) else {
             return;
         };
         let window = events::window();
@@ -293,6 +311,9 @@ impl Request {
             let chosen = TrackPopupMenu(menu, how, self.at.0, self.at.1, None, window, None);
             let _ = PostMessageW(Some(window), WM_NULL, WPARAM(0), LPARAM(0));
             let _ = DestroyMenu(menu);
+            for square in squares {
+                let _ = DeleteObject(square.into());
+            }
             chosen.0
         };
         if let Some(command) = (chosen as usize)
@@ -305,7 +326,7 @@ impl Request {
         }
     }
 
-    fn menu(&self, commands: &mut Vec<Command>) -> Option<HMENU> {
+    fn menu(&self, commands: &mut Vec<Command>, squares: &mut Vec<HBITMAP>) -> Option<HMENU> {
         let mut add = |menu: HMENU, title: &str, state: MENU_ITEM_FLAGS, command: Command| {
             commands.push(command);
             let title = wide(title);
@@ -428,6 +449,26 @@ impl Request {
                     Command::ClearHistory,
                 );
             }
+            if color_picker && let Ok(last) = CreatePopupMenu() {
+                for (at, (title, color)) in (0..).zip(&self.colors.colors) {
+                    add(last, title, MF_STRING, Command::CopyColor(at));
+                    let square = square(*color);
+                    let picture = MENUITEMINFOW {
+                        cbSize: size_of::<MENUITEMINFOW>() as u32,
+                        fMask: MIIM_BITMAP,
+                        hbmpItem: square,
+                        ..Default::default()
+                    };
+                    let _ = SetMenuItemInfoW(last, at as u32, true, &picture);
+                    squares.push(square);
+                }
+                if let Some(contrast) = &self.colors.contrast {
+                    let _ = AppendMenuW(last, MF_SEPARATOR, 0, None);
+                    add(last, contrast, MF_STRING, Command::CopyContrast);
+                }
+                let look = MF_POPUP | usable(!self.colors.colors.is_empty());
+                let _ = AppendMenuW(menu, look, last.0 as usize, w!("Last C&olors"));
+            }
             if recording {
                 let trim = usable(self.can_trim);
                 add(menu, "E&dit Last Recording…", trim, Command::Trim);
@@ -460,7 +501,7 @@ impl Request {
                 let last = usable(self.has_last_saved);
                 add(menu, "Show &Last Saved File", last, Command::ShowLastSaved);
             }
-            if self.tools.saves() || clipboard_history {
+            if self.tools.saves() || clipboard_history || color_picker {
                 line();
             }
             add(menu, "&Tools…", MF_STRING, Command::Tools);
@@ -491,6 +532,19 @@ fn is_taskbar_light() -> bool {
     ) == Some(1)
 }
 
+/// A small square in the color, for a menu.
+fn square(color: Color) -> HBITMAP {
+    // SAFETY: the bitmap copies the pixels, and there are as many as it needs.
+    unsafe {
+        let side = GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForSystem()).clamp(16, 256);
+        let mut pixels = swatch(color, side as u32);
+        for [r, _, b, _] in pixels.as_chunks_mut::<4>().0 {
+            std::mem::swap(r, b);
+        }
+        CreateBitmap(side, side, 1, 32, Some(pixels.as_ptr().cast()))
+    }
+}
+
 /// boomrust's mark, the same as in the app icon. It has a dot while the computer is kept awake.
 fn icon([r, g, b]: [u8; 3], has_dot: bool) -> Option<HICON> {
     // SAFETY: plain values. The icon has copies of both pictures, so they are freed.
@@ -518,5 +572,61 @@ fn icon([r, g, b]: [u8; 3], has_dot: bool) -> Option<HICON> {
         let _ = DeleteObject(color.into());
         let _ = DeleteObject(mask.into());
         icon.ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::UI::WindowsAndMessaging::{GetMenuItemCount, GetMenuItemInfoW, GetSubMenu};
+
+    use super::*;
+
+    #[test]
+    fn the_last_colors_are_a_menu_with_pictures() {
+        let request = Request {
+            run: |_| {},
+            at: (0, 0),
+            is_recording: false,
+            scrolls: false,
+            awake: None,
+            colors: Lines {
+                colors: vec![("#FF0000".into(), [255, 0, 0]), ("#000000".into(), [0; 3])],
+                contrast: Some("Contrast".into()),
+            },
+            has_last_saved: false,
+            can_trim: false,
+            has_pins: false,
+            switches: [false; 5],
+            update: None,
+            tools: Tools {
+                color_picker: true,
+                ..Tools::default()
+            },
+        };
+        let (mut commands, mut squares) = (Vec::new(), Vec::new());
+        let menu = request.menu(&mut commands, &mut squares).unwrap();
+        // SAFETY: the menu is valid until it is destroyed here.
+        unsafe {
+            // Pick a Color, a line, Last Colors.
+            let last = GetSubMenu(menu, 2);
+            assert_eq!(GetMenuItemCount(Some(last)), 4);
+            let mut picture = MENUITEMINFOW {
+                cbSize: size_of::<MENUITEMINFOW>() as u32,
+                fMask: MIIM_BITMAP,
+                ..Default::default()
+            };
+            GetMenuItemInfoW(last, 1, true, &mut picture).unwrap();
+            assert_eq!(picture.hbmpItem, squares[1]);
+            DestroyMenu(menu).unwrap();
+            for square in squares {
+                assert!(DeleteObject(square.into()).as_bool());
+            }
+        }
+        let copied = [
+            Command::CopyColor(0),
+            Command::CopyColor(1),
+            Command::CopyContrast,
+        ];
+        assert_eq!(commands[1..4], copied);
     }
 }

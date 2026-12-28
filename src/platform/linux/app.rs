@@ -25,7 +25,9 @@ use super::{
     wayland,
 };
 use crate::core::{
+    color::{Lines, Picked},
     command,
+    document::Color,
     files::{self, Target},
     history::Source,
     message::{Act, FromWindow, ToWindow},
@@ -62,6 +64,8 @@ struct Running {
 
 struct App {
     tray: Tray,
+    /// The colors in the menu.
+    picked: Picked,
     capture: Capture,
     recording: Option<Running>,
     scrolling: Option<Scrolling>,
@@ -129,6 +133,7 @@ pub fn run(after_restart: bool, request: Option<Request>) {
     }
     APP.set(Some(App {
         tray,
+        picked: Picked::default(),
         capture: Capture::Idle,
         recording: None,
         scrolling: None,
@@ -197,9 +202,34 @@ fn use_switches(settings: &Settings) {
     history::follow(settings);
 }
 
+/// Puts the color on top in the menu, and returns how it is copied.
+fn remember_color(color: Color) -> String {
+    let settings = settings();
+    let format = settings.copies_colors_as();
+    // The magnifier copies colors with the tool off too, but then there is no menu for them.
+    if settings.tools().color_picker {
+        with_app(|app| {
+            app.picked.add(color);
+            app.tray.show_colors(app.picked.lines(format));
+        });
+    }
+    format.write(color)
+}
+
+fn copy_from_menu(text: &str) {
+    match clipboard::copy_text(text) {
+        Ok(()) => tell(&format!("Copied {text}")),
+        Err(reason) => say("The color could not be copied", reason),
+    }
+}
+
 fn use_looks(settings: &Settings) {
     log::turn(settings.log);
-    with_app(|app| app.tray.show_switches(settings));
+    with_app(|app| {
+        app.tray.show_switches(settings);
+        app.tray
+            .show_colors(app.picked.lines(settings.copies_colors_as()));
+    });
     updates::look_if_due();
 }
 
@@ -212,6 +242,10 @@ fn use_tools(settings: &Settings) -> Vec<(Purpose, String)> {
             return Vec::new();
         }
         app.tray.show_tools(tools);
+        if !tools.color_picker {
+            app.picked = Picked::default();
+            app.tray.show_colors(Lines::default());
+        }
         if let Capture::CountingDown(_, then, _) = app.capture
             && !settings.is_on(then.tool())
         {
@@ -378,6 +412,16 @@ fn run_command_now(command: Command) {
         Command::Monitor => show_tool("monitor"),
         Command::Recent => show_history(Source::Recent),
         Command::Trim => trim(None),
+        Command::CopyColor(at) => {
+            if let Some(color) = with_app(|app| app.picked.get(at)).flatten() {
+                copy_from_menu(&remember_color(color));
+            }
+        }
+        Command::CopyContrast => {
+            if let Some(ratio) = with_app(|app| app.picked.contrast()).flatten() {
+                copy_from_menu(&ratio);
+            }
+        }
         Command::ClearHistory => {
             history::act(Source::Copied, Act::Clear);
         }
@@ -1213,7 +1257,7 @@ fn selected(news: News, picture: Option<Picture>) {
             return start_scrolling(&order);
         }
         News::Color(color) => {
-            let name = settings().copies_colors_as().write(color);
+            let name = remember_color(color);
             end_selecting();
             return match clipboard::copy_text(&name) {
                 Ok(()) => tell(&format!("Copied {name}")),

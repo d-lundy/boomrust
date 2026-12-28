@@ -18,7 +18,11 @@ use super::{
 };
 use crate::core::{
     awake::{self, Awake, Length, Wish},
+    color::{Lines, swatch},
+    document::Color,
+    files::encode_png,
     mark,
+    picture::Picture,
     recording::time_text,
     settings::{Settings, Switch, Tools},
     update::Stage,
@@ -31,6 +35,10 @@ pub enum Command {
     /// Also stops a recording.
     Record,
     PickColor,
+    /// Copies one of the last colors again.
+    CopyColor(usize),
+    /// Copies the contrast of the last two colors.
+    CopyContrast,
     /// Measures something on the screen.
     Measure,
     CopyText,
@@ -97,6 +105,7 @@ struct State {
     scrolls: bool,
     /// While the computer is kept awake.
     awake: Option<Awake>,
+    colors: Lines,
     tools: Tools,
     /// Counts the changes, so that the panel knows whether its copy is old.
     revision: u32,
@@ -118,6 +127,8 @@ struct Entry {
     /// An entry that is not shown keeps its number, so that a click on an old copy of the menu does
     /// nothing wrong.
     is_shown: bool,
+    /// Shown as a small square in front of the title.
+    color: Option<Color>,
     inside: Vec<Self>,
 }
 
@@ -129,6 +140,7 @@ impl Entry {
             is_usable: true,
             is_checked: None,
             is_shown: true,
+            color: None,
             inside: Vec::new(),
         }
     }
@@ -164,6 +176,15 @@ impl Entry {
         }
         if !self.inside.is_empty() {
             look.insert("children-display".into(), "submenu".into());
+        }
+        let side = 16;
+        let picture = |color| Picture::new(side, side, swatch(color, side)).ok();
+        if let Some(png) = self
+            .color
+            .and_then(picture)
+            .and_then(|it| encode_png(&it).ok())
+        {
+            look.insert("icon-data".into(), png.into());
         }
         let look = look.into_iter();
         look.filter_map(|(name, value)| Some((name, value.try_into().ok()?)))
@@ -225,6 +246,18 @@ fn entries(state: &State) -> Vec<Entry> {
         system_monitor,
         keep_awake,
     } = state.tools;
+    let numbered = (0..).zip(&state.colors.colors);
+    let mut colors: Vec<_> = numbered
+        .map(|(at, (title, color))| Entry {
+            color: Some(*color),
+            ..Entry::new(title.clone(), Command::CopyColor(at))
+        })
+        .collect();
+    let has_colors = !colors.is_empty();
+    if let Some(contrast) = &state.colors.contrast {
+        colors.push(line());
+        colors.push(Entry::new(contrast.clone(), Command::CopyContrast));
+    }
     let saves = state.tools.saves();
     let any = state.tools.any();
     let last = Entry::new("Show _Last Saved File", Command::ShowLastSaved);
@@ -261,13 +294,16 @@ fn entries(state: &State) -> Vec<Entry> {
         line().shown(any),
         // What else they can do.
         Entry::new("Clear Clipboard Histor_y", Command::ClearHistory).shown(clipboard_history),
+        Entry::menu("Last C_olors", colors)
+            .usable(has_colors)
+            .shown(color_picker),
         Entry::new("E_dit Last Recording…", Command::Trim)
             .usable(state.can_trim)
             .shown(recording),
         Entry::new("Rece_nt Captures", Command::Recent).shown(recent_captures),
         Entry::menu("Scr_eenshots", more).shown(screenshots),
         last.usable(state.has_last_saved).shown(saves),
-        line().shown(saves || clipboard_history),
+        line().shown(saves || clipboard_history || color_picker),
         Entry::new("_Tools…", Command::Tools),
         Entry::new("_Settings…", Command::Settings),
         Entry::new(update, Command::Update)
@@ -594,6 +630,13 @@ impl Tray {
         }
     }
 
+    /// The colors that were picked last.
+    pub fn show_colors(&self, colors: Lines) {
+        if read(&self.state).colors != colors {
+            self.change(|state| state.colors = colors);
+        }
+    }
+
     /// The menu has only what the tools that are on can do.
     pub fn show_tools(&self, tools: Tools) {
         if read(&self.state).tools != tools {
@@ -790,6 +833,7 @@ mod tests {
                 "Measure the Screen",
                 "",
                 "Clear Clipboard History",
+                "Last Colors",
                 "",
                 "Tools…",
                 "Settings…",
@@ -804,7 +848,7 @@ mod tests {
             ])
             .contains(&"Record".into())
         );
-        assert_eq!(shown([true; 13]).len(), 24);
+        assert_eq!(shown([true; 13]).len(), 25);
     }
 
     #[test]
@@ -818,19 +862,20 @@ mod tests {
         assert_eq!(title(2), Some("Clipboard _History".into()));
         assert_eq!(title(11), Some("_Record".into()));
         assert_eq!(title(13), Some("_Capture".into()));
-        assert_eq!(title(1803), Some("Capture After _10 Seconds".into()));
-        assert_eq!(title(1813), Some("Play Sound".into()));
+        assert_eq!(title(1903), Some("Capture After _10 Seconds".into()));
+        assert_eq!(title(1913), Some("Play Sound".into()));
         for wrong in [
             0,
             -1,
-            23,
-            26,
+            24,
+            27,
             601,
             602,
             606,
             1301,
-            1800,
-            1814,
+            1601,
+            1900,
+            1914,
             i32::MIN,
             i32::MAX,
         ] {
@@ -851,7 +896,7 @@ mod tests {
         assert!(finish.is_usable && finish.title == "_Finish Scrolling");
         let all = Entry::menu("boomrust", entries(&state));
         let (_, _, lines) = layout(0, &all, -1);
-        assert_eq!(lines.len(), 24);
+        assert_eq!(lines.len(), 25);
         let (_, _, lines) = layout(0, &all, 0);
         assert!(lines.is_empty());
         assert_eq!(title(6), Some("Keep A_wake".into()));
@@ -876,9 +921,34 @@ mod tests {
             ..state.clone()
         };
         let command = |number| find(entries(&update), number).and_then(|entry| entry.command);
-        assert_eq!(command(23), Some(Command::Update));
-        assert_eq!(command(25), Some(Command::Quit));
-        let look = find(entries(&state), 19).unwrap().look();
-        assert_eq!(look.get("enabled"), Some(&OwnedVariant::from(false)));
+        assert_eq!(command(24), Some(Command::Update));
+        assert_eq!(command(26), Some(Command::Quit));
+        let look = |state, number| find(entries(state), number).unwrap().look();
+        for not_usable in [16, 20] {
+            let look = look(&state, not_usable);
+            assert_eq!(look.get("enabled"), Some(&OwnedVariant::from(false)));
+        }
+    }
+
+    #[test]
+    fn the_last_colors_are_a_menu_with_pictures() {
+        let state = State {
+            tools: ALL,
+            colors: Lines {
+                colors: vec![("#FF0000".into(), [255, 0, 0]), ("#000000".into(), [0; 3])],
+                contrast: Some("Contrast".into()),
+            },
+            ..State::default()
+        };
+        let entry = |number| find(entries(&state), number);
+        assert_eq!(entry(16).unwrap().title, "Last C_olors");
+        let command = |number| entry(number).and_then(|entry| entry.command);
+        assert_eq!(command(1602), Some(Command::CopyColor(1)));
+        assert_eq!(command(1604), Some(Command::CopyContrast));
+        assert_eq!(command(1605), None);
+        let look = entry(1601).unwrap().look();
+        let picture = Vec::<u8>::try_from(look["icon-data"].try_clone().unwrap()).unwrap();
+        assert!(picture.starts_with(b"\x89PNG"));
+        assert!(!entry(1604).unwrap().look().contains_key("icon-data"));
     }
 }

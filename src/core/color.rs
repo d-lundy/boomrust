@@ -58,6 +58,118 @@ impl ColorFormat {
     }
 }
 
+/// The colors that were picked last, the newest first. They are only in memory.
+#[derive(Default)]
+pub struct Picked(Vec<Color>);
+
+/// What the menu shows of them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Lines {
+    pub colors: Vec<(String, Color)>,
+    /// How well one of the last two can be read on the other.
+    pub contrast: Option<String>,
+}
+
+impl Picked {
+    /// More would make the menu long, and nobody finds a color again in it.
+    pub const MOST: usize = 8;
+
+    pub fn add(&mut self, color: Color) {
+        self.0.retain(|&old| old != color);
+        self.0.insert(0, color);
+        self.0.truncate(Self::MOST);
+    }
+
+    pub fn get(&self, at: usize) -> Option<Color> {
+        self.0.get(at).copied()
+    }
+
+    /// Of the last two, as it is copied, such as `4.54:1`.
+    pub fn contrast(&self) -> Option<String> {
+        let [one, other, ..] = self.0[..] else {
+            return None;
+        };
+        Some(ratio_text(contrast(one, other)))
+    }
+
+    pub fn lines(&self, format: ColorFormat) -> Lines {
+        let contrast = match self.0[..] {
+            [one, other, ..] => {
+                let ratio = contrast(one, other);
+                let says = verdict(ratio);
+                Some(format!(
+                    "Contrast of the First Two: {}, {says}",
+                    ratio_text(ratio)
+                ))
+            }
+            _ => None,
+        };
+        Lines {
+            colors: self
+                .0
+                .iter()
+                .map(|&color| (format.write(color), color))
+                .collect(),
+            contrast,
+        }
+    }
+}
+
+/// From 1 for the same color to 21 for black and white, as WCAG 2 defines it.
+fn contrast(one: Color, other: Color) -> f64 {
+    let luminance = |color: Color| {
+        let [r, g, b] = color.map(|channel| {
+            let channel = f64::from(channel) / 255.0;
+            if channel <= 0.04045 {
+                channel / 12.92
+            } else {
+                ((channel + 0.055) / 1.055).powf(2.4)
+            }
+        });
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    };
+    let (one, other) = (luminance(one), luminance(other));
+    (one.max(other) + 0.05) / (one.min(other) + 0.05)
+}
+
+/// Never rounded up: 4.499 is not enough for text, so it must not look like 4.5.
+fn ratio_text(ratio: f64) -> String {
+    // The tiny part makes up for what the computer loses, so that black on white is 21.
+    let hundredths = (ratio * 100.0 + 1e-6).floor() as u32;
+    let (whole, part) = (hundredths / 100, hundredths % 100);
+    match part {
+        0 => format!("{whole}:1"),
+        part if part % 10 == 0 => format!("{whole}.{}:1", part / 10),
+        part => format!("{whole}.{part:02}:1"),
+    }
+}
+
+/// The limits of WCAG 2 for text, in words.
+fn verdict(ratio: f64) -> &'static str {
+    match ratio {
+        7.0.. => "Very Good for Text",
+        4.5.. => "Good for Text",
+        3.0.. => "Only for Large Text",
+        _ => "Too Low for Text",
+    }
+}
+
+/// A small square in the color, as RGBA. Its edge can be seen on light and on dark menus.
+pub fn swatch([r, g, b]: Color, side: u32) -> Vec<u8> {
+    let is_edge = |at: u32| at == 0 || at + 1 == side;
+    let mut pixels = Vec::new();
+    for y in 0..side {
+        for x in 0..side {
+            pixels.extend(if is_edge(x) || is_edge(y) {
+                [128, 128, 128, 255]
+            } else {
+                [r, g, b, 255]
+            });
+        }
+    }
+    pixels
+}
+
 /// Degrees and two percentages, in whole numbers.
 fn hsl(color: Color) -> (u32, u32, u32) {
     let [r, g, b] = color.map(|channel| f64::from(channel) / 255.0);
@@ -127,6 +239,57 @@ mod tests {
             let written = ColorFormat::ALL.map(|format| format.write(color));
             assert_eq!(written, [hex, rgb, hsl]);
         }
+    }
+
+    #[test]
+    fn the_last_colors_are_kept_once_and_not_all() {
+        let mut picked = Picked::default();
+        assert_eq!(picked.lines(ColorFormat::Hex), Lines::default());
+        assert_eq!((picked.get(0), picked.contrast()), (None, None));
+        for channel in 0..10 {
+            picked.add([channel; 3]);
+        }
+        picked.add([5; 3]);
+        let colors: Vec<_> = (0..20).map_while(|at| picked.get(at)).collect();
+        assert_eq!(colors, [5, 9, 8, 7, 6, 4, 3, 2].map(|channel| [channel; 3]));
+        let lines = picked.lines(ColorFormat::Rgb);
+        assert_eq!(lines.colors[0], ("rgb(5, 5, 5)".into(), [5; 3]));
+        assert_eq!(lines.colors.len(), Picked::MOST);
+    }
+
+    #[test]
+    fn contrast_is_what_wcag_says() {
+        const WHITE: Color = [255; 3];
+        for (one, other, line, copied) in [
+            ([0; 3], WHITE, "21:1, Very Good for Text", "21:1"),
+            (WHITE, WHITE, "1:1, Too Low for Text", "1:1"),
+            // The two grays right at the limit for text.
+            ([0x76; 3], WHITE, "4.54:1, Good for Text", "4.54:1"),
+            ([0x77; 3], WHITE, "4.47:1, Only for Large Text", "4.47:1"),
+            ([0x59; 3], WHITE, "7:1, Very Good for Text", "7:1"),
+            ([255, 0, 0], WHITE, "3.99:1, Only for Large Text", "3.99:1"),
+            ([0x95; 3], WHITE, "2.99:1, Too Low for Text", "2.99:1"),
+        ] {
+            let ratio = contrast(one, other);
+            assert_eq!(format!("{}, {}", ratio_text(ratio), verdict(ratio)), line);
+            assert_eq!(ratio_text(contrast(other, one)), copied);
+        }
+        let mut picked = Picked::default();
+        picked.add([0; 3]);
+        assert_eq!(picked.lines(ColorFormat::Hex).contrast, None);
+        picked.add(WHITE);
+        assert_eq!(picked.contrast().as_deref(), Some("21:1"));
+        let line = picked.lines(ColorFormat::Hex).contrast.unwrap();
+        assert_eq!(line, "Contrast of the First Two: 21:1, Very Good for Text");
+    }
+
+    #[test]
+    fn a_swatch_has_an_edge() {
+        let pixels = swatch([1, 2, 3], 16);
+        assert_eq!(pixels.len(), 16 * 16 * 4);
+        assert_eq!(pixels[..4], [128, 128, 128, 255]);
+        let middle = (8 * 16 + 8) * 4;
+        assert_eq!(pixels[middle..middle + 4], [1, 2, 3, 255]);
     }
 
     proptest! {
