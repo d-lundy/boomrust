@@ -74,7 +74,7 @@ jobs:
           restore-keys: linux-rust-${{ env.RUST_VERSION }}-
       - name: Install what boomrust is built with
         run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends $(cat packaging/linux/build-packages.txt) tesseract-ocr tesseract-ocr-eng
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-audit@0.23.0,cargo-deny@0.22.3
       - run: cargo fmt --check
