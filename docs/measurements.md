@@ -81,7 +81,7 @@ Trimming, measured on 2026-12-27 on the same Mac: the menu bar process needed 12
 
 A GIF, measured on 2026-12-27 on the same Mac: 8 s of a made-up desktop at 1920x1200 became a GIF of 960x600 with 80 pictures and 968 KB. That took 4.9 s, of which macOS needed 4.7 to read the video. The same length of a video with many colors and much movement, at 1280x720, took 1.6 s and gave 2.7 MB.
 
-Scrolling capture, measured on 2026-12-27 with a release build on the same Mac: putting a picture of 1200x1000 with 250 new rows into the long one takes 14 ms, at worst 19, and a new picture is taken every 100 ms. For a page of 1200x15,750, the process that does this needs 85 MB. One picture of 500x300 takes 19 to 44 ms on a GitHub runner with macOS 15.
+Scrolling capture, measured on 2026-12-27 with a release build on the same Mac: putting a picture of 1200x1000 with 250 new rows into the long one takes 14 ms, at worst 19, and a new picture is taken every 100 ms. Since half-painted pictures are recognized, small steps take as long as before, and 250 new rows at once take twice as long (34 instead of 18 ms, measured one after the other in one test). For a page of 1200x15,750, the process that does this needs 85 MB. One picture of 500x300 takes 19 to 44 ms on a GitHub runner with macOS 15.
 
 These tools were not measured on a Windows PC.
 
