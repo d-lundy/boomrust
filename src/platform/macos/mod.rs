@@ -17,6 +17,7 @@ mod log;
 pub mod login;
 #[path = "../unix/memory.rs"]
 mod memory;
+pub mod monitor;
 mod notice;
 #[path = "../unix/own_files.rs"]
 mod own_files;

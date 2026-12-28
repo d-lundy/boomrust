@@ -15,6 +15,7 @@ fn describe(tool: Switch) -> (&'static str, &'static str) {
         Switch::ColorPicker => ("Copy any color on the screen", icons::PIPETTE),
         Switch::QuickSearch => ("Start programs, or calculate", icons::ROCKET),
         Switch::TextSnippets => ("Copy texts that you need often", icons::SNIPPET),
+        Switch::SystemMonitor => ("See what the computer is busy with", icons::ACTIVITY),
         Switch::ScreenRuler => ("Measure anything on the screen", icons::RULER),
         Switch::CopyText => ("Copy text from the screen", icons::SCAN_TEXT),
         Switch::ChangeText => ("Sort lines, format JSON and more", icons::LETTERS),

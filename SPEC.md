@@ -5,7 +5,7 @@ shows how to use it, [AGENTS.md](AGENTS.md) how to work on it, and [docs/design.
 
 ## Goal
 
-A small toolbox for everyday use on macOS, Windows and Linux. It has twelve tools, and each can be turned on and off:
+A small toolbox for everyday use on macOS, Windows and Linux. It has thirteen tools, and each can be turned on and off:
 
 - **Screenshots:** capture a part of the screen, draw on it, copy, save or pin it.
 - **Recording:** record a part of the screen as a video.
@@ -17,6 +17,7 @@ A small toolbox for everyday use on macOS, Windows and Linux. It has twelve tool
 - **Port Finder:** see which program has a port open, and end it.
 - **Quick Search:** find a program and start it, or calculate.
 - **Text Snippets:** save texts that are needed often, and copy them.
+- **System Monitor:** see how busy the computer is, and with which programs.
 - **Clipboard History:** find, pin and copy again what was copied before.
 - **Keep Awake:** stop the computer from going to sleep, for a while or until the user stops it.
 
@@ -54,7 +55,7 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 ### Menu bar or taskbar
 
 - One copy runs at a time. Starting boomrust again does not add a second icon.
-- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, measure the screen, copy text, change copied text, convert pictures, show the open ports, open the quick search, show the text snippets, show and clear what was copied, keep the computer awake, open an image, edit the image on the clipboard, turn common
+- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, measure the screen, copy text, change copied text, convert pictures, show the open ports, open the quick search, show the text snippets, show the system monitor, show and clear what was copied, keep the computer awake, open an image, edit the image on the clipboard, turn common
   options on and off, open Tools and Settings, and quit. What there is only for screenshots is in a menu of its own,
   **Screenshots**. It has only what the tools that are on can do. It can show the last saved file in Finder or Explorer, also after a restart.
 - On Linux, some desktops have no place for the icon. There, opening boomrust again shows Settings, and the command line
@@ -215,6 +216,17 @@ A selection or an edited picture can stay on top of all windows. It can be moved
   never writes to a file that it does not understand, and says what is wrong.
 - A snippet can have 10,000 bytes, and there can be 2,000 of them.
 
+### System monitor
+
+- It is off at first. The menu, a shortcut of its own or the command line opens its window.
+- It shows the processor, the memory, the disk with the user's files, and the network, received and sent. Small charts show the last
+  two minutes, except for the disk.
+- It shows the eight programs that use most, by processor or by memory. All copies of a program count together. The share of the
+  processor is of the whole computer, so all programs together have at most 100%.
+- macOS and Windows say nothing about some programs of the system or of other users. They are not in the list, but count above it.
+- It only shows. It ends no program and changes nothing.
+- It looks every two seconds while its window is open, and keeps and sends nothing.
+
 ### Scrolling capture
 
 - **Scrolling capture**, in Settings under Screenshots, is off at first. With it, the capture screen has a button **Scroll**.
@@ -362,7 +374,7 @@ values.
 | What | macOS | Windows | Linux |
 | --- | --- | --- | --- |
 | Disk image, installer or package | 4 MB | 5 MB | `.deb` 7 MB, `.tar.gz` 8.5 MB |
-| Installed app | 7 MB | 8.95 MB, without the uninstaller | program 19 MB |
+| Installed app | 7.05 MB | 9.0 MB, without the uninstaller | program 19 MB |
 | Memory, tray only, also 5 seconds after the last window closed | 20 MB | 20 MB | 20 MB |
 | Memory, editor with an 892x632 image, at rest | 120 MB | 120 MB | not set yet |
 | Memory, same editor, while drawing | 260 MB | 120 MB | not set yet |
@@ -386,7 +398,7 @@ What keeps boomrust inside them:
 
 - The process in the menu bar or taskbar never loads GPUI. Each window is a process of its own, so closing it gives all its
   memory back.
-- Nothing polls, except for the clipboard history on a Mac, and only while it is on. The app sleeps until a key, click or system event. With the check for updates on, one timer a day wakes it
+- Nothing polls, except for the clipboard history on a Mac, only while it is on, and the system monitor, only while its window is open. The app sleeps until a key, click or system event. With the check for updates on, one timer a day wakes it
   too, or one an hour while GitHub can't be reached.
 - It bundles only the icons it shows, and uses the system's font.
 - The release build fails if a download or an app is too big. Memory and speed are measured by hand before a release.

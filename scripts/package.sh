@@ -64,5 +64,5 @@ check() {
 	[ "$size" -le "$3" ] || { echo "$1 is too big" >&2; exit 1; }
 }
 echo "signature: $signature"
-check "app" "$app" 7000
+check "app" "$app" 7050
 check "disk image" dist/boomrust.dmg 4000

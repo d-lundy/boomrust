@@ -27,15 +27,16 @@ The switches for the tools, measured on 2026-12-26 against the version right bef
 
 Memory is the average of 28 starts each, side by side. At rest, neither one did anything in 8 s but the few wake-ups that macOS causes. Shortly before, 5 of 19 starts of the new version did more for some seconds: up to 142 wake-ups, 94 ms of processor time and 24 MB. It did not come back in 72 further starts, so its cause is not known.
 
-| Size | Before | With the switches | With the color picker | With Copy Text | With Keep Awake | With the clipboard history | With keeping it | With recent captures | With trimming | With the GIF | With scrolling capture | With Change Text | With the port finder | With converting | With the ruler | With quick search | With text snippets |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Mac app, disk image | 6,676 and 2,989 KB | 6,693 and 2,992 KB | 6,709 and 2,994 KB | 6,727 and 3,009 KB | 6,727 and 3,012 KB | 6,844 and 3,070 KB | 6,878 and 3,083 KB | 6,878 and 3,088 KB | 6,850 and 3,112 KB | 6,867 and 3,130 KB | 6,883 and 3,139 KB | 6,900 and 3,149 KB | 6,933 and 3,159 KB | 6,950 and 3,172 KB | 6,950 and 3,176 KB | 6,983 and 3,191 KB | 7,033 KB, not measured |
-| Windows x64 app, installer | 8,318 and 4,644 KB | 8,329 and 4,648 KB | 8,337 and 4,651 KB | 8,533 and 4,731 KB | 8,542 and 4,735 KB | 8,721 and 4,789 KB | 8,757 and 4,803 KB | 8,769 and 4,808 KB | 8,741 and 4,833 KB | 8,767 and 4,843 KB | 8,788 and 4,849 KB | 8,830 and 4,858 KB | 8,866 and 4,869 KB | 8,905 and 4,876 KB | 8,911 and 4,877 KB | 8,959 and 4,889 KB | 9,044 and 4,911 KB |
-| Windows ARM64 app, installer | 7,493 and 4,464 KB | 7,503 and 4,468 KB | 7,510 and 4,470 KB | 7,703 and 4,549 KB | 7,711 and 4,552 KB | 7,866 and 4,602 KB | 7,901 and 4,615 KB | 7,912 and 4,619 KB | 7,876 and 4,645 KB | 7,901 and 4,654 KB | 7,918 and 4,660 KB | 7,957 and 4,672 KB | 7,991 and 4,680 KB | 8,024 and 4,690 KB | 8,030 and 4,693 KB | 8,074 and 4,706 KB | 8,154 and 4,727 KB |
-| Linux program, `.deb`, `.tar.gz` | 17,460, 6,142 and 7,888 KB | 17,481, 6,151 and 7,901 KB | 17,490, 6,154 and 7,905 KB | 17,689, 6,243 and 8,006 KB | 17,718, 6,253 and 8,019 KB | 17,967, 6,337 and 8,127 KB | 18,082, 6,373 and 8,181 KB | 18,103, 6,381 and 8,189 KB | 18,114, 6,387 and 8,186 KB | 18,145, 6,401 and 8,201 KB | 18,165, 6,412 and 8,215 KB | 18,214, 6,423 and 8,237 KB | 18,261, 6,436 and 8,256 KB | 18,304, 6,454 and 8,276 KB | 18,311, 6,454 and 8,277 KB | 18,375, 6,474 and 8,309 KB | 18,475, 6,507 and 8,351 KB |
+| Size | Before | With the switches | With the color picker | With Copy Text | With Keep Awake | With the clipboard history | With keeping it | With recent captures | With trimming | With the GIF | With scrolling capture | With Change Text | With the port finder | With converting | With the ruler | With quick search | With text snippets | With the system monitor |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Mac app, disk image | 6,676 and 2,989 KB | 6,693 and 2,992 KB | 6,709 and 2,994 KB | 6,727 and 3,009 KB | 6,727 and 3,012 KB | 6,844 and 3,070 KB | 6,878 and 3,083 KB | 6,878 and 3,088 KB | 6,850 and 3,112 KB | 6,867 and 3,130 KB | 6,883 and 3,139 KB | 6,900 and 3,149 KB | 6,933 and 3,159 KB | 6,950 and 3,172 KB | 6,950 and 3,176 KB | 6,983 and 3,191 KB | 7,033 KB, not measured | 7,083 KB, not measured |
+| Windows x64 app, installer | 8,318 and 4,644 KB | 8,329 and 4,648 KB | 8,337 and 4,651 KB | 8,533 and 4,731 KB | 8,542 and 4,735 KB | 8,721 and 4,789 KB | 8,757 and 4,803 KB | 8,769 and 4,808 KB | 8,741 and 4,833 KB | 8,767 and 4,843 KB | 8,788 and 4,849 KB | 8,830 and 4,858 KB | 8,866 and 4,869 KB | 8,905 and 4,876 KB | 8,911 and 4,877 KB | 8,959 and 4,889 KB | 9,044 and 4,911 KB | 9,084 and 4,924 KB |
+| Windows ARM64 app, installer | 7,493 and 4,464 KB | 7,503 and 4,468 KB | 7,510 and 4,470 KB | 7,703 and 4,549 KB | 7,711 and 4,552 KB | 7,866 and 4,602 KB | 7,901 and 4,615 KB | 7,912 and 4,619 KB | 7,876 and 4,645 KB | 7,901 and 4,654 KB | 7,918 and 4,660 KB | 7,957 and 4,672 KB | 7,991 and 4,680 KB | 8,024 and 4,690 KB | 8,030 and 4,693 KB | 8,074 and 4,706 KB | 8,154 and 4,727 KB | 8,191 and 4,738 KB |
+| Linux program, `.deb`, `.tar.gz` | 17,460, 6,142 and 7,888 KB | 17,481, 6,151 and 7,901 KB | 17,490, 6,154 and 7,905 KB | 17,689, 6,243 and 8,006 KB | 17,718, 6,253 and 8,019 KB | 17,967, 6,337 and 8,127 KB | 18,082, 6,373 and 8,181 KB | 18,103, 6,381 and 8,189 KB | 18,114, 6,387 and 8,186 KB | 18,145, 6,401 and 8,201 KB | 18,165, 6,412 and 8,215 KB | 18,214, 6,423 and 8,237 KB | 18,261, 6,436 and 8,256 KB | 18,304, 6,454 and 8,276 KB | 18,311, 6,454 and 8,277 KB | 18,375, 6,474 and 8,309 KB | 18,475, 6,507 and 8,351 KB | 18,526, 6,520 and 8,374 KB |
 
 The versions in this table still had the license texts of all three systems. Since each has only its own, the app is 99 KB smaller
-on Windows and 58 KB on the Mac.
+on Windows and 58 KB on the Mac. With the system monitor, that is 7,025 and 3,218 KB on the Mac, 8,987 and 4,906 KB on Windows x64,
+8,094 and 4,723 KB on Windows ARM64, and 18,528, 6,511 and 8,363 KB on Linux.
 
 The color picker changed neither speed nor memory: the capture screen opened in 71 and 70 ms instead of 72 and 72 ms (2 rounds of 12), and the menu bar process needed 14.7 MB before, after, and with all tools on (averages of 6 starts each). The picker itself opens as fast as the capture screen: 63 ms from the command to the window, against 59 ms (medians of 6, without the time that macOS then needs to show it).
 
@@ -76,6 +77,8 @@ Converting, measured on 2026-12-27 on the same Mac: a photo with 12 million pixe
 The screen ruler, measured on 2026-12-27 on the same Mac: on a picture of 5120x2880, finding the lines took 2 ms, at worst 6 (200 places). The menu bar process needed 12.5 to 13.1 MB before and after, with all tools on and with none (3 starts each).
 
 Quick search, measured on 2026-12-27 on the same Mac: reading the names of 91 programs took 5 ms, and 13 the first time. Finding the right ones took 0.03 ms. The menu bar process needed 12.6 to 13.3 MB, against 12.5 to 13.0 before, with all tools on and with none (3 starts each).
+
+The system monitor, measured on 2026-12-27 on the same Mac: one look takes 1.3 ms. Its open window needed 0.04 s of processor time in 30 seconds, which is 0.1% of one core, and 22 MB. The menu bar process needed 12.6 to 13.0 MB, against 12.6 to 13.3 before, with all tools on and with none (3 starts each).
 
 Text snippets, measured on 2026-12-27 on the same Mac: the menu bar process needed 12.7 to 13.1 MB, against 13.0 to 13.3 before, with all tools on and with none (3 starts each).
 
@@ -231,7 +234,7 @@ GPUI shows a window before it has drawn it. Until then the window is see-through
 
 ## Why the sizes are larger than on the Mac
 
-The limits on the Mac are 4 and 7 MB. The Windows version can't keep them, so it has its own.
+The limits on the Mac are 4 and 7.05 MB. The Windows version can't keep them, so it has its own.
 
 - **The installer:** the ARM64 app is 2.3 MB when compressed, the x64 app 2.6 MB. The other 2 MB are Inno Setup itself. No setting makes that smaller.
 - **The app:** GPUI brings decoders for pictures that boomrust does not need (JPEG alone is 0.4 MB, then EXR and TIFF), and its own text and SVG drawing. On macOS, the system does more of this. boomrust can't turn them off, because GPUI chooses them. Linking the C library from Windows already saved 0.1 MB. Building the two libraries that draw and compress for size as well saves another 0.1 MB, but would slow down drawing.

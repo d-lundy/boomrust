@@ -62,6 +62,7 @@ enum Tab {
     ScreenRuler,
     QuickSearch,
     TextSnippets,
+    SystemMonitor,
     Recording,
     Screenshots,
     Shortcuts,
@@ -70,7 +71,7 @@ enum Tab {
 }
 
 /// In the order of the list on the side: all tools together, each tool, and what is for several.
-const TABS: [(Tab, &str, &str); 16] = [
+const TABS: [(Tab, &str, &str); 17] = [
     (Tab::Tools, "Tools", icons::TOOLS),
     (Tab::ChangeText, "Change Text", icons::LETTERS),
     (Tab::ClipboardHistory, "Clipboard History", icons::CLIPBOARD),
@@ -81,6 +82,7 @@ const TABS: [(Tab, &str, &str); 16] = [
     (Tab::PortFinder, "Port Finder", icons::PORT),
     (Tab::QuickSearch, "Quick Search", icons::ROCKET),
     (Tab::TextSnippets, "Text Snippets", icons::SNIPPET),
+    (Tab::SystemMonitor, "System Monitor", icons::ACTIVITY),
     (Tab::Recording, "Recording", icons::RECORD),
     (Tab::ScreenRuler, "Screen Ruler", icons::RULER),
     (Tab::Screenshots, "Screenshots", icons::CAPTURE),
@@ -113,6 +115,7 @@ impl Tab {
             Self::ScreenRuler => tools.screen_ruler,
             Self::QuickSearch => tools.quick_search,
             Self::TextSnippets => tools.text_snippets,
+            Self::SystemMonitor => tools.system_monitor,
             Self::ClipboardHistory => tools.clipboard_history,
             Self::KeepAwake => tools.keep_awake,
             Self::Shortcuts => tools.have_shortcuts(),
@@ -700,6 +703,21 @@ impl SettingsWindow {
         )
     }
 
+    /// It has nothing to set.
+    fn system_monitor(&self, colors: Colors) -> Div {
+        let start = self.how_to_start("System Monitor", "monitor");
+        let help = format!(
+            "{start} It shows how busy the processor, the memory, the disk and the network are, and which \
+             programs use most."
+        );
+        let limits = "boomrust looks every two seconds, only while the window is open. It keeps and sends \
+                      nothing.";
+        explain(
+            [("monitor-help", help), ("monitor-limits", limits.into())],
+            colors,
+        )
+    }
+
     /// Its window has what can be set.
     fn text_snippets(&self, colors: Colors) -> Div {
         let start = self.how_to_start("Text Snippets", "snippets");
@@ -1123,6 +1141,7 @@ impl Render for SettingsWindow {
             Tab::ConvertPictures => sections.push(self.convert_pictures(colors)),
             Tab::QuickSearch => sections.push(self.quick_search(colors)),
             Tab::TextSnippets => sections.push(self.text_snippets(colors)),
+            Tab::SystemMonitor => sections.push(self.system_monitor(colors)),
             Tab::ScreenRuler => sections.extend(self.screen_ruler(colors, cx)),
             Tab::CopyText => sections.extend(self.copy_text(colors, cx)),
             Tab::ClipboardHistory => sections.extend(self.clipboard_history(colors, cx)),

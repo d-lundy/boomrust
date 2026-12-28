@@ -60,6 +60,8 @@ pub enum Command {
     Search,
     /// Shows saved texts.
     Snippets,
+    /// Shows what the computer is busy with.
+    Monitor,
     /// Shows what was copied before.
     History,
     /// Shows the last captures.
@@ -340,6 +342,7 @@ impl Request {
                 screen_ruler,
                 quick_search,
                 text_snippets,
+                system_monitor,
                 keep_awake,
             } = self.tools;
             // One line for each tool, in the same order as in Settings.
@@ -389,6 +392,9 @@ impl Request {
             }
             if text_snippets {
                 add(menu, "Text S&nippets", MF_STRING, Command::Snippets);
+            }
+            if system_monitor {
+                add(menu, "System Mon&itor", MF_STRING, Command::Monitor);
             }
             if recording {
                 let record = if self.is_recording {

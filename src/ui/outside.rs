@@ -17,6 +17,7 @@ use crate::{
         files::{self, Format, LocalTime},
         history::{Look, Source},
         message::{self, FromWindow},
+        monitor::Counters,
         picture::Picture,
         ports::Open,
         search::Program,
@@ -50,6 +51,9 @@ pub trait Outside {
     /// The text on the clipboard. Not if it is a secret, or too long.
     fn copied_text(&self) -> Option<String>;
     fn open_ports(&self) -> Result<Vec<Open>, String>;
+
+    /// Reads the system's counters. It can take a moment, so call it in the background.
+    fn counters(&self) -> fn() -> Result<Counters, String>;
     /// The function that looks for programs. It runs on a thread of its own.
     fn programs(&self) -> fn() -> Vec<Program>;
     fn start_program(&self, program: &Program) -> Result<(), String>;
@@ -162,6 +166,10 @@ impl Outside for Computer {
 
     fn open_ports(&self) -> Result<Vec<Open>, String> {
         platform::ports::list()
+    }
+
+    fn counters(&self) -> fn() -> Result<Counters, String> {
+        platform::monitor::look
     }
 
     fn programs(&self) -> fn() -> Vec<Program> {

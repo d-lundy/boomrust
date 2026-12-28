@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/images/icon.png" width="112" alt="">
   <h1>boomrust</h1>
-  <p><b>A small, fast toolbox for macOS, Windows and Linux: screenshots, screen recordings, a color picker, a screen ruler, text from the screen, a clipboard history, quick changes to copied text, pictures in other formats, a list of open ports, saved texts, and a quick search for programs.</b></p>
+  <p><b>A small, fast toolbox for macOS, Windows and Linux: screenshots, screen recordings, a color picker, a screen ruler, text from the screen, a clipboard history, quick changes to copied text, pictures in other formats, a list of open ports, saved texts, a system monitor, and a quick search for programs.</b></p>
   <p>
     <a href="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
     <a href="https://github.com/d-lundy/boomrust/actions/workflows/release.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/release.yml/badge.svg?branch=main" alt="Release build"></a>
@@ -31,7 +31,7 @@
 
 ## What it does
 
-boomrust has twelve tools. Turn on only what you need, in Settings under **Tools**. A tool that is off is not in the menu, its
+boomrust has thirteen tools. Turn on only what you need, in Settings under **Tools**. A tool that is off is not in the menu, its
 shortcut is free for other apps, and nothing of it runs.
 
 | Tool | | On at first |
@@ -48,6 +48,7 @@ shortcut is free for other apps, and nothing of it runs.
 | **Screen Ruler** | Measure anything on the screen in pixels | no |
 | **Screenshots** | Capture a part of the screen, draw on it, copy, save or pin it | yes |
 | **Text Snippets** | Save texts that you need often, and copy them | no |
+| **System Monitor** | See how busy the computer is, and with which programs | no |
 
 Press **Ctrl+Shift+X**, then drag an area or click a window. On the Mac, that is Control, not Command. You can choose
 another key in Settings. On some Linux desktops, you set the key in the desktop's own settings:
@@ -191,6 +192,17 @@ of it and press `Return`. It is on the clipboard, and you can paste it.
 - All snippets are in one file that you can read, edit and take with you: `snippets.toml`, next to the settings. It is not
   encrypted, so don't save passwords there.
 
+### System monitor
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/monitor-dark.webp">
+  <img src="docs/images/monitor-light.webp" width="420" alt="How busy processor, memory, disk and network are, and the programs that use most">
+</picture>
+
+The computer is slow, or its fan is loud? **System Monitor** in the menu shows how much of the processor, the memory, the disk and
+the network is in use, with the last two minutes, and which programs use most. boomrust looks every two seconds, and only while the
+window is open.
+
 ### Clipboard history
 
 <picture>
@@ -283,7 +295,7 @@ What boomrust can do depends on the desktop:
 | `Ctrl+Shift+X` | works at once | from KDE 6, KDE asks you | from GNOME 48, GNOME asks you | set it yourself |
 | Icon in the panel | if the panel shows such icons | yes | only with an extension, which Ubuntu has | if the bar shows such icons |
 | Highlight the window under the pointer | yes | no | no | no |
-| Color Picker, Screen Ruler, Copy Text, Change Text, Convert Pictures, Port Finder, Quick Search, Text Snippets, Keep Awake | yes | yes | yes | yes |
+| Color Picker, Screen Ruler, Copy Text, Change Text, Convert Pictures, Port Finder, Quick Search, Text Snippets, System Monitor, Keep Awake | yes | yes | yes | yes |
 | Clipboard History | yes | yes | no | yes |
 
 - **Set the key yourself:** where boomrust can't have a shortcut, add one for the command `boomrust capture` in your

@@ -23,7 +23,8 @@ const VERSION_4: u8 = 1;
 const PROC_PIDFDSOCKETINFO: i32 = 3;
 const PROX_FDTYPE_SOCKET: u32 = 2;
 
-pub fn list() -> Result<Vec<Open>, String> {
+/// The numbers of all programs. It is empty if macOS does not say it.
+pub fn processes() -> Vec<i32> {
     // SAFETY: without a buffer, it only counts.
     let count = unsafe { libc::proc_listallpids(null_mut(), 0) };
     // Some can start in between.
@@ -33,10 +34,15 @@ pub fn list() -> Result<Vec<Open>, String> {
         let bytes = size_of_val(processes.as_slice()) as i32;
         libc::proc_listallpids(processes.as_mut_ptr().cast(), bytes)
     };
-    if count <= 0 {
+    processes.truncate(usize::try_from(count).unwrap_or(0));
+    processes
+}
+
+pub fn list() -> Result<Vec<Open>, String> {
+    let processes = processes();
+    if processes.is_empty() {
         return Err("macOS did not say which programs run.".into());
     }
-    processes.truncate(count as usize);
     let mut all = Vec::new();
     for process in processes {
         let mut found = of(process);
@@ -110,7 +116,7 @@ fn listening(process: i32, file: i32) -> Option<Open> {
     })
 }
 
-fn name(process: i32) -> String {
+pub fn name(process: i32) -> String {
     let mut path = [0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
     // SAFETY: the buffer is as long as said.
     let length =

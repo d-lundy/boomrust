@@ -31,12 +31,16 @@ pub fn list() -> Result<Vec<Open>, String> {
     Ok(ports::sorted(all.collect()))
 }
 
+/// The numbers of all programs.
+pub fn processes() -> impl Iterator<Item = u32> {
+    let all = fs::read_dir("/proc").into_iter().flatten().flatten();
+    all.filter_map(|entry| entry.file_name().to_str()?.parse().ok())
+}
+
 /// The program of each socket, as far as the system tells.
 fn owners() -> HashMap<u64, (u32, String)> {
     let mut owners = HashMap::new();
-    let numbers = fs::read_dir("/proc").into_iter().flatten().flatten();
-    let numbers = numbers.filter_map(|entry| entry.file_name().to_str()?.parse::<u32>().ok());
-    for number in numbers {
+    for number in processes() {
         let folder = Path::new("/proc").join(number.to_string());
         let mut known = None;
         for file in fs::read_dir(folder.join("fd"))
@@ -69,12 +73,17 @@ fn owners() -> HashMap<u64, (u32, String)> {
     owners
 }
 
+/// The name of the program at this path, as Linux tells it.
+pub fn name_of(path: &Path) -> Option<String> {
+    let name = path.file_name()?.to_string_lossy();
+    // An update has replaced it while it runs.
+    Some(name.trim_end_matches(" (deleted)").into())
+}
+
 fn name(folder: &Path) -> String {
     let path = fs::read_link(folder.join("exe")).ok();
-    let name = path.as_deref().and_then(Path::file_name);
-    match name.map(|name| name.to_string_lossy()) {
-        // An update has replaced it while it runs.
-        Some(name) => name.trim_end_matches(" (deleted)").into(),
+    match path.as_deref().and_then(name_of) {
+        Some(name) => name,
         None => {
             let name = fs::read_to_string(folder.join("comm")).unwrap_or_default();
             name.trim().into()

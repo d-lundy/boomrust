@@ -85,15 +85,15 @@ fn table<Row: Copy>(version: u32) -> Result<Vec<Row>, String> {
 }
 
 /// Closes itself.
-struct Process(HANDLE);
+pub struct Process(pub HANDLE);
 
 impl Process {
-    fn new(number: u32, rights: PROCESS_ACCESS_RIGHTS) -> windows::core::Result<Self> {
+    pub fn new(number: u32, rights: PROCESS_ACCESS_RIGHTS) -> windows::core::Result<Self> {
         // SAFETY: a plain call.
         unsafe { OpenProcess(rights, false, number) }.map(Self)
     }
 
-    fn name(&self) -> Option<String> {
+    pub fn name(&self) -> Option<String> {
         let mut path = [0; 1024];
         let mut length = path.len() as u32;
         // SAFETY: the buffer is as long as said.

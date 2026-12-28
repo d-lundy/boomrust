@@ -8,6 +8,7 @@ mod frame;
 mod history;
 pub(crate) mod icons;
 mod keys;
+mod monitor;
 mod motion;
 mod outside;
 mod page;
@@ -45,6 +46,7 @@ use self::{
     convert::ConvertWindow,
     editor::Editor,
     history::HistoryWindow,
+    monitor::MonitorWindow,
     outside::{Computer, Shared},
     ports::PortsWindow,
     quick::QuickSearch,
@@ -163,6 +165,17 @@ pub fn run(kind: &str) {
                     |view, news, cx| {
                         if let News::Message(message) = news {
                             view.hear(&message, cx);
+                        }
+                    },
+                ),
+                "monitor" => open_panel(
+                    "System Monitor",
+                    size(px(monitor::WIDTH), px(monitor::HEIGHT)),
+                    cx,
+                    |window, cx| MonitorWindow::new(outside, window, cx),
+                    |_, news, cx| {
+                        if let News::Message(ToWindow::Close) = news {
+                            cx.quit();
                         }
                     },
                 ),

@@ -18,6 +18,7 @@ pub mod keyboard;
 mod link;
 mod log;
 pub mod login;
+pub mod monitor;
 mod notice;
 pub mod paint;
 pub mod permission;

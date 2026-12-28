@@ -99,6 +99,8 @@ pub const PORTS: &str = "Ports";
 pub const CONVERT: &str = "Convert";
 /// The quick search.
 pub const QUICK: &str = "Quick";
+/// The system monitor.
+pub const MONITOR: &str = "Monitor";
 /// The window with saved texts, and a field with several lines. That one is also `TYPING`.
 pub const SNIPPETS: &str = "Snippets";
 pub const TEXT_BOX: &str = "Typing TextBox";
@@ -271,6 +273,7 @@ pub fn bind(cx: &mut App) {
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(PORTS)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(CONVERT)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(QUICK)));
+    bindings.push(KeyBinding::new("escape", CloseWindow, Some(MONITOR)));
     bindings.push(KeyBinding::new(native("cmd-o"), AddImage, Some(CONVERT)));
     bindings.push(KeyBinding::new("escape", GoBack, Some(SNIPPETS)));
     bindings.push(KeyBinding::new(native("cmd-n"), NewSnippet, Some(SNIPPETS)));

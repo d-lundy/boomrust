@@ -42,10 +42,12 @@ pub enum Purpose {
     Search,
     /// Find a saved text and copy it.
     Snippets,
+    /// Show what the computer is busy with.
+    Monitor,
 }
 
 impl Purpose {
-    pub const COUNT: usize = 13;
+    pub const COUNT: usize = 14;
     pub const ALL: [Self; Self::COUNT] = [
         Self::Choose,
         Self::Copy,
@@ -60,6 +62,7 @@ impl Purpose {
         Self::Ruler,
         Self::Search,
         Self::Snippets,
+        Self::Monitor,
     ];
 
     /// What the user reads.
@@ -78,6 +81,7 @@ impl Purpose {
             Self::Ruler => "Measure the screen",
             Self::Search => "Quick search",
             Self::Snippets => "Text snippets",
+            Self::Monitor => "System monitor",
         }
     }
 
@@ -99,6 +103,7 @@ impl Purpose {
             Self::Ruler => Switch::ScreenRuler,
             Self::Search => Switch::QuickSearch,
             Self::Snippets => Switch::TextSnippets,
+            Self::Monitor => Switch::SystemMonitor,
             Self::Choose | Self::Copy | Self::Save => Switch::Screenshots,
         }
     }
@@ -118,6 +123,7 @@ impl Purpose {
             Self::Ruler => "ruler",
             Self::Search => "search",
             Self::Snippets => "snippets",
+            Self::Monitor => "monitor",
         }
     }
 

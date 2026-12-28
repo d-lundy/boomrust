@@ -15,6 +15,7 @@ use crate::{
         files::{Format, LocalTime},
         history::{Look, Source},
         message::FromWindow,
+        monitor::Counters,
         picture::Picture,
         ports::Open,
         search::Program,
@@ -34,6 +35,7 @@ pub struct StandIn {
     /// What another program copied.
     pub from_outside: RefCell<Option<String>>,
     pub ports: RefCell<Vec<Open>>,
+    pub counters: RefCell<fn() -> Result<Counters, String>>,
     /// Whether programs go on although they were asked to end.
     pub stays: RefCell<bool>,
     pub ended: RefCell<Vec<Open>>,
@@ -69,6 +71,7 @@ impl StandIn {
             copied_text: RefCell::default(),
             from_outside: RefCell::default(),
             ports: RefCell::default(),
+            counters: RefCell::new(|| Err("it is only a test".into())),
             stays: RefCell::default(),
             ended: RefCell::default(),
             started: RefCell::default(),
@@ -142,6 +145,10 @@ impl Outside for StandIn {
 
     fn copied_text(&self) -> Option<String> {
         self.from_outside.borrow().clone()
+    }
+
+    fn counters(&self) -> fn() -> Result<Counters, String> {
+        *self.counters.borrow()
     }
 
     fn open_ports(&self) -> Result<Vec<Open>, String> {

@@ -1381,6 +1381,22 @@ fn text_snippets(desktop: &Desktop, program: &Program) {
     println!("ok: a snippet is written and copied");
 }
 
+/// Opens the system monitor, which should show this computer after a moment.
+fn system_monitor(desktop: &Desktop, program: &Program) {
+    program.run(&["monitor"]);
+    wait_until("the window", || {
+        program.helper("--window monitor").is_some() && has_window(desktop)
+    });
+    sleep(Duration::from_secs(6));
+    desktop.keep("5-monitor");
+    desktop.keys(&[ESCAPE]);
+    wait_until("the window to close", || {
+        program.helper("--window monitor").is_none()
+    });
+    wait_until("the end of the window", || desktop.is_free());
+    println!("ok: the system monitor opens and closes");
+}
+
 /// Opens the window for pictures and closes it with the keyboard.
 fn convert_pictures(desktop: &Desktop, program: &Program) {
     program.run(&["convert"]);
@@ -1497,10 +1513,10 @@ fn tray(program: &mut Program) {
     };
     let answer = call("GetLayout", (0, -1, Vec::new()));
     let (_, (_, _, lines)): (u32, panel::Layout) = answer.body().deserialize().unwrap();
-    assert_eq!(lines.len(), 22);
+    assert_eq!(lines.len(), 23);
     println!("ok: a panel gets the icon and its menu");
     // The last line is "Quit".
-    let body = (24, "clicked", zbus::Variant::from(0), 0u32);
+    let body = (25, "clicked", zbus::Variant::from(0), 0u32);
     let to = Some(name.as_str());
     let on = Some("com.canonical.dbusmenu");
     // It may be gone before it has answered.
@@ -1603,6 +1619,7 @@ pub fn main() {
     convert_pictures(&desktop, &program);
     quick_search(&desktop, &program);
     text_snippets(&desktop, &program);
+    system_monitor(&desktop, &program);
     pin(&desktop, &program);
     measure(&desktop, &program);
     if let Some(captures) = std::env::var("BOOMRUST_SOAK")

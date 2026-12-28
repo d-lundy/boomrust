@@ -109,3 +109,10 @@ path = "fuzz_targets/snippets.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "monitor"
+path = "fuzz_targets/monitor.rs"
+test = false
+doc = false
+bench = false

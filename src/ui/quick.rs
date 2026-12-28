@@ -144,6 +144,12 @@ fn tools(settings: &Settings) -> Vec<Found> {
             Request::Snippets,
             icons::SNIPPET,
         ),
+        (
+            Switch::SystemMonitor,
+            "System Monitor",
+            Request::Monitor,
+            icons::ACTIVITY,
+        ),
     ];
     all.into_iter()
         .filter(|(tool, ..)| settings.is_on(*tool))

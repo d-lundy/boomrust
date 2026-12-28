@@ -224,6 +224,8 @@ pub const SNIPPET: &str = lines!(
     r#"<path d="M21 19H8"/>"#
     r#"<path d="M3 12v7"/>"#
 );
+/// `activity`
+pub const ACTIVITY: &str = r#"<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>"#;
 /// `app-window`
 pub const PROGRAM: &str = lines!(
     r#"<rect width="20" height="16" x="2" y="4" rx="2"/>"#
