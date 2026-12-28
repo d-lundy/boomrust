@@ -282,6 +282,7 @@ impl Render for TextBox {
             .debug_selector(|| "text-box".into())
             .role(Role::MultilineTextInput)
             .aria_label(self.name)
+            .aria_value(self.edit.text().to_owned())
             .key_context(TEXT_BOX)
             .track_focus(&self.focus)
             .tab_stop(true)

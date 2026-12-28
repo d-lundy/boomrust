@@ -10,8 +10,9 @@ use gpui::{
 
 use super::{
     controls::{
-        BAR, CORNER, Colors, INNER_CORNER, Look, SMALL, alert, button, dimmed, icon_button,
-        keep_focus, root, title_bar, window_buttons, window_buttons_width, words,
+        BAR, CORNER, Colors, INNER_CORNER, Look, SMALL, Urgency, alert, button, dimmed,
+        icon_button, keep_focus, message, root, says_marked, title_bar, window_buttons,
+        window_buttons_width, words,
     },
     frame, icons,
     keys::{
@@ -451,6 +452,8 @@ impl HistoryWindow {
                 ago.clone()
             })
             .aria_selected(is_marked)
+            // There the list has the keyboard, and not a search field.
+            .when(is_marked && is_capture, |row| row.aria_active_descendant())
             .aria_position_in_set(position + 1)
             .aria_size_of_set(self.shown.len())
             .flex()
@@ -513,10 +516,11 @@ impl HistoryWindow {
                 // Escape still has to arrive somewhere.
                 area = area.track_focus(&self.search.read(cx).focus);
             }
-            return area
-                .items_center()
-                .justify_center()
-                .children(text.map(|text| words("empty", text).text_color(colors.quiet)));
+            return area.items_center().justify_center().children(
+                text.map(|text| {
+                    message("empty", text, Urgency::WhenQuiet).text_color(colors.quiet)
+                }),
+            );
         }
         let rows = cx.processor(move |this: &mut Self, rows: Range<usize>, window, cx| {
             this.load(&rows, window, cx);
@@ -537,6 +541,9 @@ impl HistoryWindow {
                         .track_focus(&search.focus)
                         .tab_stop(true)
                         .aria_description(search.description.clone())
+                })
+                .when(self.source == Source::Copied, |list| {
+                    says_marked(list, self.marked().map(title))
                 })
                 .size_full()
                 .child(
@@ -712,6 +719,7 @@ mod tests {
             settings::{Change, Switch},
         },
         ui::{
+            controls::ANNOUNCED,
             keys::bind,
             outside::Outside,
             stand_in::{StandIn, check_controls, keys, press},
@@ -1052,7 +1060,14 @@ mod tests {
 
     #[gpui::test]
     fn everything_has_a_name_and_can_be_reached(cx: &mut TestAppContext) {
-        let (_, _, cx) = open(cx, Some(some()));
+        let (view, _, cx) = open(cx, Some(some()));
+        cx.simulate_accessibility_activation();
+        ANNOUNCED.take();
+        keys(cx, "down");
+        let marked = view.read_with(cx, |view, _| view.marked().map(title));
+        let told = ANNOUNCED.take();
+        let is_it = |(text, _): &(String, Urgency)| Some(text.as_str()) == marked.as_deref();
+        assert!(told.iter().any(is_it), "{told:?} without {marked:?}");
         // Three buttons of the marked entry, and the one that clears.
         check_controls(cx, 4);
         let tree = cx

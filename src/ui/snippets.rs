@@ -8,8 +8,8 @@ use gpui::{
 
 use super::{
     controls::{
-        BAR, CORNER, Colors, SMALL, alert, button, dimmed, main_button, root, title_bar,
-        window_buttons, window_buttons_width, words,
+        BAR, CORNER, Colors, SMALL, Urgency, alert, button, dimmed, main_button, message, root,
+        says_marked, title_bar, window_buttons, window_buttons_width, words,
     },
     frame,
     keys::{
@@ -379,6 +379,14 @@ impl SnippetsWindow {
             .aria_label("Snippets")
             .track_scroll(&self.scroll)
             .overflow_y_scroll()
+            .map(|list| {
+                says_marked(
+                    list,
+                    self.shown
+                        .get(self.marked)
+                        .map(|snippet| snippet.name.clone()),
+                )
+            })
             .flex()
             .flex_col()
             .flex_none()
@@ -434,7 +442,7 @@ impl SnippetsWindow {
             None => {
                 let text = if self.all.is_empty() { EMPTY } else { NOTHING };
                 body.child(
-                    words("nothing", text)
+                    message("nothing", text, Urgency::WhenQuiet)
                         .w_full()
                         .text_center()
                         .text_color(colors.quiet),

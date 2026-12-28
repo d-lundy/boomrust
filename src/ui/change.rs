@@ -7,8 +7,8 @@ use gpui::{
 
 use super::{
     controls::{
-        BAR, CORNER, Colors, SMALL, alert, button, dimmed, keep_focus, main_button, root,
-        title_bar, window_buttons, window_buttons_width, words,
+        BAR, CORNER, Colors, SMALL, Urgency, alert, button, dimmed, keep_focus, main_button,
+        message, root, says_marked, title_bar, window_buttons, window_buttons_width, words,
     },
     frame,
     keys::{CHANGE, CloseWindow, CopyMarked, CopyPlain, MarkNext, MarkPrevious, symbols},
@@ -202,6 +202,12 @@ impl ChangeWindow {
             .aria_label("What to do")
             .track_scroll(&self.scroll)
             .overflow_y_scroll()
+            .map(|list| {
+                says_marked(
+                    list,
+                    self.shown.get(self.marked).map(|change| change.name()),
+                )
+            })
             .flex()
             .flex_col()
             .flex_none()
@@ -308,7 +314,7 @@ impl Render for ChangeWindow {
             body.items_center()
                 .justify_center()
                 .px(px(64.0))
-                .child(words("nothing", NOTHING).text_color(colors.quiet))
+                .child(message("nothing", NOTHING, Urgency::WhenQuiet).text_color(colors.quiet))
         };
         let page = root(colors)
             .key_context(CHANGE)

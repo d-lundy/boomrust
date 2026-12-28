@@ -154,6 +154,7 @@ impl Render for SearchField {
                 Role::TextInput
             })
             .aria_label(self.name)
+            .aria_value(text.to_owned())
             .aria_description(self.description.clone())
             .key_context(SEARCH)
             .track_focus(&self.focus)

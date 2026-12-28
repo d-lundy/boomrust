@@ -5,7 +5,7 @@
 
 use std::rc::Rc;
 
-use accesskit::Live;
+use accesskit::{Live, Node};
 use gpui::{
     AccessibleAction, AnyElement, App, Background, Context, Div, ElementId, FocusHandle,
     FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, Render, Role,
@@ -759,7 +759,23 @@ pub fn spoken(element: Stateful<Div>, text: impl Into<SharedString>) -> Stateful
     element.role(Role::Label).aria_value(text)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Says which row of a list is marked. The keyboard stays in the search field, so no screen reader would
+/// tell it by itself.
+pub fn says_marked(list: Stateful<Div>, marked: Option<impl Into<SharedString>>) -> Stateful<Div> {
+    let Some(marked) = marked.map(Into::<SharedString>::into) else {
+        return list;
+    };
+    list.a11y_synthetic_children(move |builder| {
+        let mut node = Node::new(Role::Label);
+        node.set_value(marked.to_string());
+        node.set_live(Live::Polite);
+        builder.push_child(builder.synthetic_node_id("marked"), node);
+        #[cfg(test)]
+        ANNOUNCED.with_borrow_mut(|all| all.push((marked.to_string(), Urgency::WhenQuiet)));
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Urgency {
     /// After what is being read now.
     WhenQuiet,

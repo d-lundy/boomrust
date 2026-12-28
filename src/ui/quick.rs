@@ -4,8 +4,8 @@ use gpui::{AnyElement, Context, Div, Entity, Role, ScrollHandle, Window, div, pr
 
 use super::{
     controls::{
-        BAR, CORNER, Colors, SMALL, STATUS_ICON, alert, dimmed, keep_focus, main_button, root,
-        title_bar, window_buttons, window_buttons_width, words,
+        BAR, CORNER, Colors, SMALL, STATUS_ICON, Urgency, alert, dimmed, keep_focus, main_button,
+        message, root, says_marked, title_bar, window_buttons, window_buttons_width, words,
     },
     frame, icons,
     keys::{CloseWindow, CopyMarked, MarkNext, MarkPrevious, QUICK, symbols},
@@ -351,6 +351,7 @@ impl QuickSearch {
             .aria_label("Found")
             .track_scroll(&self.scroll)
             .overflow_y_scroll()
+            .map(|list| says_marked(list, self.shown.get(self.marked).map(Found::description)))
             .flex()
             .flex_col()
             .size_full()
@@ -419,7 +420,7 @@ impl Render for QuickSearch {
             body.items_center()
                 .justify_center()
                 .px(px(64.0))
-                .child(words("nothing", NOTHING).text_color(colors.quiet))
+                .child(message("nothing", NOTHING, Urgency::WhenQuiet).text_color(colors.quiet))
         };
         let page = root(colors)
             .key_context(QUICK)
@@ -454,6 +455,7 @@ mod tests {
     use crate::{
         core::settings::Change,
         ui::{
+            controls::ANNOUNCED,
             keys::bind,
             outside::Outside,
             stand_in::{StandIn, check_controls, keys, press},
@@ -490,6 +492,34 @@ mod tests {
         keys(cx, "enter");
         assert_eq!(*outside.started.borrow(), ["Visual Studio Code"]);
         assert!(cx.windows().is_empty());
+    }
+
+    /// The keyboard stays in the field, so a screen reader would say nothing by itself.
+    #[gpui::test]
+    fn the_marked_row_is_told(cx: &mut TestAppContext) {
+        let (view, _, cx) = open(cx);
+        cx.simulate_accessibility_activation();
+        let told = |cx: &mut VisualTestContext| {
+            ANNOUNCED.take();
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            let all: std::collections::HashSet<_> = ANNOUNCED.take().into_iter().collect();
+            let all: Vec<_> = all.into_iter().map(|(text, _)| text).collect();
+            assert_eq!(all.len(), 1, "{all:?}");
+            all[0].clone()
+        };
+        let name = |at: usize, cx: &mut VisualTestContext| {
+            view.read_with(cx, |view, _| view.shown[at].description())
+        };
+        assert_eq!(told(cx), name(0, cx));
+        keys(cx, "down");
+        assert_eq!(told(cx), name(1, cx));
+        cx.simulate_input("6*7");
+        assert_eq!(told(cx), "The result is 42");
+        let tree = cx.update(|window, _| window.debug_a11y_tree_json());
+        assert!(tree.unwrap().contains("\"value\": \"6*7\""));
+        cx.simulate_input("xq");
+        assert_eq!(told(cx), NOTHING);
     }
 
     #[gpui::test]
