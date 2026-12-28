@@ -327,7 +327,8 @@ This says what the desktops allow, from their source code and protocols: xdg-des
   the pin in front, but would give the mouse to the other window. The keys of a pin don't work on Sway, only the mouse.
 - **On Sway, a pin moves at most every 8 ms.** XWayland adds the place of the mouse in the window to the place of the window.
   Right after a move, Sway does not know the new place yet, and the sum is wrong. Pins stopped beside the mouse because of
-  that. After the button goes up, the pin waits 20 ms for a last correction from Sway.
+  that. After the button goes up, the pin waits 20 ms for a last correction from Sway. On a busy
+  computer it comes later, so for 250 ms a jump of 8 pixels or more still counts as one.
 - **On KDE, boomrust asks for its own windows too.** Since 6.6, KWin leaves out the windows of the program that asks.
 - **A new window of boomrust can be hidden on Sway** while another program fills the screen. Sway does that with every
   program.

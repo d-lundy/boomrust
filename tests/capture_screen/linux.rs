@@ -810,6 +810,8 @@ fn pin(desktop: &Desktop, program: &Program) {
             _ => ((450, 300), (150, 200), (150, 180)),
         };
         desktop.drag(from, to);
+        // A hand rests longer than this. Sway can correct the place only while the mouse is still there.
+        sleep(Duration::from_millis(250));
         desktop.move_to((60, 700));
         wait_until("the moved picture", || shows(now.0, now.1, (150, 180)));
         // Two quick clicks would open the editor.

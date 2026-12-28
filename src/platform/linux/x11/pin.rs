@@ -36,6 +36,17 @@ const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 /// See `Shown::follow`.
 const STEP: Duration = Duration::from_millis(8);
 const LAST_WORD: Duration = Duration::from_millis(20);
+/// On a busy computer the last word comes later, in milliseconds. By then it could also be the mouse
+/// that moves on, so only what is too far for the start of a movement counts, in pixels.
+const LATEST_WORD: u32 = 250;
+const FAR: i32 = 8;
+
+/// Whether the first news of the mouse after the button went up is a correction. `after` is how many
+/// milliseconds later it came, and `off` how far it is from the place before.
+fn is_last_word(after: u32, off: (i32, i32)) -> bool {
+    let far = off.0.abs().max(off.1.abs());
+    after <= LAST_WORD.as_millis() as u32 || after <= LATEST_WORD && far >= FAR
+}
 
 struct Shown {
     x11: X11,
@@ -44,8 +55,8 @@ struct Shown {
     view: View,
     /// Where it was taken with the mouse, from its top left.
     held: Option<(i32, i32)>,
-    /// The same right after the button went up.
-    let_go: Option<(i32, i32)>,
+    /// The same right after the button went up, and when that was, on the clock of the events.
+    let_go: Option<((i32, i32), u32)>,
     /// When the window goes where the view wants it.
     due: Option<Instant>,
     clicked: Option<Instant>,
@@ -133,7 +144,6 @@ pub fn show(picture: Picture, place: Option<(PointRect, f64)>) -> Result<(), Str
             }
             None => {
                 shown.due = None;
-                shown.let_go = None;
                 shown.place()?;
             }
         }
@@ -282,8 +292,13 @@ impl Shown {
                 if !event.state.contains(KeyButMask::BUTTON1) {
                     self.held = None;
                 }
-                let let_go = self.let_go.take();
-                if let Some(held) = self.held.or(let_go) {
+                let (x, y) = (i32::from(event.root_x), i32::from(event.root_y));
+                let let_go = self.let_go.take().filter(|(held, since)| {
+                    let (left, top, ..) = self.view.whole();
+                    let off = (x - held.0 - left, y - held.1 - top);
+                    is_last_word(event.time.wrapping_sub(*since), off)
+                });
+                if let Some(held) = self.held.or(let_go.map(|(held, _)| held)) {
                     self.follow(held, (event.root_x, event.root_y))?;
                 } else if self
                     .view
@@ -293,6 +308,7 @@ impl Shown {
                 }
             }
             Event::ButtonPress(event) => {
+                self.let_go = None;
                 let at = (i32::from(event.event_x), i32::from(event.event_y));
                 self.view.point_at(Some(at));
                 match event.detail {
@@ -323,7 +339,8 @@ impl Shown {
                 }
             }
             Event::ButtonRelease(event) if event.detail == 1 => {
-                self.let_go = self.held.take().filter(|_| self.is_free);
+                let held = self.held.take().filter(|_| self.is_free);
+                self.let_go = held.map(|held| (held, event.time));
                 if self.let_go.is_some() {
                     self.due = Some(Instant::now() + LAST_WORD);
                 }
@@ -514,4 +531,19 @@ fn menu(x11: &X11, (x, y): (i16, i16), scale: f64) -> Result<Option<Choice>, Str
     let _ = connection.ungrab_keyboard(CURRENT_TIME);
     board.close(x11);
     Ok(chosen.map(|at| ENTRIES[at].2))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_late_correction_counts_but_not_a_mouse_that_moves_on() {
+        assert!(is_last_word(0, (1, 0)));
+        assert!(is_last_word(20, (0, 0)));
+        assert!(is_last_word(120, (-31, -10)));
+        assert!(is_last_word(250, (0, 8)));
+        assert!(!is_last_word(21, (3, -7)), "a hand that starts to move");
+        assert!(!is_last_word(251, (-31, -10)), "too late");
+    }
 }
