@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 
 use gpui::{
-    AnyElement, Context, Div, Entity, FontWeight, PathPromptOptions, Role, Window, div, prelude::*,
-    px,
+    AnyElement, Context, Div, Entity, FontWeight, PathPromptOptions, PromptButton, PromptLevel,
+    Role, Window, div, prelude::*, px,
 };
 
 use super::{
@@ -23,9 +23,10 @@ use super::{
 };
 use crate::core::{
     color::ColorFormat,
-    files::Format,
+    files::{self, Format},
     message::{FromWindow, ToWindow},
-    settings::{Amount, Change, Settings, Switch, Tools},
+    moving::{self, Moved},
+    settings::{Amount, BEFORE, Change, Settings, Switch, Tools},
     shortcut::{Keeper, Then},
     snippets::SnippetFile,
     update::{Stage, Wish},
@@ -138,6 +139,8 @@ pub struct SettingsWindow {
     /// What is known about a newer version.
     update: Stage,
     problem: Option<String>,
+    /// What happened with a file for another computer.
+    moved: Option<String>,
     pub(super) shortcut: Entity<ShortcutField>,
     permission: Entity<PermissionField>,
     pub(super) page: Page,
@@ -167,6 +170,7 @@ impl SettingsWindow {
             tab,
             settings: loaded.settings,
             problem: loaded.problem,
+            moved: None,
             starts_at_login: outside.starts_at_login(),
             update: Stage::Quiet,
             shortcut,
@@ -519,7 +523,142 @@ impl SettingsWindow {
                 .children(path)
                 .into_any_element(),
             setting("Settings file", None, open, colors).into_any_element(),
+            self.moving(colors, cx),
         ]
+    }
+
+    /// To take the settings to another computer.
+    fn moving(&self, colors: Colors, cx: &mut Context<Self>) -> AnyElement {
+        const NOTE: &str = "As a file, to take them to another computer";
+        let buttons = div()
+            .flex()
+            .flex_none()
+            .gap(px(4.0))
+            .child(
+                button("export", "Save…", colors)
+                    .aria_label("Save settings and snippets to a file")
+                    .on_click(cx.listener(|this, _, _, cx| this.export(cx))),
+            )
+            .child(
+                button("import", "Load…", colors)
+                    .aria_label("Load settings and snippets from a file")
+                    .on_click(cx.listener(|this, _, window, cx| this.import(window, cx))),
+            );
+        let moved = self.moved.clone();
+        let moved = moved.map(|text| message("moved", text, Urgency::WhenQuiet));
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .child(setting(
+                "Settings and snippets",
+                Some(NOTE),
+                buttons,
+                colors,
+            ))
+            .children(moved.map(|moved| moved.text_color(colors.quiet)))
+            .into_any_element()
+    }
+
+    fn export(&mut self, cx: &mut Context<Self>) {
+        let folder = std::env::home_dir().unwrap_or_default();
+        let path = cx.prompt_for_new_path(&folder, Some(moving::NAME));
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(path))) = path.await {
+                let _ = this.update(cx, |this, cx| {
+                    let saved = this.outside.settings_file().export(&path);
+                    let text =
+                        "Saved, without your folder, your command and the clipboard history.";
+                    this.moved = saved.is_ok().then(|| text.into());
+                    this.problem = saved.err().map(|reason| {
+                        format!("The settings could not be saved to a file. {reason}")
+                    });
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Choose".into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = paths.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            let read = files::read_text(&path, moving::MOST_BYTES);
+            let moved = read.and_then(|text| Moved::read(&text));
+            let asked = this.update_in(cx, |this, window, cx| match &moved {
+                Ok(moved) => Some(this.ask_to_import(moved, window, cx)),
+                Err(reason) => {
+                    this.import_failed(reason, cx);
+                    None
+                }
+            });
+            let (Ok(Some(answer)), Ok(moved)) = (asked, moved) else {
+                return;
+            };
+            if answer.await {
+                let _ = this.update(cx, |this, cx| this.take_over(&moved, cx));
+            }
+        })
+        .detach();
+    }
+
+    fn ask_to_import(
+        &self,
+        moved: &Moved,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl Future<Output = bool> + use<> {
+        let file = self.outside.settings_file();
+        let old = SnippetFile::beside(file.path()).load().unwrap_or_default();
+        let snippets = match moved.count_new(&old) {
+            0 => String::new(),
+            1 => " 1 snippet is added.".into(),
+            count => format!(" {count} snippets are added."),
+        };
+        let stay = if moved.has_shortcuts_for(std::env::consts::OS) {
+            ""
+        } else {
+            " the shortcuts, because the file is from another system,"
+        };
+        let detail = format!(
+            "They replace the ones on this {}. Only{stay} the folder, the command and the clipboard history \
+             stay as they are.{snippets} The old settings are kept in {BEFORE}.",
+            words::COMPUTER
+        );
+        let answer = window.prompt(
+            PromptLevel::Info,
+            "Use the settings from this file?",
+            Some(&detail),
+            &[PromptButton::ok("Use Them"), PromptButton::cancel("Cancel")],
+            cx,
+        );
+        async move { answer.await == Ok(0) }
+    }
+
+    fn import_failed(&mut self, reason: &str, cx: &mut Context<Self>) {
+        self.moved = None;
+        self.problem = Some(format!("The settings could not be loaded. {reason}"));
+        cx.notify();
+    }
+
+    fn take_over(&mut self, moved: &Moved, cx: &mut Context<Self>) {
+        if let Err(reason) = self.outside.settings_file().import(moved) {
+            return self.import_failed(&reason, cx);
+        }
+        self.moved = Some("Loaded. boomrust uses them now.".into());
+        self.outside.send(FromWindow::SettingsChanged);
+        self.hear(ToWindow::SettingsChanged, cx);
     }
 
     fn saving(&self, colors: Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {

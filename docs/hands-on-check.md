@@ -44,6 +44,7 @@ These need a person at the Mac. Do all of it before a release, and the part that
 - [ ] Turn on **Keep after quitting**, copy something, quit boomrust and open it again: the list is still there. On a Mac, Keychain Access lists **boomrust Clipboard History**, and macOS did not ask for a password, also not after an update. Restart the computer and look again. Turn it off: the entry in the Keychain is gone.
 - [ ] Show a link as a QR code and read it with a phone.
 - [ ] Turn on **Clean links** and copy a link with `?utm_source=x` twice, once in the browser and once from the history. Paste: `utm_source` is gone.
+- [ ] In Settings under General, save the settings to a file, and load it on another system. The question says that the shortcuts stay, and the tools change at once, in the menu too.
 - [ ] Turn on Timer, and run `boomrust timer 10s`. Then look elsewhere: a sound plays, and a message stays in front. Start one for two minutes, send the computer to sleep, and wake it after four: the message comes at once and says how late it is.
 - [ ] Turn on Keep Awake, and choose **1 Hour** in the menu. The icon gets a dot. Open the menu a few minutes later: the time is right. The computer and the display stay on longer than usual. The system lists boomrust: `pmset -g assertions` on a Mac, `powercfg /requests` as administrator on Windows, the battery menu in KDE, `systemd-inhibit --list` in Sway.
 - [ ] Turn on **Let the display turn off**. The display turns off, and the computer goes on. Choose **Stop**: it sleeps as usual again.

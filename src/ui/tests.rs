@@ -1,6 +1,6 @@
 //! Drives the settings and first-run windows.
 
-use std::rc::Rc;
+use std::{fs, path::Path, rc::Rc};
 
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
 
@@ -18,8 +18,9 @@ use crate::core::{
     color::ColorFormat,
     files::Format,
     message::FromWindow,
-    settings::{Change, Settings, Switch},
+    settings::{BEFORE, Change, Settings, Switch},
     shortcut::{Keeper, Purpose, Shortcut, Then},
+    snippets::{Edit, Snippet, SnippetFile},
     update::{Stage, Version, Wish},
     words,
 };
@@ -304,6 +305,70 @@ fn copying_text_works_without_the_others(cx: &mut TestAppContext) {
         check_controls(cx, 5);
         check_texts(cx, "copying text");
     }
+}
+
+#[gpui::test]
+fn settings_are_taken_to_another_computer(cx: &mut TestAppContext) {
+    cx.update(keys::bind);
+    let from = with_tools((true, false));
+    let file = from.settings_file();
+    file.save(&Change::Switch(Switch::Timer, true)).unwrap();
+    file.save(&Change::Command(Some("secret".into()))).unwrap();
+    let snippet = Snippet::new("Greeting", "Hello");
+    let snippets = SnippetFile::beside(file.path());
+    snippets.save(&Edit::Add(snippet.clone())).unwrap();
+    let moved = from.folder.path().join("moved.toml");
+
+    let shared: Shared = from.clone();
+    let (_, cx) = cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
+    cx.simulate_resize(size(px(720.0), px(900.0)));
+    click(cx, "General");
+    click(cx, "Save settings and snippets to a file");
+    cx.simulate_new_path_selection(|_| Some(moved.clone()));
+    cx.run_until_parked();
+    assert!(shown(cx).contains("Saved, without your folder"));
+    check_texts(cx, "a saved file");
+
+    let to = with_tools((false, true));
+    let file = to.settings_file();
+    file.save(&Change::Command(Some("own".into()))).unwrap();
+    let old = fs::read_to_string(file.path()).unwrap();
+    let shared: Shared = to.clone();
+    let (_, cx) = cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
+    cx.simulate_resize(size(px(720.0), px(900.0)));
+    click(cx, "General");
+    let load = |cx: &mut VisualTestContext, path: &Path| {
+        click(cx, "Load settings and snippets from a file");
+        cx.simulate_path_prompt_response(|_| Some(vec![path.into()]));
+        cx.run_until_parked();
+    };
+    load(cx, file.path());
+    assert!(!cx.has_pending_prompt());
+    assert!(shown(cx).contains("This is not a file with settings"));
+    load(cx, &moved);
+    let (_, detail) = cx.pending_prompt().unwrap();
+    assert!(detail.contains("1 snippet is added"), "{detail}");
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    assert_eq!(fs::read_to_string(file.path()).unwrap(), old);
+
+    load(cx, &moved);
+    cx.simulate_prompt_answer("Use Them");
+    cx.run_until_parked();
+    assert!(shown(cx).contains("Loaded. boomrust uses them now."));
+    let new = saved(&to);
+    assert!(new.timer && new.screenshots && !new.recording);
+    assert_eq!(new.command.as_deref(), Some("own"));
+    assert_eq!(SnippetFile::beside(file.path()).load(), Ok(vec![snippet]));
+    let before = file.path().with_file_name(BEFORE);
+    assert_eq!(fs::read_to_string(before).unwrap(), old);
+    assert!(to.sent.borrow().contains(&FromWindow::SettingsChanged));
+    // Its page is there at once.
+    click(cx, "Timer");
+    // The same file again adds nothing.
+    click(cx, "General");
+    load(cx, &moved);
+    assert!(!cx.pending_prompt().unwrap().1.contains("added"));
 }
 
 #[gpui::test]

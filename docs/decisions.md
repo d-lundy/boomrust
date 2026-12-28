@@ -69,6 +69,9 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **An update waits while there are recent captures, or a clipboard history that is not saved,** because the restart would lose them.
 - **File Check knows only SHA-256.** Files with the same MD5 or SHA-1 can be made on purpose, so these prove little, and nearly every page with a SHA-512 has a SHA-256 too. The code was already there, for updates.
 - **File Check has no shortcut and doesn't look at the clipboard by itself.** It is used now and then, and a number that was copied for something else would look like an error.
+- **A file with settings never has a command.** It runs in a shell after each capture, so a file from somebody else could run anything. It can also have a password in it. boomrust doesn't write it, and ignores it when it reads.
+- **The clipboard history stays out of that file, also whether it is on.** Turning it off deletes what is kept, and turning it on keeps private things. Both should be done on purpose.
+- **Loading replaces the settings, but only adds snippets.** Nobody can say which of two settings is right, but both snippets can stay.
 - **The timer has a message that stays, not one that fades.** Whoever starts a timer looks away. The message waits while something is captured, but the sound doesn't.
 - **There is one timer, without a window.** Several would need a list and names. The menu, quick search and the command line start one faster than a window opens.
 - **The timer lets the computer sleep.** Keeping it awake is a tool of its own, and doing it without a word would empty batteries. The message then says how late it is.

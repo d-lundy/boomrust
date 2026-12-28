@@ -1,7 +1,10 @@
 //! Texts that the user saved to copy them again and again. They are in one file that people can read
 //! and edit.
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
 
 use toml_edit::{ArrayOfTables, DocumentMut, Item, Table, value};
 
@@ -15,6 +18,7 @@ const MOST: usize = 2000;
 const MOST_BYTES: u64 = 8 * 1024 * 1024;
 const LONGEST_NAME: usize = 60;
 const LIST: &str = "snippet";
+const TOO_MANY: &str = "There can be 2000 snippets at most.";
 
 const DATE: &str = "{date}";
 const TIME: &str = "{time}";
@@ -99,10 +103,38 @@ impl SnippetFile {
         Ok(all)
     }
 
+    /// Adds those that are not there yet, all or none.
+    pub fn add(&self, new: &[Snippet]) -> Result<(), String> {
+        files::rewrite(&self.path, MOST_BYTES, |old| add(old, new))
+    }
+
     /// A file that boomrust does not understand is never written to.
     pub fn save(&self, edit: &Edit) -> Result<(), String> {
         files::rewrite(&self.path, MOST_BYTES, |old| apply(old, edit))
     }
+}
+
+/// Those of `new` that are not in `old`, each once.
+pub fn missing(old: &[Snippet], new: &[Snippet]) -> Vec<Snippet> {
+    let key = |one: &Snippet| (one.name.clone(), one.text.clone());
+    let mut known: HashSet<_> = old.iter().map(key).collect();
+    let new = new.iter().filter(|one| known.insert(key(one)));
+    new.cloned().collect()
+}
+
+/// Adds those that are not there yet, all or none.
+pub fn add(old: &str, new: &[Snippet]) -> Result<String, String> {
+    let there = parse(old)?;
+    let new = missing(&there, new);
+    if there.len() + new.len() > MOST {
+        return Err(TOO_MANY.into());
+    }
+    let mut file = read(old)?;
+    let list = list_of(&mut file)?;
+    for new in new {
+        push(list, &new);
+    }
+    Ok(file.to_string())
 }
 
 fn read(text: &str) -> Result<DocumentMut, String> {
@@ -130,40 +162,48 @@ fn snippet(table: &Table) -> Option<Snippet> {
     })
 }
 
+fn list_of(file: &mut DocumentMut) -> Result<&mut ArrayOfTables, &'static str> {
+    file.entry(LIST)
+        .or_insert_with(|| Item::ArrayOfTables(ArrayOfTables::new()))
+        .as_array_of_tables_mut()
+        .ok_or(NO_LIST)
+}
+
+fn write(table: &mut Table, new: &Snippet) {
+    for (key, text) in [("name", &new.name), ("text", &new.text)] {
+        let mut new = value(text);
+        // Keep a comment that follows the old value.
+        if let (Some(old), Some(new)) =
+            (table.get(key).and_then(Item::as_value), new.as_value_mut())
+        {
+            *new.decor_mut() = old.decor().clone();
+        }
+        table[key] = new;
+    }
+}
+
+fn push(list: &mut ArrayOfTables, new: &Snippet) {
+    let mut table = Table::new();
+    write(&mut table, new);
+    list.push(table);
+}
+
 /// Everything else in the file stays, comments too.
 pub fn apply(old: &str, edit: &Edit) -> Result<String, String> {
     let count = parse(old)?.len();
     let mut file = read(old)?;
-    let list = file
-        .entry(LIST)
-        .or_insert_with(|| Item::ArrayOfTables(ArrayOfTables::new()))
-        .as_array_of_tables_mut()
-        .ok_or(NO_LIST)?;
+    let list = list_of(&mut file)?;
     let place = |list: &ArrayOfTables, wanted: &Snippet| {
         let mut all = list.iter();
         all.position(|table| snippet(table).as_ref() == Some(wanted))
             .ok_or("The file was changed meanwhile, and this snippet is no longer in it.")
     };
-    let write = |table: &mut Table, new: &Snippet| {
-        for (key, text) in [("name", &new.name), ("text", &new.text)] {
-            let mut new = value(text);
-            // Keep a comment that follows the old value.
-            if let (Some(old), Some(new)) =
-                (table.get(key).and_then(Item::as_value), new.as_value_mut())
-            {
-                *new.decor_mut() = old.decor().clone();
-            }
-            table[key] = new;
-        }
-    };
     match edit {
         Edit::Add(_) if count >= MOST => {
-            return Err(format!("There can be {MOST} snippets at most."));
+            return Err(TOO_MANY.into());
         }
         Edit::Add(new) => {
-            let mut table = Table::new();
-            write(&mut table, new);
-            list.push(table);
+            push(list, new);
         }
         Edit::Change(old, new) => {
             let at = place(list, old)?;

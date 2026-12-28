@@ -1,8 +1,9 @@
-//! Reads any text as the settings file, and changes one setting in it.
+//! Reads any text as the settings file, changes one setting in it, and takes it to another computer.
 #![no_main]
 
 use boomrust_fuzz::core::{
     files::Format,
+    moving::{self, Moved},
     settings::{self, Amount, Change, LONGEST_DELAY, Settings, Switch, Tool},
     shortcut::{Purpose, Then},
 };
@@ -10,6 +11,15 @@ use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|input: (u8, bool, u8, &str)| {
     let (which, on, number, text) = input;
+    let _ = Moved::read(text);
+    if let Ok(file) = moving::write(text, &[], "linux") {
+        // What it can't read, it refuses.
+        if let Ok(moved) = Moved::read(&file) {
+            let new = moved.settings_over("", "linux").expect("it was checked");
+            let (new, _) = Settings::parse(&new).unwrap();
+            assert!(new.command.is_none() && new.folder.is_none() && !new.clipboard_history);
+        }
+    }
     let change = match which % 14 {
         0 => Change::Folder(on.then(|| format!("/{number}/\"quoted\"/ü").into())),
         1 => Change::Format(Format::ALL[usize::from(number) % 3]),

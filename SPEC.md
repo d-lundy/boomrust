@@ -336,6 +336,10 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 - Each change is saved at once, as TOML in the system's usual folder. Edits by hand, comments and unknown entries stay.
 - A bad value falls back to its default. A file with a syntax error is never overwritten, and boomrust says so.
+- General can save the settings and the snippets as one file, for another computer, and load such a file. Loading asks first. It replaces
+  the settings and adds the snippets that are new. The old settings stay in `settings-before.toml`, next to the others.
+- The file has no comments, and not what belongs to one computer or is private: the folders, the command, the log, and everything about
+  the clipboard history and recent captures. If a file has them, boomrust ignores them. Shortcuts from another system are ignored too.
 - A first window shows the tools, on a Mac the permission, and the shortcut for screenshots.
 
 ### Updates

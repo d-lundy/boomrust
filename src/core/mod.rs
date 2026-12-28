@@ -22,6 +22,7 @@ pub mod link;
 pub mod mark;
 pub mod message;
 pub mod monitor;
+pub mod moving;
 pub mod parts;
 pub mod picture;
 pub mod ports;

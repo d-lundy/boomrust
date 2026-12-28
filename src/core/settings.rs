@@ -12,11 +12,15 @@ use super::{
     document::{Color, Font},
     files::{self, Format},
     history::Limits,
+    moving::{self, Moved},
     shortcut::{Purpose, Shortcut, Then},
+    snippets::SnippetFile,
     style::{Dash, HIGHLIGHT, Heads, MOST_CORNERS, OPACITIES, Part, Style},
 };
 
 const MAX_BYTES: u64 = 1024 * 1024;
+/// The settings from before others were loaded.
+pub const BEFORE: &str = "settings-before.toml";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tool {
@@ -512,7 +516,7 @@ impl Tools {
 /// In seconds.
 pub const LONGEST_DELAY: u32 = 60;
 
-const SHORTCUT_KEYS: [&str; Purpose::COUNT] = [
+pub(super) const SHORTCUT_KEYS: [&str; Purpose::COUNT] = [
     "shortcut",
     "copy_shortcut",
     "save_shortcut",
@@ -1199,6 +1203,25 @@ impl SettingsFile {
     /// the user chose, and new defaults reach everyone else.
     pub fn create(&self) -> Result<(), String> {
         self.rewrite(|old| Ok(old.into()))
+    }
+
+    /// Saves them with the snippets in a file for another computer.
+    pub fn export(&self, to: &Path) -> Result<(), String> {
+        let snippets = SnippetFile::beside(&self.path).load()?;
+        let text = moving::write(&self.read()?, &snippets, std::env::consts::OS)?;
+        files::replace(to, text.as_bytes())
+    }
+
+    /// Uses what another computer saved. The old settings stay next to the new ones.
+    pub fn import(&self, moved: &Moved) -> Result<(), String> {
+        // Before anything is changed, all of it has to fit.
+        moved.settings_over(&self.read()?, std::env::consts::OS)?;
+        SnippetFile::beside(&self.path).add(&moved.snippets)?;
+        self.rewrite(|old| {
+            let new = moved.settings_over(old, std::env::consts::OS)?;
+            files::replace(&self.path.with_file_name(BEFORE), old.as_bytes())?;
+            Ok(new)
+        })
     }
 
     /// Saves one change. A file that is not valid TOML is never written to.

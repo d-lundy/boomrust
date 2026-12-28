@@ -214,6 +214,14 @@ command line. The menu shows how long it still takes. When the time is up, you h
 The timer doesn't keep the computer awake. If it is asleep at the end, the message comes when it wakes up. For a long timer, turn on
 [Keep Awake](#keep-awake) as well.
 
+## A new computer
+
+In Settings under **General**, **Save…** writes your settings and snippets to one file. On the other computer, **Load…** uses them.
+Your snippets there stay, and the old settings are kept in `settings-before.toml`.
+
+The file leaves out what is private or belongs to one computer: your folder, your command, and everything about the clipboard history
+and recent captures. Between different systems, the shortcuts stay behind as well.
+
 ## Command line
 
 `boomrust --help` shows all commands. On a Mac, make the name known first:
