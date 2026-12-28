@@ -126,6 +126,7 @@ text, and `Shift+Return` goes on with it, for another change.
 - **Lines:** sort, reverse, join, or remove empty ones, repeated ones and spaces at the edges.
 - **JSON:** format or shorten. Numbers and the order stay exactly as they are.
 - **Encodings:** Base64 and links, both ways.
+- **QR code:** show the text to your phone, or copy the code as a picture.
 
 ## Text Snippets
 

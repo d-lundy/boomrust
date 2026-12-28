@@ -1,13 +1,16 @@
 //! The window that changes the text on the clipboard: what can be done on the left, and how the text
 //! would look then on the right.
 
+use std::sync::Arc;
+
 use gpui::{
-    AnyElement, Context, Div, Entity, Role, ScrollHandle, SharedString, Window, div, prelude::*, px,
+    AnyElement, Context, Div, Entity, ObjectFit, RenderImage, Role, ScrollHandle, Window, div,
+    prelude::*, px,
 };
 
 use super::{
     controls::{
-        BAR, CORNER, Colors, SMALL, Urgency, alert, button, dimmed, keep_focus, main_button,
+        self, BAR, CORNER, Colors, SMALL, Urgency, alert, button, dimmed, keep_focus, main_button,
         message, root, says_marked, title_bar, window_buttons, window_buttons_width, words,
     },
     frame,
@@ -16,7 +19,7 @@ use super::{
     search_field::{Changed, SearchField},
 };
 use crate::{
-    core::{change::TextChange, message::ToWindow},
+    core::{change::TextChange, message::ToWindow, qr},
     platform,
 };
 
@@ -30,17 +33,57 @@ const MOST_LETTERS: usize = 4000;
 const NOTHING: &str = "There is no text on the clipboard that boomrust can change. Copy some, and come \
                        back here.";
 
+/// The widest QR code here, with its border.
+const CODE: f32 = 360.0;
+/// How many pixels a copied one has at most. A mail or a document shows that well.
+const COPIED_CODE: u32 = 1024;
+
+/// What the list offers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Offer {
+    Text(TextChange),
+    Code,
+}
+
+impl Offer {
+    fn all() -> impl Iterator<Item = Self> {
+        TextChange::ALL
+            .into_iter()
+            .map(Self::Text)
+            .chain([Self::Code])
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Text(change) => change.name(),
+            Self::Code => "Show as QR code",
+        }
+    }
+}
+
+/// What became of the text.
+enum Made {
+    Text(String),
+    Code {
+        image: Arc<RenderImage>,
+        /// In points, so that each square has whole pixels.
+        side: f32,
+    },
+}
+
 pub struct ChangeWindow {
     outside: Shared,
     pub(super) search: Entity<SearchField>,
     /// What was on the clipboard, and what became of it here.
     copied: Option<String>,
     text: String,
-    shown: Vec<TextChange>,
+    shown: Vec<Offer>,
     /// In `shown`.
     marked: usize,
-    /// What the marked change makes of the text, or why it can't.
-    result: Result<String, String>,
+    /// What the marked line makes of the text, or why it can't.
+    result: Result<Made, String>,
+    /// Pixels for each point.
+    scale: f32,
     problem: Option<String>,
     scroll: ScrollHandle,
 }
@@ -58,6 +101,7 @@ impl ChangeWindow {
         // The user may have copied something else meanwhile.
         cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
+                this.scale = window.scale_factor();
                 this.look(cx);
             }
         })
@@ -69,7 +113,8 @@ impl ChangeWindow {
             text: String::new(),
             shown: Vec::new(),
             marked: 0,
-            result: Ok(String::new()),
+            result: Ok(Made::Text(String::new())),
+            scale: window.scale_factor(),
             problem: None,
             scroll: ScrollHandle::new(),
         };
@@ -100,11 +145,11 @@ impl ChangeWindow {
 
     fn find(&mut self, cx: &mut Context<Self>) {
         let wanted = self.search.read(cx).text().to_lowercase();
-        let has_all = |change: &TextChange| {
-            let name = change.name().to_lowercase();
+        let has_all = |offer: &Offer| {
+            let name = offer.name().to_lowercase();
             wanted.split_whitespace().all(|word| name.contains(word))
         };
-        self.shown = TextChange::ALL.into_iter().filter(has_all).collect();
+        self.shown = Offer::all().filter(has_all).collect();
         self.update(cx);
     }
 
@@ -118,7 +163,8 @@ impl ChangeWindow {
     fn update(&mut self, cx: &mut Context<Self>) {
         let change = self.shown.get(self.marked);
         self.result = match change {
-            Some(change) => change.apply(&self.text),
+            Some(Offer::Text(change)) => change.apply(&self.text).map(Made::Text),
+            Some(Offer::Code) => self.draw_code(),
             None => Err("Nothing found".into()),
         };
         let description = match (change, &self.result) {
@@ -131,16 +177,44 @@ impl ChangeWindow {
         cx.notify();
     }
 
+    fn draw_code(&self) -> Result<Made, String> {
+        if self.text.is_empty() {
+            return Err("There is no text left.".into());
+        }
+        let picture = qr::code(&self.text, (CODE * self.scale) as u32)
+            .ok_or("This text is too long for a QR code.")?;
+        let (width, height) = picture.size();
+        Ok(Made::Code {
+            image: super::to_texture(width, height, picture.rgba()),
+            side: width as f32 / self.scale,
+        })
+    }
+
     fn can_go(&self) -> bool {
         self.copied.is_some() && self.result.is_ok()
     }
 
-    /// Puts the new text on the clipboard, and closes the window.
+    /// The new text. A picture has none.
+    fn new_text(&self) -> Option<&String> {
+        match &self.result {
+            Ok(Made::Text(text)) if self.copied.is_some() => Some(text),
+            _ => None,
+        }
+    }
+
+    /// Puts the new text or the code on the clipboard, and closes the window.
     fn copy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (true, Ok(new)) = (self.can_go(), &self.result) else {
-            return;
+        let copied = match &self.result {
+            Ok(_) if self.copied.is_none() => return,
+            Ok(Made::Text(new)) => self.outside.copy_text(new),
+            // As sharp on every display.
+            Ok(Made::Code { .. }) => match qr::code(&self.text, COPIED_CODE) {
+                Some(picture) => self.outside.copy_picture(&picture),
+                None => return,
+            },
+            Err(_) => return,
         };
-        match self.outside.copy_text(new) {
+        match copied {
             Ok(()) => window.remove_window(),
             Err(reason) => {
                 self.problem = Some(format!("This could not be copied. {reason}"));
@@ -151,8 +225,8 @@ impl ChangeWindow {
 
     /// Goes on with the new text, for another change.
     fn go_on(&mut self, cx: &mut Context<Self>) {
-        if let (true, Ok(new)) = (self.can_go(), &self.result) {
-            self.text.clone_from(new);
+        if let Some(new) = self.new_text() {
+            self.text = new.clone();
             self.update(cx);
         }
     }
@@ -165,7 +239,7 @@ impl ChangeWindow {
     fn row(
         &self,
         position: usize,
-        change: TextChange,
+        offer: Offer,
         colors: Colors,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -174,7 +248,7 @@ impl ChangeWindow {
             .id(("change", position))
             .debug_selector(move || format!("change {position}"))
             .role(Role::ListBoxOption)
-            .aria_label(change.name())
+            .aria_label(offer.name())
             .aria_selected(is_marked)
             .aria_position_in_set(position + 1)
             .aria_size_of_set(self.shown.len())
@@ -187,14 +261,14 @@ impl ChangeWindow {
             .when(is_marked, |row| row.bg(colors.control))
             .when(!is_marked, |row| row.hover(|row| row.bg(colors.hover)))
             .on_click(cx.listener(move |this, _, _, cx| this.mark(position, cx)))
-            .child(change.name())
+            .child(offer.name())
             .into_any_element()
     }
 
     fn list(&self, colors: Colors, cx: &mut Context<Self>) -> impl IntoElement {
         let shown = self.shown.iter().enumerate();
         let rows: Vec<_> = shown
-            .map(|(position, change)| self.row(position, *change, colors, cx))
+            .map(|(position, offer)| self.row(position, *offer, colors, cx))
             .collect();
         div()
             .id("changes")
@@ -219,9 +293,26 @@ impl ChangeWindow {
     }
 
     fn preview(&self, colors: Colors) -> impl IntoElement {
-        let (text, color, is_text): (SharedString, _, _) = match &self.result {
-            Ok(new) => (start_of(new).into(), colors.text, true),
-            Err(reason) => (reason.clone().into(), colors.quiet, false),
+        let shown = match &self.result {
+            Ok(Made::Text(new)) => words("result", start_of(new))
+                .text_color(colors.text)
+                // Spaces at the beginning of a line are easier to compare like this.
+                .font_family(platform::text::fixed_width())
+                .text_size(px(SMALL))
+                .into_any_element(),
+            Ok(Made::Code { image, side }) => div()
+                .id("code")
+                .debug_selector(|| "code".into())
+                .role(Role::Image)
+                .aria_label("QR code with the text")
+                .size(px(*side))
+                .rounded(px(CORNER))
+                .overflow_hidden()
+                .child(controls::image(image.clone(), ObjectFit::Fill).size(px(*side)))
+                .into_any_element(),
+            Err(reason) => words("result", reason.clone())
+                .text_color(colors.quiet)
+                .into_any_element(),
         };
         div()
             .id("preview")
@@ -235,23 +326,18 @@ impl ChangeWindow {
             .pb(px(16.0))
             .border_l_1()
             .border_color(colors.line)
-            .child(
-                words("result", text)
-                    .text_color(color)
-                    // Spaces at the beginning of a line are easier to compare like this.
-                    .when(is_text, |text| {
-                        text.font_family(platform::text::fixed_width())
-                            .text_size(px(SMALL))
-                    }),
-            )
+            .child(shown)
     }
 
     fn bottom(&self, colors: Colors, cx: &mut Context<Self>) -> Div {
-        let hint = format!(
-            "{} copies, {} goes on with the new text",
-            symbols("enter"),
-            symbols("shift-enter")
-        );
+        let hint = match self.result {
+            Ok(Made::Code { .. }) => format!("{} copies the picture", symbols("enter")),
+            _ => format!(
+                "{} copies, {} goes on with the new text",
+                symbols("enter"),
+                symbols("shift-enter")
+            ),
+        };
         let is_changed = self.copied.as_ref().is_some_and(|text| *text != self.text);
         let again = button("again", "Start Over", colors)
             .px(px(12.0))
@@ -419,6 +505,39 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_text_becomes_a_code(cx: &mut TestAppContext) {
+        let (view, outside, cx) = open(cx, Some("https://example.com"));
+        cx.simulate_input("upper");
+        keys(
+            cx,
+            "shift-enter backspace backspace backspace backspace backspace",
+        );
+        cx.simulate_input("qr");
+        let code = cx.debug_bounds("code").unwrap();
+        assert_eq!(code.size.width, code.size.height);
+        assert!(code.size.width > px(CODE * 0.8) && code.right() < px(WIDTH));
+        assert!(code.bottom() < px(HEIGHT));
+        // There is no text to go on with.
+        keys(cx, "shift-enter");
+        view.update(cx, |view, _| assert_eq!(view.text, "HTTPS://EXAMPLE.COM"));
+        keys(cx, "enter");
+        assert!(outside.copied_text.borrow().is_empty());
+        let copied = outside.copied.borrow();
+        assert_eq!(qr::codes(&copied[0]), ["HTTPS://EXAMPLE.COM"]);
+        assert!(cx.windows().is_empty());
+    }
+
+    #[gpui::test]
+    fn a_text_can_be_too_long_for_a_code(cx: &mut TestAppContext) {
+        let (_, outside, cx) = open(cx, Some(&"long ".repeat(2000)));
+        cx.simulate_input("qr");
+        assert!(sees(cx, "This text is too long for a QR code."));
+        keys(cx, "enter");
+        assert!(outside.copied.borrow().is_empty());
+        check_controls(cx, 1);
+    }
+
+    #[gpui::test]
     fn without_text_it_says_what_to_do(cx: &mut TestAppContext) {
         let (view, outside, cx) = open(cx, None);
         assert!(sees(cx, NOTHING));
@@ -439,9 +558,9 @@ mod tests {
             keys(cx, "down");
         }
         view.update(cx, |view, _| {
-            assert_eq!(view.marked, TextChange::ALL.len() - 1);
+            assert_eq!(view.marked, TextChange::ALL.len());
         });
-        let row = cx.debug_bounds("change 15").unwrap();
+        let row = cx.debug_bounds("change 16").unwrap();
         assert!(row.bottom() < px(HEIGHT));
         let first = cx.debug_bounds("change 14").unwrap();
         cx.simulate_click(first.center(), gpui::Modifiers::default());
