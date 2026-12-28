@@ -33,6 +33,7 @@ pub mod search;
 pub mod selection;
 pub mod settings;
 pub mod shortcut;
+pub mod snippets;
 pub mod style;
 pub mod text_edit;
 pub mod tiles;

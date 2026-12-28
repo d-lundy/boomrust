@@ -5,7 +5,7 @@ shows how to use it, [AGENTS.md](AGENTS.md) how to work on it, and [docs/design.
 
 ## Goal
 
-A small toolbox for everyday use on macOS, Windows and Linux. It has eleven tools, and each can be turned on and off:
+A small toolbox for everyday use on macOS, Windows and Linux. It has twelve tools, and each can be turned on and off:
 
 - **Screenshots:** capture a part of the screen, draw on it, copy, save or pin it.
 - **Recording:** record a part of the screen as a video.
@@ -16,6 +16,7 @@ A small toolbox for everyday use on macOS, Windows and Linux. It has eleven tool
 - **Convert Pictures:** save pictures as PNG, JPEG or WebP, also smaller.
 - **Port Finder:** see which program has a port open, and end it.
 - **Quick Search:** find a program and start it, or calculate.
+- **Text Snippets:** save texts that are needed often, and copy them.
 - **Clipboard History:** find, pin and copy again what was copied before.
 - **Keep Awake:** stop the computer from going to sleep, for a while or until the user stops it.
 
@@ -53,7 +54,7 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 ### Menu bar or taskbar
 
 - One copy runs at a time. Starting boomrust again does not add a second icon.
-- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, measure the screen, copy text, change copied text, convert pictures, show the open ports, open the quick search, show and clear what was copied, keep the computer awake, open an image, edit the image on the clipboard, turn common
+- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, measure the screen, copy text, change copied text, convert pictures, show the open ports, open the quick search, show the text snippets, show and clear what was copied, keep the computer awake, open an image, edit the image on the clipboard, turn common
   options on and off, open Tools and Settings, and quit. What there is only for screenshots is in a menu of its own,
   **Screenshots**. It has only what the tools that are on can do. It can show the last saved file in Finder or Explorer, also after a restart.
 - On Linux, some desktops have no place for the icon. There, opening boomrust again shows Settings, and the command line
@@ -202,6 +203,18 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 - Nothing that is typed or opened is kept.
 - On Linux, it follows the desktop's own rules for which programs a list should show. Programs for the terminal are left out.
 
+### Text snippets
+
+- It is off at first. The menu, a shortcut of its own or the command line opens its window.
+- The window lists the saved texts by name, with the text of the chosen one next to it. The search looks in names and texts, and
+  shows matching names first. `Return` copies one and closes the window. boomrust never pastes by itself.
+- Snippets can be added, edited and deleted there. Without a name, one is called like its first words. Before something typed is
+  lost, and before one is deleted, boomrust asks.
+- `{date}`, `{time}` and `{clipboard}` are filled in when it is copied: `2026-12-27`, `18:30`, and the text that was copied before.
+- They are in `snippets.toml`, next to the settings, and people can edit it. Comments and unknown entries in it stay. boomrust
+  never writes to a file that it does not understand, and says what is wrong.
+- A snippet can have 10,000 bytes, and there can be 2,000 of them.
+
 ### Scrolling capture
 
 - **Scrolling capture**, in Settings under Screenshots, is off at first. With it, the capture screen has a button **Scroll**.
@@ -349,7 +362,7 @@ values.
 | What | macOS | Windows | Linux |
 | --- | --- | --- | --- |
 | Disk image, installer or package | 4 MB | 5 MB | `.deb` 7 MB, `.tar.gz` 8.5 MB |
-| Installed app | 7 MB | 8.9 MB, without the uninstaller | program 19 MB |
+| Installed app | 7 MB | 8.95 MB, without the uninstaller | program 19 MB |
 | Memory, tray only, also 5 seconds after the last window closed | 20 MB | 20 MB | 20 MB |
 | Memory, editor with an 892x632 image, at rest | 120 MB | 120 MB | not set yet |
 | Memory, same editor, while drawing | 260 MB | 120 MB | not set yet |

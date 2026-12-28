@@ -46,6 +46,8 @@ pub enum Command {
     Convert,
     /// Finds a program and starts it.
     Search,
+    /// Shows saved texts.
+    Snippets,
     /// Shows what was copied before.
     History,
     /// Shows the last captures.
@@ -88,6 +90,7 @@ pub struct Tray {
     ports: MenuItem,
     convert: MenuItem,
     search: MenuItem,
+    snippets: MenuItem,
     measure: MenuItem,
     history: MenuItem,
     recent: MenuItem,
@@ -132,6 +135,7 @@ impl Tray {
         let ports = item("Open Ports");
         let convert = item("Convert Pictures…");
         let search = item("Quick Search");
+        let snippets = item("Text Snippets");
         let measure = item("Measure the Screen");
         let history = item("Clipboard History");
         let recent = item("Recent Captures");
@@ -157,6 +161,7 @@ impl Tray {
             (ports.id().clone(), Command::Ports),
             (convert.id().clone(), Command::Convert),
             (search.id().clone(), Command::Search),
+            (snippets.id().clone(), Command::Snippets),
             (measure.id().clone(), Command::Measure),
             (history.id().clone(), Command::History),
             (trim.id().clone(), Command::Trim),
@@ -231,6 +236,7 @@ impl Tray {
             ports,
             convert,
             search,
+            snippets,
             measure,
             history,
             recent,
@@ -331,6 +337,7 @@ impl Tray {
             (tools.keep_awake, &self.keep_awake),
             (tools.port_finder, &self.ports),
             (tools.quick_search, &self.search),
+            (tools.text_snippets, &self.snippets),
             (tools.recording, &self.record),
             (tools.screen_ruler, &self.measure),
             (tools.screenshots, &self.capture),

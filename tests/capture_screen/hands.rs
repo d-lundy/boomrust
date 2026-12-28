@@ -34,6 +34,7 @@ pub const ESCAPE: u32 = 1;
 pub const C: u32 = 46;
 pub const E: u32 = 18;
 pub const L: u32 = 38;
+pub const N: u32 = 49;
 pub const P: u32 = 25;
 pub const R: u32 = 19;
 pub const RIGHT: u32 = 106;

@@ -23,6 +23,7 @@ pub struct SearchField {
     pub focus: FocusHandle,
     edit: TextEdit,
     name: &'static str,
+    is_search: bool,
     /// For screen readers: what Return would do now.
     pub description: SharedString,
 }
@@ -38,8 +39,28 @@ impl SearchField {
             focus,
             edit: TextEdit::default(),
             name,
+            is_search: true,
             description: SharedString::default(),
         }
+    }
+
+    /// The same for a name, with what it is now.
+    pub fn for_name(
+        name: &'static str,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self {
+            edit: TextEdit::new(&flat(text)),
+            is_search: false,
+            ..Self::new(name, window, cx)
+        }
+    }
+
+    pub fn clear(&mut self, cx: &mut Context<Self>) {
+        self.edit = TextEdit::default();
+        cx.notify();
     }
 
     pub fn text(&self) -> &str {
@@ -97,6 +118,7 @@ impl Render for SearchField {
         let part = |range: Range<usize>| div().flex_none().child(text[range].to_owned());
         let caret = div().flex_none().w(px(1.5)).h(px(16.0)).bg(colors.focus);
         let is_marked = marked.is_some();
+        let has_focus = self.focus.is_focused(window);
         let chosen = part(selection.clone()).bg(colors.accent.opacity(0.35));
         let line = div()
             .flex()
@@ -105,7 +127,7 @@ impl Render for SearchField {
             .flex_1()
             .min_w_0()
             .child(part(0..selection.start))
-            .when(selection.is_empty(), |line| line.child(caret))
+            .when(selection.is_empty() && has_focus, |line| line.child(caret))
             .when(!selection.is_empty(), |line| line.child(chosen))
             .child(part(selection.end..text.len()))
             // An input method has not finished it yet.
@@ -126,7 +148,11 @@ impl Render for SearchField {
         div()
             .id("search")
             .debug_selector(|| "search".into())
-            .role(Role::SearchInput)
+            .role(if self.is_search {
+                Role::SearchInput
+            } else {
+                Role::TextInput
+            })
             .aria_label(self.name)
             .aria_description(self.description.clone())
             .key_context(SEARCH)
@@ -175,7 +201,9 @@ impl Render for SearchField {
             .border_color(colors.edge)
             .focus(|field| field.border_color(colors.focus))
             .cursor_text()
-            .child(icons::icon(icons::SEARCH, colors.quiet))
+            .when(self.is_search, |field| {
+                field.child(icons::icon(icons::SEARCH, colors.quiet))
+            })
             .child(line)
             .child(input.absolute().size_full())
     }

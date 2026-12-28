@@ -26,6 +26,8 @@ pub enum Request {
     Convert,
     /// Show the window that finds programs.
     Search,
+    /// Show the window with saved texts.
+    Snippets,
     /// Show the last captures.
     Recent,
     Settings,
@@ -58,6 +60,7 @@ boomrust change              change the text that you copied
 boomrust ports               see which programs have a port open
 boomrust convert             save pictures in another format or size
 boomrust search              find a program and start it, or calculate
+boomrust snippets            copy a text that you saved
 boomrust awake               keep the computer awake, or stop it
 boomrust awake 1h            ... for 1 hour, also 2h, on and off
 boomrust open                choose a picture to edit
@@ -87,6 +90,7 @@ boomrust change              change the text that you copied
 boomrust ports               see which programs have a port open
 boomrust convert             save pictures in another format or size
 boomrust search              find a program and start it, or calculate
+boomrust snippets            copy a text that you saved
 boomrust awake               keep the computer awake, or stop it
 boomrust awake 1h            ... for 1 hour, also 2h, on and off
 boomrust open                choose a picture to edit
@@ -107,6 +111,7 @@ pub fn parse(arguments: &[String], folder: &Path) -> Result<Request, String> {
         ["ports"] => Ok(Request::Ports),
         ["convert"] => Ok(Request::Convert),
         ["search"] => Ok(Request::Search),
+        ["snippets"] => Ok(Request::Snippets),
         ["recent"] => Ok(Request::Recent),
         ["settings"] => Ok(Request::Settings),
         ["record"] => Ok(Request::Capture(Then::Record)),
@@ -163,6 +168,7 @@ impl Request {
             Self::Ports => Some(Switch::PortFinder),
             Self::Convert => Some(Switch::ConvertPictures),
             Self::Search => Some(Switch::QuickSearch),
+            Self::Snippets => Some(Switch::TextSnippets),
             Self::Settings => None,
             #[cfg(target_os = "linux")]
             Self::Quit => None,
@@ -186,6 +192,7 @@ impl Request {
             Self::Ports => "ports".into(),
             Self::Convert => "convert".into(),
             Self::Search => "search".into(),
+            Self::Snippets => "snippets".into(),
             Self::Recent => "recent".into(),
             Self::Settings => "settings".into(),
             #[cfg(target_os = "linux")]
@@ -208,6 +215,7 @@ impl Request {
             ("ports", "") => Self::Ports,
             ("convert", "") => Self::Convert,
             ("search", "") => Self::Search,
+            ("snippets", "") => Self::Snippets,
             ("recent", "") => Self::Recent,
             ("settings", "") => Self::Settings,
             #[cfg(target_os = "linux")]

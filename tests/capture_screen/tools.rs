@@ -25,6 +25,7 @@ const PORTS: &str = "cmd+ctrl+alt+shift+f14";
 const CONVERT: &str = "cmd+ctrl+alt+shift+f13";
 const RULER: &str = "cmd+ctrl+alt+shift+f12";
 const SEARCH: &str = "cmd+ctrl+alt+shift+f11";
+const SNIPPETS: &str = "cmd+ctrl+alt+shift+f10";
 
 struct Running(Child);
 
@@ -36,7 +37,7 @@ impl Drop for Running {
 }
 
 /// All but Keep Awake, which has no shortcut and never listens. The first ones need the screen.
-const WITH_SHORTCUTS: [Switch; 10] = [
+const WITH_SHORTCUTS: [Switch; 11] = [
     Switch::Screenshots,
     Switch::Recording,
     Switch::ColorPicker,
@@ -47,6 +48,7 @@ const WITH_SHORTCUTS: [Switch; 10] = [
     Switch::PortFinder,
     Switch::ConvertPictures,
     Switch::QuickSearch,
+    Switch::TextSnippets,
 ];
 const NEED_SCREEN: usize = 5;
 
@@ -121,6 +123,7 @@ pub fn check(program: &str, each: usize, listeners: usize) {
         (Purpose::Convert, CONVERT),
         (Purpose::Ruler, RULER),
         (Purpose::Search, SEARCH),
+        (Purpose::Snippets, SNIPPETS),
     ] {
         let keys = keys.parse::<Shortcut>().unwrap();
         file.save(&Change::Shortcut(purpose, Some(keys))).unwrap();

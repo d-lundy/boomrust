@@ -138,6 +138,12 @@ fn tools(settings: &Settings) -> Vec<Found> {
             capture(Then::Choose),
             icons::CAPTURE,
         ),
+        (
+            Switch::TextSnippets,
+            "Text Snippets",
+            Request::Snippets,
+            icons::SNIPPET,
+        ),
     ];
     all.into_iter()
         .filter(|(tool, ..)| settings.is_on(*tool))
@@ -497,6 +503,20 @@ mod tests {
         let request = Request::Capture(Then::Color);
         assert_eq!(*outside.sent.borrow(), [FromWindow::Do(request)]);
         assert!(cx.windows().is_empty());
+    }
+
+    #[gpui::test]
+    fn every_other_tool_is_there(cx: &mut TestAppContext) {
+        let (_, outside, _) = open(cx);
+        for tool in Switch::TOOLS {
+            outside
+                .settings_file()
+                .save(&Change::Switch(tool, true))
+                .unwrap();
+        }
+        let found = tools(&outside.settings_file().load().settings);
+        // Without this one, and with the settings.
+        assert_eq!(found.len(), Switch::TOOLS.len());
     }
 
     #[gpui::test]

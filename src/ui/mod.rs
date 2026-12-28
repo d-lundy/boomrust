@@ -20,10 +20,12 @@ mod scene;
 mod search_field;
 mod settings;
 mod shortcut_field;
+mod snippets;
 #[cfg(test)]
 mod stand_in;
 #[cfg(test)]
 mod tests;
+mod text_box;
 mod tools;
 mod trim;
 mod welcome;
@@ -47,6 +49,7 @@ use self::{
     ports::PortsWindow,
     quick::QuickSearch,
     settings::SettingsWindow,
+    snippets::SnippetsWindow,
     trim::TrimWindow,
     welcome::Welcome,
 };
@@ -149,6 +152,17 @@ pub fn run(kind: &str) {
                     |_, news, cx| {
                         if let News::Message(ToWindow::Close) = news {
                             cx.quit();
+                        }
+                    },
+                ),
+                "snippets" => open_panel(
+                    "Text Snippets",
+                    size(px(snippets::WIDTH), px(snippets::HEIGHT)),
+                    cx,
+                    |window, cx| SnippetsWindow::new(outside, window, cx),
+                    |view, news, cx| {
+                        if let News::Message(message) = news {
+                            view.hear(&message, cx);
                         }
                     },
                 ),

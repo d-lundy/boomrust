@@ -27,6 +27,7 @@ use crate::core::{
     message::{FromWindow, ToWindow},
     settings::{Amount, Change, Settings, Switch, Tools},
     shortcut::{Keeper, Then},
+    snippets::SnippetFile,
     update::{Stage, Wish},
     words,
 };
@@ -60,6 +61,7 @@ enum Tab {
     ConvertPictures,
     ScreenRuler,
     QuickSearch,
+    TextSnippets,
     Recording,
     Screenshots,
     Shortcuts,
@@ -68,7 +70,7 @@ enum Tab {
 }
 
 /// In the order of the list on the side: all tools together, each tool, and what is for several.
-const TABS: [(Tab, &str, &str); 15] = [
+const TABS: [(Tab, &str, &str); 16] = [
     (Tab::Tools, "Tools", icons::TOOLS),
     (Tab::ChangeText, "Change Text", icons::LETTERS),
     (Tab::ClipboardHistory, "Clipboard History", icons::CLIPBOARD),
@@ -78,6 +80,7 @@ const TABS: [(Tab, &str, &str); 15] = [
     (Tab::KeepAwake, "Keep Awake", icons::COFFEE),
     (Tab::PortFinder, "Port Finder", icons::PORT),
     (Tab::QuickSearch, "Quick Search", icons::ROCKET),
+    (Tab::TextSnippets, "Text Snippets", icons::SNIPPET),
     (Tab::Recording, "Recording", icons::RECORD),
     (Tab::ScreenRuler, "Screen Ruler", icons::RULER),
     (Tab::Screenshots, "Screenshots", icons::CAPTURE),
@@ -109,6 +112,7 @@ impl Tab {
             Self::ConvertPictures => tools.convert_pictures,
             Self::ScreenRuler => tools.screen_ruler,
             Self::QuickSearch => tools.quick_search,
+            Self::TextSnippets => tools.text_snippets,
             Self::ClipboardHistory => tools.clipboard_history,
             Self::KeepAwake => tools.keep_awake,
             Self::Shortcuts => tools.have_shortcuts(),
@@ -696,6 +700,25 @@ impl SettingsWindow {
         )
     }
 
+    /// Its window has what can be set.
+    fn text_snippets(&self, colors: Colors) -> Div {
+        let start = self.how_to_start("Text Snippets", "snippets");
+        let help = format!(
+            "{start} Choose a text and press {}: it is on the clipboard then, and you can paste it. \
+             {{date}}, {{time}} and {{clipboard}} in a snippet are filled in.",
+            symbols("enter")
+        );
+        let file = SnippetFile::beside(self.outside.settings_file().path());
+        let private = format!(
+            "They are in a file that you can read and copy: {}. Don't save passwords there.",
+            file.path().display()
+        );
+        explain(
+            [("snippets-help", help), ("snippets-file", private)],
+            colors,
+        )
+    }
+
     /// It has nothing to set.
     fn quick_search(&self, colors: Colors) -> Div {
         let start = self.how_to_start("Quick Search", "search");
@@ -1099,6 +1122,7 @@ impl Render for SettingsWindow {
             Tab::PortFinder => sections.push(self.port_finder(colors)),
             Tab::ConvertPictures => sections.push(self.convert_pictures(colors)),
             Tab::QuickSearch => sections.push(self.quick_search(colors)),
+            Tab::TextSnippets => sections.push(self.text_snippets(colors)),
             Tab::ScreenRuler => sections.extend(self.screen_ruler(colors, cx)),
             Tab::CopyText => sections.extend(self.copy_text(colors, cx)),
             Tab::ClipboardHistory => sections.extend(self.clipboard_history(colors, cx)),

@@ -51,6 +51,8 @@ actions!(
         RemoveMarked,
         ShowCode,
         EditMarked,
+        NewSnippet,
+        GoBack,
     ]
 );
 
@@ -97,6 +99,9 @@ pub const PORTS: &str = "Ports";
 pub const CONVERT: &str = "Convert";
 /// The quick search.
 pub const QUICK: &str = "Quick";
+/// The window with saved texts, and a field with several lines. That one is also `TYPING`.
+pub const SNIPPETS: &str = "Snippets";
+pub const TEXT_BOX: &str = "Typing TextBox";
 /// The window that trims a video, and one of its two handles.
 pub const TRIM: &str = "Trim";
 pub const HANDLE: &str = "Handle";
@@ -267,6 +272,18 @@ pub fn bind(cx: &mut App) {
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(CONVERT)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(QUICK)));
     bindings.push(KeyBinding::new(native("cmd-o"), AddImage, Some(CONVERT)));
+    bindings.push(KeyBinding::new("escape", GoBack, Some(SNIPPETS)));
+    bindings.push(KeyBinding::new(native("cmd-n"), NewSnippet, Some(SNIPPETS)));
+    bindings.push(KeyBinding::new(native("cmd-s"), Save, Some(SNIPPETS)));
+    bindings.push(KeyBinding::new(native("cmd-enter"), Cancel, Some(SNIPPETS)));
+    for key in ["cmd-z", "cmd-shift-z"] {
+        let context = Some("TextBox");
+        bindings.push(if key == "cmd-z" {
+            KeyBinding::new(native(key), Undo, context)
+        } else {
+            KeyBinding::new(native(key), Redo, context)
+        });
+    }
     bindings.push(KeyBinding::new(native("cmd-s"), Save, Some(CONVERT)));
     macro_rules! searching {
         ($($key:literal => $action:expr,)*) => {

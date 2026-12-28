@@ -2,11 +2,7 @@
 //!
 //! Saving changes one value and leaves comments, order and unknown entries alone.
 
-use std::{
-    fs::{self, File, OpenOptions},
-    io::{self, Read},
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 use toml_edit::{DocumentMut, Item, Table, value};
 
@@ -90,6 +86,7 @@ pub struct Settings {
     pub convert_shortcut: Option<Shortcut>,
     pub ruler_shortcut: Option<Shortcut>,
     pub search_shortcut: Option<Shortcut>,
+    pub snippets_shortcut: Option<Shortcut>,
     /// What the main shortcut does with a selection.
     pub then: Then,
     /// Seconds to wait after a shortcut.
@@ -128,6 +125,7 @@ pub struct Settings {
     /// Whether the ruler counts as apps and web pages do, not every pixel of a sharp display.
     pub ruler_points: bool,
     pub quick_search: bool,
+    pub text_snippets: bool,
     pub keep_awake: bool,
     /// Lets the display turn off while the computer is kept awake.
     pub display_sleeps: bool,
@@ -177,6 +175,7 @@ impl Default for Settings {
             convert_shortcut: None,
             ruler_shortcut: None,
             search_shortcut: None,
+            snippets_shortcut: None,
             then: Then::Choose,
             delay: 0,
             highlight_windows: true,
@@ -203,6 +202,7 @@ impl Default for Settings {
             screen_ruler: false,
             ruler_points: false,
             quick_search: false,
+            text_snippets: false,
             keep_awake: false,
             display_sleeps: false,
             clipboard_history: false,
@@ -323,12 +323,13 @@ pub enum Switch {
     ScreenRuler,
     RulerPoints,
     QuickSearch,
+    TextSnippets,
 }
 
 impl Switch {
     /// The tools, in the order in which the user sees them: by name, so that none comes first for being
     /// more important.
-    pub const TOOLS: [Self; 11] = [
+    pub const TOOLS: [Self; 12] = [
         Self::ChangeText,
         Self::ClipboardHistory,
         Self::ColorPicker,
@@ -340,9 +341,10 @@ impl Switch {
         Self::Recording,
         Self::ScreenRuler,
         Self::Screenshots,
+        Self::TextSnippets,
     ];
 
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 29] = [
         Self::HighlightWindows,
         Self::Magnifier,
         Self::Pointer,
@@ -371,6 +373,7 @@ impl Switch {
         Self::ScreenRuler,
         Self::RulerPoints,
         Self::QuickSearch,
+        Self::TextSnippets,
     ];
 
     /// What the user reads. Only the tools have a name.
@@ -387,6 +390,7 @@ impl Switch {
             Self::ConvertPictures => "Convert Pictures",
             Self::ScreenRuler => "Screen Ruler",
             Self::QuickSearch => "Quick Search",
+            Self::TextSnippets => "Text Snippets",
             _ => "",
         }
     }
@@ -416,6 +420,7 @@ impl Switch {
             Self::ScreenRuler => ("toolbox", "screen_ruler"),
             Self::RulerPoints => ("ruler", "points"),
             Self::QuickSearch => ("toolbox", "quick_search"),
+            Self::TextSnippets => ("toolbox", "text_snippets"),
             Self::KeepAwake => ("toolbox", "keep_awake"),
             Self::DisplaySleeps => ("awake", "display_sleeps"),
             Self::ClipboardHistory => ("toolbox", "clipboard_history"),
@@ -443,6 +448,7 @@ pub struct Tools {
     pub convert_pictures: bool,
     pub screen_ruler: bool,
     pub quick_search: bool,
+    pub text_snippets: bool,
 }
 
 impl Tools {
@@ -457,6 +463,7 @@ impl Tools {
             || self.port_finder
             || self.convert_pictures
             || self.quick_search
+            || self.text_snippets
     }
 
     /// Whether one is on that looks at the screen.
@@ -486,6 +493,7 @@ const SHORTCUT_KEYS: [&str; Purpose::COUNT] = [
     "convert_shortcut",
     "ruler_shortcut",
     "search_shortcut",
+    "snippets_shortcut",
 ];
 
 impl Settings {
@@ -512,6 +520,7 @@ impl Settings {
             Switch::ScreenRuler => self.screen_ruler,
             Switch::RulerPoints => self.ruler_points,
             Switch::QuickSearch => self.quick_search,
+            Switch::TextSnippets => self.text_snippets,
             Switch::KeepAwake => self.keep_awake,
             Switch::DisplaySleeps => self.display_sleeps,
             Switch::ClipboardHistory => self.clipboard_history,
@@ -545,6 +554,7 @@ impl Settings {
             Switch::ScreenRuler => &mut self.screen_ruler,
             Switch::RulerPoints => &mut self.ruler_points,
             Switch::QuickSearch => &mut self.quick_search,
+            Switch::TextSnippets => &mut self.text_snippets,
             Switch::KeepAwake => &mut self.keep_awake,
             Switch::DisplaySleeps => &mut self.display_sleeps,
             Switch::ClipboardHistory => &mut self.clipboard_history,
@@ -593,6 +603,7 @@ impl Settings {
             Purpose::Convert => self.convert_shortcut,
             Purpose::Ruler => self.ruler_shortcut,
             Purpose::Search => self.search_shortcut,
+            Purpose::Snippets => self.snippets_shortcut,
         }
     }
 
@@ -616,7 +627,8 @@ impl Settings {
             | Purpose::Change
             | Purpose::Ports
             | Purpose::Convert
-            | Purpose::Search => return None,
+            | Purpose::Search
+            | Purpose::Snippets => return None,
         })
     }
 
@@ -642,6 +654,7 @@ impl Settings {
             convert_pictures: self.convert_pictures,
             screen_ruler: self.screen_ruler,
             quick_search: self.quick_search,
+            text_snippets: self.text_snippets,
         }
     }
 
@@ -679,6 +692,7 @@ impl Settings {
             Change::Shortcut(Purpose::Convert, shortcut) => self.convert_shortcut = *shortcut,
             Change::Shortcut(Purpose::Ruler, shortcut) => self.ruler_shortcut = *shortcut,
             Change::Shortcut(Purpose::Search, shortcut) => self.search_shortcut = *shortcut,
+            Change::Shortcut(Purpose::Snippets, shortcut) => self.snippets_shortcut = *shortcut,
             Change::Then(then) => self.then = *then,
             Change::Delay(seconds) => self.delay = *seconds,
             Change::Amount(amount, new) => *self.amount_mut(*amount) = *new,
@@ -726,6 +740,7 @@ impl Settings {
             (SHORTCUT_KEYS[9], &mut settings.convert_shortcut),
             (SHORTCUT_KEYS[10], &mut settings.ruler_shortcut),
             (SHORTCUT_KEYS[11], &mut settings.search_shortcut),
+            (SHORTCUT_KEYS[12], &mut settings.snippets_shortcut),
         ] {
             let get = |item: &Item| match item.as_str()? {
                 "" => Some(None),
@@ -1092,19 +1107,7 @@ impl SettingsFile {
     }
 
     fn read(&self) -> Result<String, String> {
-        let mut text = String::new();
-        match File::open(&self.path) {
-            Ok(file) => file
-                .take(MAX_BYTES + 1)
-                .read_to_string(&mut text)
-                .map_err(|error| files::reason(&error))?,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(text),
-            Err(error) => return Err(files::reason(&error)),
-        };
-        if text.len() as u64 > MAX_BYTES {
-            return Err("The file is too large.".into());
-        }
-        Ok(text)
+        files::read_text(&self.path, MAX_BYTES)
     }
 
     pub fn load(&self) -> Loaded {
@@ -1150,29 +1153,14 @@ impl SettingsFile {
     }
 
     fn rewrite(&self, edit: impl FnOnce(&str) -> Result<String, String>) -> Result<(), String> {
-        let folder = self.path.parent().ok_or("The settings have no folder.")?;
-        fs::create_dir_all(folder).map_err(|error| files::reason(&error))?;
-        // Several windows can be open, each in its own process.
-        let lock = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(folder.join("settings.lock"))
-            .map_err(|error| files::reason(&error))?;
-        lock.lock().map_err(|error| files::reason(&error))?;
-        let old = self.read()?;
-        let new = edit(&old)?;
-        if new != old || !self.exists() {
-            // Follow a link, so that the link itself survives.
-            let path = fs::canonicalize(&self.path).unwrap_or_else(|_| self.path.clone());
-            files::replace(&path, new.as_bytes())?;
-        }
-        Ok(())
+        files::rewrite(&self.path, MAX_BYTES, edit)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use proptest::prelude::*;
 
     use super::*;
@@ -1322,6 +1310,7 @@ mod tests {
             (Switch::PortFinder, Purpose::Ports, "ports"),
             (Switch::ConvertPictures, Purpose::Convert, "convert"),
             (Switch::QuickSearch, Purpose::Search, "search"),
+            (Switch::TextSnippets, Purpose::Snippets, "snippets"),
         ] {
             let off = format!(
                 "{key}_shortcut = \"ctrl+alt+g\"\n[toolbox]\nscreenshots = false\nrecording = false\n"

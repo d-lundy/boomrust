@@ -404,6 +404,49 @@ pub fn save(
     }
 }
 
+/// Reads a small text. One that is not there is empty.
+pub fn read_text(path: &Path, most: u64) -> Result<String, String> {
+    let mut text = String::new();
+    match File::open(path) {
+        Ok(file) => file
+            .take(most + 1)
+            .read_to_string(&mut text)
+            .map_err(|error| reason(&error))?,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(text),
+        Err(error) => return Err(reason(&error)),
+    };
+    if text.len() as u64 > most {
+        return Err("The file is too large.".into());
+    }
+    Ok(text)
+}
+
+/// Changes a small text, or creates it. A file with the ending `lock` stays next to it.
+pub fn rewrite(
+    path: &Path,
+    most: u64,
+    edit: impl FnOnce(&str) -> Result<String, String>,
+) -> Result<(), String> {
+    let folder = path.parent().ok_or("The file has no folder.")?;
+    fs::create_dir_all(folder).map_err(|error| reason(&error))?;
+    // Several windows can be open, each in its own process.
+    let lock = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path.with_extension("lock"))
+        .map_err(|error| reason(&error))?;
+    lock.lock().map_err(|error| reason(&error))?;
+    let old = read_text(path, most)?;
+    let new = edit(&old)?;
+    if new != old || !path.exists() {
+        // Follow a link, so that the link itself survives.
+        let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+        replace(&path, new.as_bytes())?;
+    }
+    Ok(())
+}
+
 /// Writes a file in one step, replacing what is there. A failure leaves the old file intact.
 pub fn replace(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let temporary = temporary_beside(path)?;

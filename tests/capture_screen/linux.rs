@@ -38,7 +38,7 @@ use x11rb::protocol::xproto::{
 use x11rb::{connection::Connection as _, wrapper::ConnectionExt as _};
 
 use super::hands::{
-    C, CONTROL, DOWN, E, ENTER, ESCAPE, Hands, L, P, R, RIGHT, S, SHIFT, TAB, W, X,
+    C, CONTROL, DOWN, E, ENTER, ESCAPE, Hands, L, N, P, R, RIGHT, S, SHIFT, TAB, W, X,
 };
 
 #[path = "recording.rs"]
@@ -1350,6 +1350,37 @@ fn quick_search(desktop: &Desktop, program: &Program) {
     println!("ok: the quick search starts a tool");
 }
 
+/// Writes a new snippet with the keyboard, and copies it.
+fn text_snippets(desktop: &Desktop, program: &Program) {
+    program.run(&["snippets"]);
+    wait_until("the window", || {
+        program.helper("--window snippets").is_some() && has_window(desktop)
+    });
+    sleep(Duration::from_secs(3));
+    // Two lines, and a name from the first one.
+    for held in [
+        &[CONTROL, N][..],
+        &[ENTER],
+        &[P],
+        &[ENTER],
+        &[C],
+        &[CONTROL, ENTER],
+    ] {
+        desktop.keys(held);
+        sleep(Duration::from_millis(500));
+    }
+    desktop.keep("5-snippets");
+    desktop.keys(&[ENTER]);
+    wait_until("the window to close", || {
+        program.helper("--window snippets").is_none()
+    });
+    wait_until("the end of the window", || desktop.is_free());
+    wait_until("the snippet", || {
+        clipboard::text().as_deref() == Some("p\nc")
+    });
+    println!("ok: a snippet is written and copied");
+}
+
 /// Opens the window for pictures and closes it with the keyboard.
 fn convert_pictures(desktop: &Desktop, program: &Program) {
     program.run(&["convert"]);
@@ -1466,10 +1497,10 @@ fn tray(program: &mut Program) {
     };
     let answer = call("GetLayout", (0, -1, Vec::new()));
     let (_, (_, _, lines)): (u32, panel::Layout) = answer.body().deserialize().unwrap();
-    assert_eq!(lines.len(), 21);
+    assert_eq!(lines.len(), 22);
     println!("ok: a panel gets the icon and its menu");
     // The last line is "Quit".
-    let body = (23, "clicked", zbus::Variant::from(0), 0u32);
+    let body = (24, "clicked", zbus::Variant::from(0), 0u32);
     let to = Some(name.as_str());
     let on = Some("com.canonical.dbusmenu");
     // It may be gone before it has answered.
@@ -1571,6 +1602,7 @@ pub fn main() {
     port_finder(&desktop, &program);
     convert_pictures(&desktop, &program);
     quick_search(&desktop, &program);
+    text_snippets(&desktop, &program);
     pin(&desktop, &program);
     measure(&desktop, &program);
     if let Some(captures) = std::env::var("BOOMRUST_SOAK")

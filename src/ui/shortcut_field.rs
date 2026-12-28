@@ -271,6 +271,7 @@ impl ShortcutField {
                     Purpose::Convert => "convert",
                     Purpose::Ruler => "measure",
                     Purpose::Search => "search",
+                    Purpose::Snippets => "snippets",
                     Purpose::Choose | Purpose::Copy | Purpose::Save => "capture",
                 };
                 let other = if self.outside.has_tray() {
@@ -283,6 +284,7 @@ impl ShortcutField {
                         Purpose::Convert => "convert pictures",
                         Purpose::Ruler => "measure the screen",
                         Purpose::Search => "open the quick search",
+                        Purpose::Snippets => "show your text snippets",
                         _ => action,
                     };
                     format!("{verb} from the {} icon", words::TRAY)
@@ -336,6 +338,7 @@ fn describe(purpose: Purpose) -> (&'static str, &'static str) {
         Purpose::Convert => "the convert shortcut",
         Purpose::Ruler => "the ruler shortcut",
         Purpose::Search => "the search shortcut",
+        Purpose::Snippets => "the snippets shortcut",
     };
     (purpose.name(), name)
 }
@@ -504,6 +507,12 @@ impl ShortcutField {
                 "search",
                 "opens the quick search",
                 "It finds programs and starts them.",
+            ),
+            (
+                Purpose::Snippets,
+                "snippets",
+                "shows your text snippets",
+                "Return copies one.",
             ),
         ]
         .into_iter()

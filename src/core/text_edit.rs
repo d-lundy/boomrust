@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use unicode_segmentation::UnicodeSegmentation;
 
-/// Long enough for any note on a picture.
+/// Long enough for any note on a picture, and for a snippet.
 const LONGEST: usize = 10_000;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -150,6 +150,19 @@ impl TextEdit {
             self.anchor = self.cursor;
         }
         self.marked = None;
+    }
+
+    /// Selects the word here, or what is between two words.
+    pub fn select_word(&mut self, at: usize) {
+        let at = self.floor(at);
+        let mut words = self.text.split_word_bound_indices();
+        let word = words.find(|(start, word)| at < start + word.len());
+        let range = word.map_or(at..at, |(start, word)| start..start + word.len());
+        self.select(range);
+    }
+
+    pub fn anchor(&self) -> usize {
+        self.anchor
     }
 
     pub fn to_utf16(&self, at: usize) -> usize {

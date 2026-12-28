@@ -58,6 +58,8 @@ pub enum Command {
     Convert,
     /// Finds a program and starts it.
     Search,
+    /// Shows saved texts.
+    Snippets,
     /// Shows what was copied before.
     History,
     /// Shows the last captures.
@@ -337,6 +339,7 @@ impl Request {
                 convert_pictures,
                 screen_ruler,
                 quick_search,
+                text_snippets,
                 keep_awake,
             } = self.tools;
             // One line for each tool, in the same order as in Settings.
@@ -383,6 +386,9 @@ impl Request {
             }
             if quick_search {
                 add(menu, "Q&uick Search", MF_STRING, Command::Search);
+            }
+            if text_snippets {
+                add(menu, "Text S&nippets", MF_STRING, Command::Snippets);
             }
             if recording {
                 let record = if self.is_recording {

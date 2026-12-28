@@ -217,6 +217,13 @@ pub const ROCKET: &str = lines!(
     r#"<path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/>"#
     r#"<path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>"#
 );
+/// `text-quote`
+pub const SNIPPET: &str = lines!(
+    r#"<path d="M17 5H3"/>"#
+    r#"<path d="M21 12H8"/>"#
+    r#"<path d="M21 19H8"/>"#
+    r#"<path d="M3 12v7"/>"#
+);
 /// `app-window`
 pub const PROGRAM: &str = lines!(
     r#"<rect width="20" height="16" x="2" y="4" rx="2"/>"#
