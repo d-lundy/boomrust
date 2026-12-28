@@ -33,7 +33,7 @@ impl EventEmitter<Changed> for SearchField {}
 impl SearchField {
     /// `name` is also what an empty field shows.
     pub fn new(name: &'static str, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let focus = cx.focus_handle();
+        let focus = cx.focus_handle().tab_stop(true);
         window.focus(&focus, cx);
         Self {
             focus,

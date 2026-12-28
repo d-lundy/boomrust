@@ -335,7 +335,11 @@ pub fn is_tab_stop(node: &str) -> bool {
         return false;
     }
     let is_group = node.contains("\"RadioGroup\"") && node.contains("\"Focus\"");
-    is_group || (node.contains("\"Click\"") && !is_choice(node))
+    // "TextInput" is also in the name of the role for many lines.
+    let is_text = ["TextInput\"", "\"SearchInput\""]
+        .iter()
+        .any(|role| node.contains(role));
+    is_group || is_text || (node.contains("\"Click\"") && !is_choice(node))
 }
 
 /// Checks that every control and text has words for screen readers and that Tab reaches all controls.

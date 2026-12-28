@@ -41,7 +41,7 @@ pub struct TextBox {
 impl TextBox {
     pub fn new(name: &'static str, hint: &'static str, text: &str, cx: &mut Context<Self>) -> Self {
         Self {
-            focus: cx.focus_handle(),
+            focus: cx.focus_handle().tab_stop(true),
             edit: TextEdit::new(text),
             name,
             hint: hint.into(),
