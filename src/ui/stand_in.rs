@@ -337,7 +337,7 @@ pub fn is_tab_stop(node: &str) -> bool {
     is_group || (node.contains("\"Click\"") && !is_choice(node))
 }
 
-/// Checks that every control has a name for screen readers and that Tab reaches all of them.
+/// Checks that every control and text has words for screen readers and that Tab reaches all controls.
 pub fn check_controls(cx: &mut gpui::VisualTestContext, at_least: usize) {
     cx.simulate_accessibility_activation();
     cx.update(|window, _| window.refresh());
@@ -353,6 +353,13 @@ pub fn check_controls(cx: &mut gpui::VisualTestContext, at_least: usize) {
                 "this control has no name: {node}"
             );
             assert!(node.contains("\"role\": \""), "this has no role: {node}");
+        }
+        // Windows and Linux read the value of a text, and nothing if there is only a label.
+        if node.contains("\"role\": \"Label\"") {
+            assert!(
+                node.contains("\"value\": \""),
+                "this text has no words: {node}"
+            );
         }
     }
     assert!(controls >= at_least, "only {controls} controls");

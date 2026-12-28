@@ -3,12 +3,13 @@
 //! The menu bar process owns the shortcut. After a change it reports when the new keys
 //! arrive, because another app may catch them without the system saying so.
 
-use gpui::{
-    Context, Div, FontWeight, KeystrokeEvent, Role, Subscription, Window, div, prelude::*, px,
-};
+use gpui::{Context, Div, FontWeight, KeystrokeEvent, Subscription, Window, div, prelude::*, px};
 
 use super::{
-    controls::{self, CONTROL, Colors, INNER_CORNER, button, callout, keycaps, main_button, words},
+    controls::{
+        self, CONTROL, Colors, INNER_CORNER, Urgency, button, callout, keycaps, main_button,
+        message, words,
+    },
     outside::Shared,
 };
 use crate::{
@@ -564,9 +565,7 @@ impl ShortcutField {
             )
             .child(words("shortcut-advice", advice).text_color(colors.quiet))
             .children(self.error.clone().map(|error| {
-                words("shortcut-error", error)
-                    .role(Role::Alert)
-                    .text_color(colors.error)
+                message("shortcut-error", error, Urgency::AtOnce).text_color(colors.error)
             }))
     }
 }
@@ -612,8 +611,7 @@ impl Render for ShortcutField {
             .children(taken.map(|taken| {
                 callout(colors)
                     .child(
-                        words("shortcut-taken", taken)
-                            .role(Role::Status)
+                        message("shortcut-taken", taken, Urgency::WhenQuiet)
                             .font_weight(FontWeight::SEMIBOLD),
                     )
                     .child(words("shortcut-steps", SYSTEM_KEYS_HELP))
@@ -626,14 +624,10 @@ impl Render for ShortcutField {
                     )
             }))
             .children(advice.filter(|_| !is_taken).map(|advice: String| {
-                words("shortcut-advice", advice)
-                    .role(Role::Status)
-                    .text_color(colors.quiet)
+                message("shortcut-advice", advice, Urgency::WhenQuiet).text_color(colors.quiet)
             }))
             .children(self.error.clone().map(|error| {
-                words("shortcut-error", error)
-                    .role(Role::Alert)
-                    .text_color(colors.error)
+                message("shortcut-error", error, Urgency::AtOnce).text_color(colors.error)
             }))
     }
 }

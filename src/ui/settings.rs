@@ -9,8 +9,8 @@ use gpui::{
 
 use super::{
     controls::{
-        BAR, Choice, Colors, Look, SMALL, alert, button, choices, dimmed, heading, main_button,
-        pressable, rows, setting, switch, title_bar, unavailable, words,
+        BAR, Choice, Colors, Look, SMALL, Urgency, alert, button, choices, dimmed, heading,
+        main_button, message, pressable, rows, setting, switch, title_bar, unavailable, words,
     },
     icons,
     keys::symbols,
@@ -469,11 +469,11 @@ impl SettingsWindow {
                     .child(buttons),
             )
             .children(text.map(|text| {
-                let (role, color) = match has_failed {
-                    true => (Role::Alert, colors.error),
-                    false => (Role::Status, colors.quiet),
+                let (urgency, color) = match has_failed {
+                    true => (Urgency::AtOnce, colors.error),
+                    false => (Urgency::WhenQuiet, colors.quiet),
                 };
-                words("update-text", text).role(role).text_color(color)
+                message("update-text", text, urgency).text_color(color)
             }))
             .into_any_element()
     }
@@ -574,7 +574,7 @@ impl SettingsWindow {
                 )
                 .child(
                     words("quality", quality.to_string())
-                        .aria_label(format!("JPEG quality {quality}"))
+                        .aria_value(format!("JPEG quality {quality}"))
                         .min_w(px(32.0))
                         .text_center(),
                 )

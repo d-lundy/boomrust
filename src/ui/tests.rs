@@ -5,6 +5,7 @@ use std::rc::Rc;
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
 
 use super::{
+    controls::{ANNOUNCED, Urgency},
     outside::Outside,
     question,
     settings::{SettingsWindow, UPDATES},
@@ -171,7 +172,11 @@ fn with_tools((screenshots, recording): (bool, bool)) -> Rc<StandIn> {
 
 /// Which of these a screen reader finds as the name of something.
 fn named<'a>(tree: &str, names: &[&'a str]) -> Vec<&'a str> {
-    let has = |name: &&&str| tree.contains(&format!("\"label\": \"{name}\""));
+    let has = |name: &&&str| {
+        ["label", "value"]
+            .iter()
+            .any(|key| tree.contains(&format!("\"{key}\": \"{name}\"")))
+    };
     names.iter().filter(has).copied().collect()
 }
 
@@ -495,10 +500,13 @@ fn a_broken_file_is_shown_and_kept(cx: &mut TestAppContext) {
         std::fs::read_to_string(&path).unwrap(),
         "this is = = not toml"
     );
-    let tree = cx
-        .update(|window, _| window.debug_a11y_tree_json())
-        .unwrap();
-    assert!(tree.contains("\"Alert\"") && tree.contains("could not be saved"));
+    let is_told = ANNOUNCED.with_borrow(|all| {
+        let is_it = |(text, urgency): &(String, Urgency)| {
+            text.contains("could not be saved") && *urgency == Urgency::AtOnce
+        };
+        all.iter().any(is_it)
+    });
+    assert!(is_told);
 }
 
 #[gpui::test]
@@ -990,7 +998,9 @@ fn check_texts(cx: &mut VisualTestContext, state: &str) -> usize {
     let tree = cx.update(|window, _| window.debug_a11y_tree_json());
     let tree: Vec<String> = tree.unwrap().lines().map(str::to_owned).collect();
     let labels = tree.iter().filter_map(|line| {
-        let label = line.trim().strip_prefix("\"label\": \"")?;
+        let line = line.trim();
+        let label = line.strip_prefix("\"label\": \"");
+        let label = label.or_else(|| line.strip_prefix("\"value\": \""))?;
         Some(label.trim_end_matches(',').trim_end_matches('"').to_owned())
     });
     let edge = cx.update(|window, _| window.viewport_size().width);

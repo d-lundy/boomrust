@@ -21,9 +21,9 @@ use crate::{
     ui::{
         controls::{
             BAR, BODY, CARD_CORNER, CONTROL, Choice, Colors, HERO, INNER_CORNER, Look, SMALL,
-            STATUS_ICON, TINY_ICON, TITLE, brand, button, check, choices, dimmed, floating,
-            heading, icon_button, main_button, pressable, root, tip, title_bar, toggled,
-            window_buttons, window_buttons_width, words,
+            STATUS_ICON, TINY_ICON, TITLE, Urgency, brand, button, check, choices, dimmed,
+            floating, heading, icon_button, main_button, message, pressable, root, spoken, tip,
+            title_bar, toggled, window_buttons, window_buttons_width, words,
         },
         frame, icons,
         keys::{
@@ -921,11 +921,15 @@ impl Editor {
     /// Says what was done or what went wrong.
     fn toast(&self, colors: Colors) -> Option<Div> {
         let status = self.status.as_ref()?;
-        let text = words("status", status.text.clone()).role(if status.is_error {
-            Role::Alert
-        } else {
-            Role::Status
-        });
+        let text = message(
+            "status",
+            status.text.clone(),
+            if status.is_error {
+                Urgency::AtOnce
+            } else {
+                Urgency::WhenQuiet
+            },
+        );
         Some(
             floating(colors)
                 .max_w(px(560.0))
@@ -1257,8 +1261,7 @@ impl Editor {
         let row = |name: &'static str, key: gpui::SharedString| {
             div()
                 .id(name)
-                .role(Role::Label)
-                .aria_label(format!("{name}: {key}"))
+                .map(|row| spoken(row, format!("{name}: {key}")))
                 .flex()
                 .justify_between()
                 .gap(px(16.0))

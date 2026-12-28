@@ -2,10 +2,10 @@
 
 use std::time::Duration;
 
-use gpui::{Context, Role, Task, Window, div, prelude::*, px};
+use gpui::{Context, Task, Window, div, prelude::*, px};
 
 use super::{
-    controls::{Colors, main_button, words},
+    controls::{Colors, Urgency, main_button, message},
     icons,
     outside::Shared,
 };
@@ -119,8 +119,7 @@ impl Render for PermissionField {
                         line.child(icons::icon(icons::DONE, colors.good))
                     })
                     .child(
-                        words("permission", text)
-                            .role(Role::Status)
+                        message("permission", text, Urgency::WhenQuiet)
                             .flex_1()
                             .min_w_0(),
                     ),

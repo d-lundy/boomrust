@@ -666,6 +666,7 @@ dependencies = [
 name = "boomrust"
 version = "0.1.0"
 dependencies = [
+ "accesskit",
  "auto-launch",
  "block2 0.6.2",
  "chacha20poly1305",

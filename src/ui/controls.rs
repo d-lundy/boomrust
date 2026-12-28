@@ -5,6 +5,7 @@
 
 use std::rc::Rc;
 
+use accesskit::Live;
 use gpui::{
     AccessibleAction, AnyElement, App, Background, Context, Div, ElementId, FocusHandle,
     FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, Render, Role,
@@ -350,8 +351,7 @@ pub fn keycaps(
     let keys = words::split_keys(&text);
     div()
         .id(id)
-        .role(Role::Label)
-        .aria_label(text)
+        .map(|keys| spoken(keys, text))
         .flex()
         .flex_none()
         .items_center()
@@ -484,8 +484,7 @@ pub fn labels(label: SharedString, note: Option<&'static str>, colors: Colors) -
 pub fn unavailable(name: &'static str, reason: &'static str, colors: Colors) -> Stateful<Div> {
     labels(name.into(), Some(reason), colors)
         .id(name)
-        .role(Role::Label)
-        .aria_label(format!("{name}. {reason}"))
+        .map(|labels| spoken(labels, format!("{name}. {reason}")))
 }
 
 /// A panel that floats above the picture.
@@ -710,11 +709,9 @@ pub fn callout(colors: Colors) -> Div {
 }
 
 pub fn alert(text: String, colors: Colors) -> Div {
-    div().pb(px(12.0)).child(
-        words("problem", text)
-            .role(Role::Alert)
-            .text_color(colors.error),
-    )
+    div()
+        .pb(px(12.0))
+        .child(message("problem", text, Urgency::AtOnce).text_color(colors.error))
 }
 
 /// A label on the left and controls on the right.
@@ -752,9 +749,45 @@ pub fn words(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Statefu
             let text = text.clone();
             move || text_name(&text)
         })
-        .role(Role::Label)
-        .aria_label(text.clone())
+        .map(|words| spoken(words, text.clone()))
         .child(text)
+}
+
+/// Makes a text of something that is no control. For texts, Windows and Linux read the value and not the
+/// label.
+pub fn spoken(element: Stateful<Div>, text: impl Into<SharedString>) -> Stateful<Div> {
+    element.role(Role::Label).aria_value(text)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Urgency {
+    /// After what is being read now.
+    WhenQuiet,
+    /// Something went wrong.
+    AtOnce,
+}
+
+/// Text that is read aloud when it appears or changes, wherever the user is in the window.
+pub fn message(
+    id: impl Into<ElementId>,
+    text: impl Into<SharedString>,
+    urgency: Urgency,
+) -> Stateful<Div> {
+    let text = text.into();
+    words(id, text.clone()).a11y_synthetic_children(move |builder| {
+        builder.parent_node().set_live(match urgency {
+            Urgency::WhenQuiet => Live::Polite,
+            Urgency::AtOnce => Live::Assertive,
+        });
+        #[cfg(test)]
+        ANNOUNCED.with_borrow_mut(|all| all.push((text.to_string(), urgency)));
+    })
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Each message, once for each time that its window was drawn.
+    pub static ANNOUNCED: std::cell::RefCell<Vec<(String, Urgency)>> = Default::default();
 }
 
 /// How tests find a text.

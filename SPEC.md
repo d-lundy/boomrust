@@ -405,8 +405,8 @@ What keeps boomrust inside them:
 
 ## Accessibility
 
-Every control works by keyboard and has a name for screen readers. Text has enough contrast in light and dark, and contrast
-themes of Windows are followed.
+Every control works by keyboard and has a name for screen readers. Messages and errors are read
+aloud when they appear. Text has enough contrast in light and dark, and contrast themes of Windows are followed.
 
 ## Privacy and security
 

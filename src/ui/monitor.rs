@@ -10,7 +10,7 @@ use gpui::{
 use super::{
     controls::{
         BAR, BODY, CARD_CORNER, Choice, Colors, SMALL, TITLE, alert, choices, keep_focus, root,
-        title_bar, window_buttons, window_buttons_width, words,
+        spoken, title_bar, window_buttons, window_buttons_width, words,
     },
     frame,
     keys::{CloseWindow, MONITOR},
@@ -272,15 +272,14 @@ fn tile(
             .child(text)
     };
     // A screen reader would say an arrow as an arrow.
-    let spoken = format!("{name}: {value}, {note}")
+    let text = format!("{name}: {value}, {note}")
         .replace('↓', "received")
         .replace('↑', "sent")
         .replace('–', "not known yet");
     div()
         .id(name)
         .debug_selector(move || name.into())
-        .role(Role::Label)
-        .aria_label(spoken)
+        .map(|tile| spoken(tile, text))
         .flex()
         .flex_col()
         .flex_1()
