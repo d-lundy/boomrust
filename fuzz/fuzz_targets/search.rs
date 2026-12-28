@@ -1,7 +1,7 @@
 //! What is typed in quick search, and the files that describe programs on Linux. No text breaks it.
 #![no_main]
 
-use boomrust_fuzz::core::{calculator, desktop_entry, search};
+use boomrust_fuzz::core::{calculator, desktop_entry, search, units};
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|input: (&str, &str)| {
@@ -9,6 +9,7 @@ fuzz_target!(|input: (&str, &str)| {
     if let Some(result) = calculator::calculate(typed) {
         assert!(result.parse::<f64>().unwrap().is_finite());
     }
+    let _ = units::convert(typed);
     let _ = search::rank(text, typed);
     assert!(search::rank(typed, typed).is_some());
     let languages = desktop_entry::languages(typed);

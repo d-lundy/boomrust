@@ -200,6 +200,8 @@ A selection or an edited picture can stay on top of all windows. It can be moved
   higher it is. If two fit equally well, a tool of boomrust comes first, and then the alphabet decides.
 - `Return` opens it and closes the window. A tool that takes a picture of the screen starts when the window is gone.
 - It calculates with `+ - * / ^ %` and brackets, and `Return` copies the result. The decimal sign is a point.
+- It turns one unit into another: `5 km in miles`, `72 f in c`, `3 GB in MB`. It knows length, area, volume, weight, speed, time,
+  data, temperature, energy and pressure. There are no currencies, because their rates would come from the internet.
 - It looks for programs when the window opens and when it comes to the front, and only then.
 - Nothing that is typed or opened is kept.
 - On Linux, it follows the desktop's own rules for which programs a list should show. Programs for the terminal are left out.

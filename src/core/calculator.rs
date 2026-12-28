@@ -1,11 +1,22 @@
 //! A small calculator for what is typed in quick search: `+ - * / ^`, percent and brackets.
 
 /// Longer texts are no calculation that somebody types, and brackets can't go too deep.
-const LONGEST: usize = 200;
+pub const LONGEST: usize = 200;
 const DEEPEST: usize = 40;
 
 /// The result as text. `None` if this is not a calculation, for example a plain number.
 pub fn calculate(text: &str) -> Option<String> {
+    let (result, calculates) = read(text)?;
+    calculates.then(|| written(result, 14))
+}
+
+/// The same for a part of something else. Here a plain number is fine.
+pub fn value(text: &str) -> Option<f64> {
+    read(text).map(|(result, _)| result)
+}
+
+/// The result, and whether something was calculated at all.
+fn read(text: &str) -> Option<(f64, bool)> {
     if text.len() > LONGEST {
         return None;
     }
@@ -20,14 +31,16 @@ pub fn calculate(text: &str) -> Option<String> {
         calculates: false,
     };
     let result = reader.sum()?;
-    (reader.at == letters.len() && reader.calculates && result.is_finite()).then(|| written(result))
+    (reader.at == letters.len() && result.is_finite()).then_some((result, reader.calculates))
 }
 
 /// Without the last digits, which are noise: 0.1 + 0.2 is 0.3. Whole numbers have none.
-fn written(number: f64) -> String {
+pub fn written(number: f64, digits: usize) -> String {
     let rounded: f64 = match number.fract() == 0.0 && number.abs() < 1e15 {
         true => number,
-        false => format!("{number:.13e}").parse().unwrap_or(number),
+        false => format!("{number:.*e}", digits.saturating_sub(1))
+            .parse()
+            .unwrap_or(number),
     };
     let size = rounded.abs();
     if size != 0.0 && !(1e-6..1e15).contains(&size) {

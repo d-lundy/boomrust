@@ -156,7 +156,7 @@ the old ones, which stay as they are. They don't say where a photo was taken.
 </picture>
 
 Type the beginning of a name, or the first letters of its words, such as `vsc` for Visual Studio Code. `Return` starts the program.
-It finds the tools of boomrust too, and it calculates: `(12 + 8) * 3`. What you type is not kept.
+It finds the tools of boomrust too, and it calculates and converts units: `(12 + 8) * 3`, `5 km in miles`. What you type is not kept.
 
 It works best with a shortcut, which you set in Settings.
 

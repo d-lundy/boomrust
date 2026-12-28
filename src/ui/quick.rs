@@ -20,6 +20,7 @@ use crate::core::{
     search::{self, Program},
     settings::{Settings, Switch},
     shortcut::Then,
+    units,
 };
 
 pub const WIDTH: f32 = 560.0;
@@ -239,7 +240,8 @@ impl QuickSearch {
             .collect();
         // It keeps the order of equally good ones, so tools come first and programs are by name.
         found.sort_by_key(|(rank, _)| *rank);
-        let result = calculate(&typed).map(Found::Result);
+        let result = calculate(&typed).or_else(|| units::convert(&typed));
+        let result = result.map(Found::Result);
         let found = found.into_iter().map(|(_, found)| found);
         self.shown = result.into_iter().chain(found).take(MOST).collect();
         self.marked = self.marked.min(self.shown.len().saturating_sub(1));
@@ -564,6 +566,15 @@ mod tests {
         keys(cx, "enter");
         assert_eq!(*outside.copied_text.borrow(), ["60"]);
         assert!(cx.windows().is_empty());
+    }
+
+    #[gpui::test]
+    fn units_are_converted(cx: &mut TestAppContext) {
+        let (view, outside, cx) = open(cx);
+        cx.simulate_input("5 km in miles");
+        assert_eq!(names(&view, cx), ["3.106856 mi"]);
+        keys(cx, "enter");
+        assert_eq!(*outside.copied_text.borrow(), ["3.106856 mi"]);
     }
 
     #[gpui::test]
