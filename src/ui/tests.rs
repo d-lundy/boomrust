@@ -319,8 +319,13 @@ fn keeping_awake_needs_no_screen(cx: &mut TestAppContext) {
     let tree = shown(cx);
     assert!(tree.contains("It also ends when you quit"));
     assert!(named(&tree, &["Saving", "Shortcuts"]).is_empty());
-    check_controls(cx, 5);
+    check_controls(cx, 7);
     check_texts(cx, "keeping awake");
+    click(cx, "Later");
+    click(cx, "Later");
+    assert_eq!(saved(&outside).awake_until.to_string(), "19:00");
+    click(cx, "Earlier");
+    assert!(shown(cx).contains("Until 18:30"));
     click(cx, "Let the display turn off");
     assert!(saved(&outside).display_sleeps);
 

@@ -63,6 +63,8 @@ pub enum Command {
     Trim,
     ClearHistory,
     Awake(Wish),
+    /// Until the time of day from the settings.
+    AwakeUntil,
     OpenImage,
     EditClipboard,
     ShowLastSaved,
@@ -110,6 +112,7 @@ pub struct Tray {
     contrast: MenuItem,
     keep_awake: Submenu,
     stop_awake: MenuItem,
+    awake_until: MenuItem,
     /// Between stopping and the lengths.
     awake_line: PredefinedMenuItem,
     /// Only while the computer is kept awake.
@@ -159,6 +162,7 @@ impl Tray {
             std::array::from_fn(|_| IconMenuItem::new("", true, None, None));
         let contrast = item("");
         let stop_awake = item("Stop");
+        let awake_until = item("");
         let lengths = [
             (item("1 Hour"), Length::Hour),
             (item("2 Hours"), Length::TwoHours),
@@ -187,6 +191,7 @@ impl Tray {
             (recent.id().clone(), Command::Recent),
             (clear_history.id().clone(), Command::ClearHistory),
             (contrast.id().clone(), Command::CopyContrast),
+            (awake_until.id().clone(), Command::AwakeUntil),
             (stop_awake.id().clone(), Command::Awake(Wish::Stop)),
             (open.id().clone(), Command::OpenImage),
             (clipboard.id().clone(), Command::EditClipboard),
@@ -232,8 +237,11 @@ impl Tray {
                 more.append(item)?;
             }
             let awake = awake::title(None, SystemTime::now());
-            let awake =
-                Submenu::with_items(awake, true, &[&lengths[0].0, &lengths[1].0, &lengths[2].0])?;
+            let awake = Submenu::with_items(
+                awake,
+                true,
+                &[&lengths[0].0, &lengths[1].0, &awake_until, &lengths[2].0],
+            )?;
             Ok([more, awake])
         };
         let [more, keep_awake] = build().map_err(|_| refused())?;
@@ -272,6 +280,7 @@ impl Tray {
             contrast,
             keep_awake,
             stop_awake,
+            awake_until,
             awake_line: PredefinedMenuItem::separator(),
             opening: RefCell::default(),
             trim,
@@ -419,6 +428,8 @@ impl Tray {
 
     /// Checks what is on.
     pub fn show_switches(&self, settings: &Settings) {
+        self.awake_until
+            .set_text(format!("Until {}", settings.awake_until));
         for (item, (switch, _)) in self.switches.iter().zip(SWITCHES) {
             item.set_checked(settings.is_on(switch));
         }

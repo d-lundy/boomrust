@@ -65,7 +65,7 @@ boomrust search              find a program and start it, or calculate
 boomrust snippets            copy a text that you saved
 boomrust monitor             show what the computer is busy with
 boomrust awake               keep the computer awake, or stop it
-boomrust awake 1h            ... for 1 hour, also 2h, on and off
+boomrust awake 1h            ... for 1 hour, also 2h, 18:00, on and off
 boomrust open                choose a picture to edit
 boomrust settings            show Settings
 boomrust --version           print the version
@@ -96,7 +96,7 @@ boomrust search              find a program and start it, or calculate
 boomrust snippets            copy a text that you saved
 boomrust monitor             show what the computer is busy with
 boomrust awake               keep the computer awake, or stop it
-boomrust awake 1h            ... for 1 hour, also 2h, on and off
+boomrust awake 1h            ... for 1 hour, also 2h, 18:00, on and off
 boomrust open                choose a picture to edit
 boomrust clipboard           edit the picture on the clipboard
 boomrust settings            show Settings
@@ -266,6 +266,10 @@ mod tests {
         assert_eq!(ask("record"), Ok(Request::Capture(Then::Record)));
         assert_eq!(ask("awake"), Ok(Request::Awake(Wish::Toggle)));
         assert_eq!(ask("awake off"), Ok(Request::Awake(Wish::Stop)));
+        assert_eq!(
+            ask("awake 6pm"),
+            Ok(Request::from_line("awake 18:00").unwrap())
+        );
         assert_eq!(ask("open"), Ok(Request::Open));
         assert_eq!(ask("recent"), Ok(Request::Recent));
         assert_eq!(Request::from_line("recent"), Some(Request::Recent));
@@ -279,6 +283,7 @@ mod tests {
             "capture --what",
             "record --copy",
             "awake 3h",
+            "awake 25:00",
             "awake 1h 2h",
             "",
         ] {
@@ -296,8 +301,8 @@ mod tests {
                 let capture = Request::Capture(then);
                 prop_assert_eq!(Request::from_line(&capture.to_line()), Some(capture));
             }
-            for wish in Wish::ALL {
-                let awake = Request::Awake(wish);
+            for wish in ["1h", "2h", "18:00", "on", "off", "toggle"] {
+                let awake = Request::Awake(Wish::from_key(wish).unwrap());
                 prop_assert_eq!(Request::from_line(&awake.to_line()), Some(awake));
             }
             if let Some(request) = Request::from_line(&line) {

@@ -17,7 +17,7 @@ use super::{
     events::on_main_thread,
 };
 use crate::core::{
-    awake::{self, Awake, Length, Wish},
+    awake::{self, Awake, Clock, Length, Wish},
     color::{Lines, swatch},
     document::Color,
     files::encode_png,
@@ -61,6 +61,8 @@ pub enum Command {
     Trim,
     ClearHistory,
     Awake(Wish),
+    /// Until the time of day from the settings.
+    AwakeUntil,
     OpenImage,
     EditClipboard,
     ShowLastSaved,
@@ -105,6 +107,8 @@ struct State {
     scrolls: bool,
     /// While the computer is kept awake.
     awake: Option<Awake>,
+    /// The time of day that the menu offers.
+    awake_until: Clock,
     colors: Lines,
     tools: Tools,
     /// Counts the changes, so that the panel knows whether its copy is old.
@@ -221,14 +225,15 @@ fn entries(state: &State) -> Vec<Entry> {
         (Length::TwoHours, "_2 Hours"),
         (Length::UntilStopped, "_Until I Stop It"),
     ];
-    let lengths =
+    let [hour, hours, endless] =
         lengths.map(|(length, title)| Entry::new(title, Command::Awake(Wish::Start(length))));
+    let until = Entry::new(format!("Un_til {}", state.awake_until), Command::AwakeUntil);
     let is_awake = state.awake.is_some();
     let mut awake = vec![
         Entry::new("_Stop", Command::Awake(Wish::Stop)).shown(is_awake),
         line().shown(is_awake),
     ];
-    awake.extend(lengths);
+    awake.extend([hour, hours, until, endless]);
     let awake_title = awake::title(state.awake, SystemTime::now()).replacen("wake", "_wake", 1);
     let Tools {
         screenshots,
@@ -625,8 +630,16 @@ impl Tray {
     /// Checks what is on.
     pub fn show_switches(&self, settings: &Settings) {
         let switches = SWITCHES.map(|(switch, _)| settings.is_on(switch));
-        if read(&self.state).switches != switches {
-            self.change(|state| state.switches = switches);
+        let until = settings.awake_until;
+        let is_new = {
+            let state = read(&self.state);
+            state.switches != switches || state.awake_until != until
+        };
+        if is_new {
+            self.change(|state| {
+                state.switches = switches;
+                state.awake_until = until;
+            });
         }
     }
 
@@ -731,6 +744,7 @@ pub fn has_panel() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::platform::system::local_time;
 
     const ALL: Tools = Tools {
         screenshots: true,
@@ -871,7 +885,7 @@ mod tests {
             27,
             601,
             602,
-            606,
+            607,
             1301,
             1601,
             1900,
@@ -901,7 +915,11 @@ mod tests {
         assert!(lines.is_empty());
         assert_eq!(title(6), Some("Keep A_wake".into()));
         let awake = State {
-            awake: Some(Awake::new(Length::TwoHours, SystemTime::now())),
+            awake: Some(Awake::new(
+                Length::TwoHours,
+                SystemTime::now(),
+                local_time(),
+            )),
             ..state.clone()
         };
         let entry = |number| find(entries(&awake), number).unwrap();
@@ -909,6 +927,8 @@ mod tests {
         assert_eq!(entry(601).command, Some(Command::Awake(Wish::Stop)));
         let one = Command::Awake(Wish::Start(Length::Hour));
         assert_eq!(entry(603).command, Some(one));
+        assert_eq!(entry(605).command, Some(Command::AwakeUntil));
+        assert_eq!(entry(605).title, "Un_til 18:00");
         let menu = Menu {
             state: Arc::new(Mutex::new(awake)),
             run: |_| {},

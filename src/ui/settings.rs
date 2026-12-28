@@ -331,6 +331,11 @@ impl SettingsWindow {
         self.change(&Change::JpegQuality(quality as u8), cx);
     }
 
+    fn step_until(&mut self, minutes: i16, cx: &mut Context<Self>) {
+        let clock = self.settings.awake_until.step(minutes);
+        self.change(&Change::AwakeUntil(clock), cx);
+    }
+
     fn choose_command(&mut self, cx: &mut Context<Self>) {
         let outside = self.outside.clone();
         let now = self.settings.command.clone().unwrap_or_default();
@@ -874,7 +879,34 @@ impl SettingsWindow {
     fn keep_awake(&self, colors: Colors, cx: &mut Context<Self>) -> Vec<Div> {
         const NAME: &str = "Let the display turn off";
         const NOTE: &str = "Only the computer stays awake";
-        let mut all = vec![self.switch(Switch::DisplaySleeps, NAME, Some(NOTE), colors, cx)];
+        let clock = self.settings.awake_until;
+        let steps = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(4.0))
+            .child(
+                button("earlier", "−", colors)
+                    .aria_label("Earlier")
+                    .on_click(cx.listener(|this, _, _, cx| this.step_until(-30, cx))),
+            )
+            .child(
+                words("until", clock.to_string())
+                    .aria_value(format!("Until {clock}"))
+                    .min_w(px(48.0))
+                    .text_center(),
+            )
+            .child(
+                button("later", "+", colors)
+                    .aria_label("Later")
+                    .on_click(cx.listener(|this, _, _, cx| this.step_until(30, cx))),
+            );
+        let mut all = vec![];
+        // Only the menu offers it. The command takes any time.
+        if self.outside.has_tray() {
+            all.push(setting("Time of day in the menu", None, steps, colors).into_any_element());
+        }
+        all.push(self.switch(Switch::DisplaySleeps, NAME, Some(NOTE), colors, cx));
         all.extend(self.confirmations("Say when it starts and stops", colors, cx));
         let computer = words::COMPUTER;
         let start = if self.outside.has_tray() {
@@ -883,7 +915,7 @@ impl SettingsWindow {
                 words::TRAY_MENU
             )
         } else {
-            "Use the command “boomrust awake”, with “1h” or “2h” for a set time. Without one, the same \
+            "Use the command “boomrust awake”, with “1h”, “2h” or “18:00” for a set time. Without one, the same \
              command stops it. "
                 .into()
         };

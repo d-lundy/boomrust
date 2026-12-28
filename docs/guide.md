@@ -189,7 +189,8 @@ On a Mac you see only the programs that you started. Linux shows the others with
 
 ## Keep Awake
 
-Keeps the computer awake for an hour, for two, or until you stop it. The menu shows how much time is left.
+Keeps the computer awake for an hour, for two, until a time of day such as 18:00, or until you stop it. Settings has the time
+of day for the menu, and the command line takes any: `boomrust awake 21:30`. The menu shows how long it still takes.
 
 ## Command line
 
@@ -207,6 +208,7 @@ boomrust measure           # click or drag to copy a size
 boomrust text              # select an area to copy its text
 boomrust history           # show what you copied before
 boomrust awake 1h          # keep the computer awake for an hour, "off" stops it
+boomrust awake 18:00       # ... until six in the evening
 boomrust --help            # everything else
 ```
 

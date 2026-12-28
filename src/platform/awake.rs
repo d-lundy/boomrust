@@ -4,9 +4,12 @@
 
 use std::{cell::RefCell, time::SystemTime};
 
-use super::stay_awake::{Hold, call_at};
+use super::{
+    stay_awake::{Hold, call_at},
+    system::local_time,
+};
 use crate::core::{
-    awake::{Awake, Length, Wish},
+    awake::{Awake, Clock, Length, Wish},
     settings::Settings,
 };
 
@@ -93,23 +96,29 @@ pub fn answer(wish: Wish) {
     }
 }
 
+/// Until this time of day.
+pub fn until(clock: Clock) {
+    begin(Length::Until(clock));
+}
+
 fn begin(length: Length) {
     let begun = with(|state| {
         let hold = Hold::new(!state.display_sleeps).map_err(|reason| (state.host, reason))?;
         state.count += 1;
-        let awake = Awake::new(length, SystemTime::now());
+        let now = local_time();
+        let awake = Awake::new(length, SystemTime::now(), now);
         state.running = Some(Running {
             awake,
             hold,
             number: state.count,
         });
-        Ok((state.host, awake, state.count))
+        Ok((state.host, awake, state.count, length.says(now)))
     });
     match begun {
-        Some(Ok((host, awake, number))) => {
+        Some(Ok((host, awake, number, says))) => {
             wait_for_end(awake, number);
             (host.show)(Some(awake));
-            (host.tell)(length.says());
+            (host.tell)(&says);
         }
         Some(Err((host, reason))) => (host.failed)(reason),
         None => {}

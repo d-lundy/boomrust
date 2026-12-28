@@ -34,7 +34,7 @@ use super::{
     system::{user_number, wide},
 };
 use crate::core::{
-    awake::{self, Awake, Length, Wish},
+    awake::{self, Awake, Clock, Length, Wish},
     color::{Lines, swatch},
     document::Color,
     mark,
@@ -76,6 +76,8 @@ pub enum Command {
     Trim,
     ClearHistory,
     Awake(Wish),
+    /// Until the time of day from the settings.
+    AwakeUntil,
     OpenImage,
     EditClipboard,
     ShowLastSaved,
@@ -108,6 +110,8 @@ pub struct Tray {
     /// Whether a page is being captured while the user scrolls.
     scrolls: Cell<bool>,
     awake: Cell<Option<Awake>>,
+    /// The time of day that the menu offers.
+    awake_until: Cell<Clock>,
     colors: RefCell<Lines>,
     has_last_saved: Cell<bool>,
     can_trim: Cell<bool>,
@@ -128,6 +132,7 @@ impl Tray {
             recorded: Cell::default(),
             scrolls: Cell::default(),
             awake: Cell::default(),
+            awake_until: Cell::default(),
             colors: RefCell::default(),
             has_last_saved: Cell::default(),
             can_trim: Cell::default(),
@@ -206,6 +211,7 @@ impl Tray {
             is_recording: self.recorded.get().is_some(),
             scrolls: self.scrolls.get(),
             awake: self.awake.get(),
+            awake_until: self.awake_until.get(),
             colors: self.colors.borrow().clone(),
             has_last_saved: self.has_last_saved.get(),
             can_trim: self.can_trim.get(),
@@ -235,6 +241,7 @@ impl Tray {
 
     /// Checks what is on.
     pub fn show_switches(&self, settings: &Settings) {
+        self.awake_until.set(settings.awake_until);
         *self.switches.borrow_mut() = SWITCHES.map(|(switch, _)| settings.is_on(switch));
     }
 
@@ -285,6 +292,7 @@ pub struct Request {
     is_recording: bool,
     scrolls: bool,
     awake: Option<Awake>,
+    awake_until: Clock,
     colors: Lines,
     has_last_saved: bool,
     can_trim: bool,
@@ -387,17 +395,15 @@ impl Request {
                     add(lengths, "&Stop", MF_STRING, Command::Awake(Wish::Stop));
                     let _ = AppendMenuW(lengths, MF_SEPARATOR, 0, None);
                 }
-                for (length, title) in [
-                    (Length::Hour, "&1 Hour"),
-                    (Length::TwoHours, "&2 Hours"),
-                    (Length::UntilStopped, "&Until I Stop It"),
+                let start = |length| Command::Awake(Wish::Start(length));
+                let until = format!("Un&til {}", self.awake_until);
+                for (title, command) in [
+                    ("&1 Hour", start(Length::Hour)),
+                    ("&2 Hours", start(Length::TwoHours)),
+                    (&until, Command::AwakeUntil),
+                    ("&Until I Stop It", start(Length::UntilStopped)),
                 ] {
-                    add(
-                        lengths,
-                        title,
-                        MF_STRING,
-                        Command::Awake(Wish::Start(length)),
-                    );
+                    add(lengths, title, MF_STRING, command);
                 }
                 // The menu is made each time it opens, so the time is right.
                 let title =
@@ -589,6 +595,7 @@ mod tests {
             is_recording: false,
             scrolls: false,
             awake: None,
+            awake_until: Clock::default(),
             colors: Lines {
                 colors: vec![("#FF0000".into(), [255, 0, 0]), ("#000000".into(), [0; 3])],
                 contrast: Some("Contrast".into()),

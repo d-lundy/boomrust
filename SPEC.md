@@ -279,8 +279,11 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Keep awake
 
-- It is off at first. The menu offers 1 hour, 2 hours and until the user stops it. The command line can do the same. It
-  has no shortcut.
+- It is off at first. The menu offers 1 hour, 2 hours, until a time of day and until the user stops it. It has no
+  shortcut.
+- The time of day is 18:00 at first, and Settings changes it in steps of half an hour. The command line takes any time, also as
+  `6pm`. If it is over for today, it counts for tomorrow, and boomrust says so. In a night when the clocks change, it can be an
+  hour off.
 - While it runs, the icon has a dot, and the menu shows the time that is left whenever it is opened. No clock runs for that.
 - The display stays on as well. A setting lets it turn off.
 - The time is a time of day. If the computer slept in between, for example because it was closed, it does not get longer.

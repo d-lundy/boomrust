@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use toml_edit::{DocumentMut, Item, Table, value};
 
 use super::{
+    awake::Clock,
     color::ColorFormat,
     document::{Color, Font},
     files::{self, Format},
@@ -131,6 +132,8 @@ pub struct Settings {
     pub keep_awake: bool,
     /// Lets the display turn off while the computer is kept awake.
     pub display_sleeps: bool,
+    /// The time of day that the menu offers for that.
+    pub awake_until: Clock,
     pub clipboard_history: bool,
     /// How much of it is kept.
     pub history_entries: u32,
@@ -209,6 +212,7 @@ impl Default for Settings {
             system_monitor: false,
             keep_awake: false,
             display_sleeps: false,
+            awake_until: Clock::default(),
             clipboard_history: false,
             history_entries: 200,
             history_days: 7,
@@ -269,6 +273,7 @@ pub enum Change {
     Style(Tool, Part),
     LastTool(Tool),
     ColorFormat(ColorFormat),
+    AwakeUntil(Clock),
     Font(Font),
 }
 
@@ -723,6 +728,7 @@ impl Settings {
             Change::Color(tool, color) => self.tools[*tool as usize].color = *color,
             Change::LastTool(tool) => self.last_tool = *tool,
             Change::ColorFormat(format) => self.color_format = *format,
+            Change::AwakeUntil(clock) => self.awake_until = *clock,
             Change::Font(font) => self.font = font.clone(),
             Change::Size(tool, size) => self.tools[*tool as usize].size = *size,
             Change::Style(tool, part) => self.tools[*tool as usize].style.set(*part),
@@ -849,6 +855,12 @@ impl Settings {
             "color_picker",
             |item| ColorFormat::from_key(item.as_str()?),
             &mut settings.color_format,
+        );
+        reader.read(
+            "until",
+            "awake",
+            |item| item.as_str()?.parse().ok(),
+            &mut settings.awake_until,
         );
         reader.read(
             "last_tool",
@@ -1020,6 +1032,7 @@ pub fn edit(text: &str, change: &Change) -> Result<String, String> {
         }
         Change::LastTool(tool) => set(root, &[], "last_tool", value(tool.key())),
         Change::ColorFormat(format) => set(root, &["color_picker"], "format", value(format.key())),
+        Change::AwakeUntil(clock) => set(root, &["awake"], "until", value(clock.to_string())),
         Change::Font(font) => {
             let table = ["tools", Tool::Text.key()];
             set(
@@ -1226,6 +1239,7 @@ mod tests {
             (1u8..=100).prop_map(Change::JpegQuality),
             prop::sample::select(Tool::ALL.to_vec()).prop_map(Change::LastTool),
             prop::sample::select(ColorFormat::ALL.to_vec()).prop_map(Change::ColorFormat),
+            (0i16..1440).prop_map(|minutes| Change::AwakeUntil(Clock::default().step(minutes))),
             ("[ -~é日]{0,12}", any::<bool>(), any::<bool>()).prop_map(
                 |(family, is_bold, is_italic)| Change::Font(Font {
                     family: (!family.is_empty()).then(|| family.into()),
@@ -1267,7 +1281,9 @@ mod tests {
 
     #[test]
     fn keeping_awake_has_to_be_turned_on() {
-        let (settings, _) = Settings::parse("[awake]\ndisplay_sleeps = true\n").unwrap();
+        let (settings, _) =
+            Settings::parse("[awake]\ndisplay_sleeps = true\nuntil = \"17:30\"\n").unwrap();
+        assert_eq!(settings.awake_until.to_string(), "17:30");
         assert!(settings.display_sleeps && !settings.tools().keep_awake);
         let all_off = "[toolbox]\nscreenshots = false\nrecording = false\n";
         let on = edit(all_off, &Change::Switch(Switch::KeepAwake, true)).unwrap();

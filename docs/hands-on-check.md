@@ -45,6 +45,7 @@ These need a person at the Mac. Do all of it before a release, and the part that
 - [ ] Turn on **Clean links** and copy a link with `?utm_source=x` twice, once in the browser and once from the history. Paste: `utm_source` is gone.
 - [ ] Turn on Keep Awake, and choose **1 Hour** in the menu. The icon gets a dot. Open the menu a few minutes later: the time is right. The computer and the display stay on longer than usual. The system lists boomrust: `pmset -g assertions` on a Mac, `powercfg /requests` as administrator on Windows, the battery menu in KDE, `systemd-inhibit --list` in Sway.
 - [ ] Turn on **Let the display turn off**. The display turns off, and the computer goes on. Choose **Stop**: it sleeps as usual again.
+- [ ] Set the time of day in Settings to the next half hour, and choose it in the menu. The title of the menu says until when, and at that time it is over.
 - [ ] Close a laptop for longer than the time, and open it. Keep Awake is over.
 
 ## 3. Capture

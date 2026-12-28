@@ -403,6 +403,7 @@ fn run_command_now(command: Command) {
         Command::Measure => after(MENU_FADE, || start_capture_for(Then::Measure)),
         Command::CopyText => after(MENU_FADE, || start_capture_for(Then::Text)),
         Command::Awake(wish) => awake::answer(wish),
+        Command::AwakeUntil => awake::until(settings().awake_until),
         Command::History => show_history(Source::Copied),
         Command::ChangeText => show_tool("change"),
         Command::Ports => show_tool("ports"),
