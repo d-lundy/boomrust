@@ -38,10 +38,12 @@ pub enum Purpose {
     Convert,
     /// Measure something on the screen.
     Ruler,
+    /// Find a program and start it.
+    Search,
 }
 
 impl Purpose {
-    pub const COUNT: usize = 11;
+    pub const COUNT: usize = 12;
     pub const ALL: [Self; Self::COUNT] = [
         Self::Choose,
         Self::Copy,
@@ -54,6 +56,7 @@ impl Purpose {
         Self::Ports,
         Self::Convert,
         Self::Ruler,
+        Self::Search,
     ];
 
     /// What the user reads.
@@ -70,6 +73,7 @@ impl Purpose {
             Self::Ports => "Open ports",
             Self::Convert => "Convert pictures",
             Self::Ruler => "Measure the screen",
+            Self::Search => "Quick search",
         }
     }
 
@@ -89,6 +93,7 @@ impl Purpose {
             Self::Ports => Switch::PortFinder,
             Self::Convert => Switch::ConvertPictures,
             Self::Ruler => Switch::ScreenRuler,
+            Self::Search => Switch::QuickSearch,
             Self::Choose | Self::Copy | Self::Save => Switch::Screenshots,
         }
     }
@@ -106,6 +111,7 @@ impl Purpose {
             Self::Ports => "ports",
             Self::Convert => "convert",
             Self::Ruler => "ruler",
+            Self::Search => "search",
         }
     }
 

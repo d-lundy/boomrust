@@ -5,7 +5,7 @@ shows how to use it, [AGENTS.md](AGENTS.md) how to work on it, and [docs/design.
 
 ## Goal
 
-A small toolbox for everyday use on macOS, Windows and Linux. It has ten tools, and each can be turned on and off:
+A small toolbox for everyday use on macOS, Windows and Linux. It has eleven tools, and each can be turned on and off:
 
 - **Screenshots:** capture a part of the screen, draw on it, copy, save or pin it.
 - **Recording:** record a part of the screen as a video.
@@ -15,6 +15,7 @@ A small toolbox for everyday use on macOS, Windows and Linux. It has ten tools, 
 - **Change Text:** tidy up copied text: letters, lines, JSON and more.
 - **Convert Pictures:** save pictures as PNG, JPEG or WebP, also smaller.
 - **Port Finder:** see which program has a port open, and end it.
+- **Quick Search:** find a program and start it, or calculate.
 - **Clipboard History:** find, pin and copy again what was copied before.
 - **Keep Awake:** stop the computer from going to sleep, for a while or until the user stops it.
 
@@ -52,7 +53,7 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 ### Menu bar or taskbar
 
 - One copy runs at a time. Starting boomrust again does not add a second icon.
-- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, measure the screen, copy text, change copied text, convert pictures, show the open ports, show and clear what was copied, keep the computer awake, open an image, edit the image on the clipboard, turn common
+- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, measure the screen, copy text, change copied text, convert pictures, show the open ports, open the quick search, show and clear what was copied, keep the computer awake, open an image, edit the image on the clipboard, turn common
   options on and off, open Tools and Settings, and quit. What there is only for screenshots is in a menu of its own,
   **Screenshots**. It has only what the tools that are on can do. It can show the last saved file in Finder or Explorer, also after a restart.
 - On Linux, some desktops have no place for the icon. There, opening boomrust again shows Settings, and the command line
@@ -187,6 +188,19 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 - The list is read when the window opens, when it comes to the front, and after a program was ended.
 - What the system does not tell is left out: macOS shows only the programs of the user, and Linux shows the ports of others
   without a name.
+
+### Quick search
+
+- It is off at first. The menu, a shortcut of its own or the command line opens its window.
+- It finds the installed programs and the tools of boomrust that are on. It does not find files, because every system already has
+  a search for them.
+- What is typed can be the beginning of a name, of its words, their first letters, or a part of it. The better it fits, the
+  higher it is. If two fit equally well, a tool of boomrust comes first, and then the alphabet decides.
+- `Return` opens it and closes the window. A tool that takes a picture of the screen starts when the window is gone.
+- It calculates with `+ - * / ^ %` and brackets, and `Return` copies the result. The decimal sign is a point.
+- It looks for programs when the window opens and when it comes to the front, and only then.
+- Nothing that is typed or opened is kept.
+- On Linux, it follows the desktop's own rules for which programs a list should show. Programs for the terminal are left out.
 
 ### Scrolling capture
 
@@ -335,7 +349,7 @@ values.
 | What | macOS | Windows | Linux |
 | --- | --- | --- | --- |
 | Disk image, installer or package | 4 MB | 5 MB | `.deb` 7 MB, `.tar.gz` 8.5 MB |
-| Installed app | 7 MB | 8.85 MB, without the uninstaller | program 19 MB |
+| Installed app | 7 MB | 8.9 MB, without the uninstaller | program 19 MB |
 | Memory, tray only, also 5 seconds after the last window closed | 20 MB | 20 MB | 20 MB |
 | Memory, editor with an 892x632 image, at rest | 120 MB | 120 MB | not set yet |
 | Memory, same editor, while drawing | 260 MB | 120 MB | not set yet |

@@ -29,6 +29,10 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **`C` in the capture screen stays,** also with the color picker off. It then copies HEX, because nobody could see or change the setting.
 - **The ruler uses the same screen as the color picker.** Colors that differ by less than 24, all three channels together, are the same area for it, so that noise and soft shadows don't end a line at once.
 - **The ruler counts pixels at first,** as the capture screen does. Counting points is a setting, because who builds apps or web pages needs that on a sharp display.
+- **The quick search does not look for files.** macOS and Windows have an index for that, and so do GNOME and KDE. A second one would cost disk space and processor time all day.
+- **It does not remember what was opened.** That would sort the list better, but it would also be a record of what somebody does.
+- **Programs have no icons of their own there.** Reading them costs time and memory, and the name is what people type.
+- **It leaves out programs for the terminal on Linux,** because desktops have no common way to open one.
 - **Text and QR codes are read in a process of their own,** `boomrust --read`. On a Mac, it needs about 170 MB for a moment, which are gone afterwards. A picture from the screen can hold anything, so if one makes the reader fail, the menu bar goes on.
 - **If the search for QR codes fails, boomrust reads the text alone.** `rqrr` gives up on some rare pictures that look a little like a code. Fuzzing found one.
 - **A QR code wins over the text around it.** People select the code, and often "Scan me" with it.
@@ -242,7 +246,7 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **Libraries load only from Windows' own folder.** The linker flag covers those that load with the program, a call at the start covers the others. So a planted DLL next to a download can't get in.
 - **A window stays hidden until it has drawn once** (`first_frame.rs`). GPUI shows it first, so for about 0.1 s it would be empty, and Windows 11 would fade in the empty window. boomrust lets Windows hide the window's contents (DWM's "cloak") when it is about to show, and shows them after the first picture. Windows treats such a window as visible, so GPUI draws it as usual.
 - **The driver's memory is given back after drawing** (`graphics.rs`). GPUI has no way to its graphics device, so boomrust puts its own function in front of `D3D11CreateDevice`, which only passes the call on and remembers the device. This uses the linker's rules for imports and leaves GPUI's code as it is. Without it, a window needs 280 MB here instead of 60. If a GPUI update stops using that import, everything still works and only the saving is lost, without a message. So measure the editor's memory on Windows after each GPUI update.
-- **Windows has its own size limits,** 5 MB for the installer and 8.85 MB for the app, set from what was measured. It was 8.8 MB before Change Text, 8.6 MB before the clipboard history, and 8.5 MB before Copy Text, whose QR reader brings 128 KB of tables for its calculations. The Mac keeps 4 and 7 MB.
+- **Windows has its own size limits,** 5 MB for the installer and 8.9 MB for the app, set from what was measured. It was 8.85 MB before quick search, 8.8 MB before Change Text, 8.6 MB before the clipboard history, and 8.5 MB before Copy Text, whose QR reader brings 128 KB of tables for its calculations. The Mac keeps 4 and 7 MB.
 - **The installer is Inno Setup,** for one user and without an administrator. A newer one asks boomrust to quit and starts it again. If it does not quit, the installer says so and changes nothing.
 - **The uninstaller closes boomrust only after a yes.** Inno Setup asks after `InitializeUninstall`, so that is too early.
 - **Uninstalling deletes the settings, but only files boomrust knows.** A recording that was never saved stays.

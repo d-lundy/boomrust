@@ -2,11 +2,13 @@
 //! `curl` for updates. Tested and fuzzed on its own.
 
 pub mod awake;
+pub mod calculator;
 pub mod change;
 pub mod clip;
 pub mod color;
 pub mod command;
 pub mod convert;
+pub mod desktop_entry;
 pub mod document;
 pub mod files;
 pub mod frame;
@@ -27,6 +29,7 @@ pub mod render;
 pub mod request;
 pub mod ruler;
 pub mod scroll;
+pub mod search;
 pub mod selection;
 pub mod settings;
 pub mod shortcut;

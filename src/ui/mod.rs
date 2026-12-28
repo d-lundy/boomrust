@@ -15,6 +15,7 @@ mod permission_field;
 mod ports;
 #[cfg(any(target_os = "linux", test))]
 mod question;
+mod quick;
 mod scene;
 mod search_field;
 mod settings;
@@ -44,6 +45,7 @@ use self::{
     history::HistoryWindow,
     outside::{Computer, Shared},
     ports::PortsWindow,
+    quick::QuickSearch,
     settings::SettingsWindow,
     trim::TrimWindow,
     welcome::Welcome,
@@ -147,6 +149,17 @@ pub fn run(kind: &str) {
                     |_, news, cx| {
                         if let News::Message(ToWindow::Close) = news {
                             cx.quit();
+                        }
+                    },
+                ),
+                "search" => open_panel(
+                    "Quick Search",
+                    size(px(quick::WIDTH), px(quick::HEIGHT)),
+                    cx,
+                    |window, cx| QuickSearch::new(outside, window, cx),
+                    |view, news, cx| {
+                        if let News::Message(message) = news {
+                            view.hear(&message, cx);
                         }
                     },
                 ),

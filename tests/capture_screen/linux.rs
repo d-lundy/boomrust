@@ -1328,6 +1328,28 @@ fn port_finder(desktop: &Desktop, program: &Program) {
     println!("ok: an open port is found");
 }
 
+/// Finds the color picker by its first letter. It starts when the window is gone.
+fn quick_search(desktop: &Desktop, program: &Program) {
+    program.run(&["search"]);
+    wait_until("the window", || {
+        program.helper("--window search").is_some() && has_window(desktop)
+    });
+    sleep(Duration::from_secs(3));
+    desktop.keys(&[P]);
+    sleep(Duration::from_millis(500));
+    desktop.keep("5-search");
+    desktop.keys(&[ENTER]);
+    wait_until("the window to close", || {
+        program.helper("--window search").is_none()
+    });
+    wait_until("the color picker", || program.helper("--select").is_some());
+    sleep(Duration::from_secs(2));
+    desktop.keep("5-search-tool");
+    desktop.keys(&[ESCAPE]);
+    wait_until("the end of the color picker", || desktop.is_free());
+    println!("ok: the quick search starts a tool");
+}
+
 /// Opens the window for pictures and closes it with the keyboard.
 fn convert_pictures(desktop: &Desktop, program: &Program) {
     program.run(&["convert"]);
@@ -1444,10 +1466,10 @@ fn tray(program: &mut Program) {
     };
     let answer = call("GetLayout", (0, -1, Vec::new()));
     let (_, (_, _, lines)): (u32, panel::Layout) = answer.body().deserialize().unwrap();
-    assert_eq!(lines.len(), 20);
+    assert_eq!(lines.len(), 21);
     println!("ok: a panel gets the icon and its menu");
     // The last line is "Quit".
-    let body = (22, "clicked", zbus::Variant::from(0), 0u32);
+    let body = (23, "clicked", zbus::Variant::from(0), 0u32);
     let to = Some(name.as_str());
     let on = Some("com.canonical.dbusmenu");
     // It may be gone before it has answered.
@@ -1548,6 +1570,7 @@ pub fn main() {
     change_text(&desktop, &program);
     port_finder(&desktop, &program);
     convert_pictures(&desktop, &program);
+    quick_search(&desktop, &program);
     pin(&desktop, &program);
     measure(&desktop, &program);
     if let Some(captures) = std::env::var("BOOMRUST_SOAK")

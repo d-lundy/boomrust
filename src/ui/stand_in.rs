@@ -17,6 +17,7 @@ use crate::{
         message::FromWindow,
         picture::Picture,
         ports::Open,
+        search::Program,
         settings::SettingsFile,
         shortcut::{Keeper, Shortcut},
         vault::Key,
@@ -36,6 +37,7 @@ pub struct StandIn {
     /// Whether programs go on although they were asked to end.
     pub stays: RefCell<bool>,
     pub ended: RefCell<Vec<Open>>,
+    pub started: RefCell<Vec<String>>,
     /// The last text was copied with this.
     pub look: RefCell<Option<Look>>,
     pub history_problem: RefCell<Option<&'static str>>,
@@ -69,6 +71,7 @@ impl StandIn {
             ports: RefCell::default(),
             stays: RefCell::default(),
             ended: RefCell::default(),
+            started: RefCell::default(),
             look: RefCell::default(),
             history_problem: RefCell::default(),
             save_history_problem: RefCell::default(),
@@ -143,6 +146,23 @@ impl Outside for StandIn {
 
     fn open_ports(&self) -> Result<Vec<Open>, String> {
         Ok(self.ports.borrow().clone())
+    }
+
+    fn programs(&self) -> fn() -> Vec<Program> {
+        || {
+            let names = ["Calendar", "Notes", "Visual Studio Code"];
+            let one = |name: &str| Program {
+                name: name.into(),
+                place: format!("/{name}"),
+            };
+            names.map(one).into()
+        }
+    }
+
+    fn start_program(&self, program: &Program) -> Result<(), String> {
+        self.result()?;
+        self.started.borrow_mut().push(program.name.clone());
+        Ok(())
     }
 
     fn end_program(&self, open: &Open) -> Result<(), String> {

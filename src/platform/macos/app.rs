@@ -350,6 +350,7 @@ fn answer(request: Request) {
         Request::Change => show_tool("change"),
         Request::Ports => show_tool("ports"),
         Request::Convert => show_tool("convert"),
+        Request::Search => show_tool("search"),
         Request::Recent => show_history(Source::Recent),
         Request::Trim(path) => trim(path),
         Request::Edit(path) => {
@@ -440,6 +441,7 @@ fn run_command_now(command: Command) {
         Command::ChangeText => show_tool("change"),
         Command::Ports => show_tool("ports"),
         Command::Convert => show_tool("convert"),
+        Command::Search => show_tool("search"),
         Command::Recent => show_history(Source::Recent),
         Command::Trim => trim(None),
         Command::ClearHistory => {
@@ -717,6 +719,7 @@ fn shortcut_pressed(id: u32) {
                     Purpose::Change => show_tool("change"),
                     Purpose::Ports => show_tool("ports"),
                     Purpose::Convert => show_tool("convert"),
+                    Purpose::Search => show_tool("search"),
                     _ => show_history(Source::Copied),
                 };
             };
@@ -777,7 +780,7 @@ fn open_window(kind: &'static str) -> Option<WindowLink> {
     // One settings window is enough.
     let only_one = matches!(
         kind,
-        "settings" | "welcome" | "history" | "recent" | "change" | "ports" | "convert"
+        "settings" | "welcome" | "history" | "recent" | "change" | "ports" | "convert" | "search"
     );
     let open = with_app(|app| {
         let mut open = app.windows.iter().filter(|_| only_one);
@@ -895,6 +898,11 @@ fn window_message(id: u32, message: FromWindow) {
     match message {
         FromWindow::Restart => return restart(),
         FromWindow::SettingsChanged => return use_switches(&settings()),
+        // It closes now, and would end up in the picture.
+        FromWindow::Do(request) => {
+            const CLOSING: u64 = 300;
+            return after(CLOSING, move || answer(request));
+        }
         FromWindow::Saved(ref path) => picture_is_out(Some(path.clone())),
         FromWindow::Copied => return picture_is_out(None),
         FromWindow::Update(wish) => return updates::answer(wish),
@@ -936,6 +944,7 @@ fn window_message(id: u32, message: FromWindow) {
         | FromWindow::Copied
         | FromWindow::Update(_)
         | FromWindow::History(_)
+        | FromWindow::Do(_)
         | FromWindow::Pin => {}
     });
 }

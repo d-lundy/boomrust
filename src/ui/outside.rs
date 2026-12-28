@@ -19,6 +19,7 @@ use crate::{
         message::{self, FromWindow},
         picture::Picture,
         ports::Open,
+        search::Program,
         settings::SettingsFile,
         shortcut::{Keeper, Shortcut},
         trim::Time,
@@ -49,6 +50,9 @@ pub trait Outside {
     /// The text on the clipboard. Not if it is a secret, or too long.
     fn copied_text(&self) -> Option<String>;
     fn open_ports(&self) -> Result<Vec<Open>, String>;
+    /// The function that looks for programs. It runs on a thread of its own.
+    fn programs(&self) -> fn() -> Vec<Program>;
+    fn start_program(&self, program: &Program) -> Result<(), String>;
     /// Ends the program, if it still has this port.
     fn end_program(&self, open: &Open) -> Result<(), String>;
     fn copy_with_look(&self, text: &str, look: Option<&Look>) -> Result<(), String>;
@@ -158,6 +162,14 @@ impl Outside for Computer {
 
     fn open_ports(&self) -> Result<Vec<Open>, String> {
         platform::ports::list()
+    }
+
+    fn programs(&self) -> fn() -> Vec<Program> {
+        platform::programs::list
+    }
+
+    fn start_program(&self, program: &Program) -> Result<(), String> {
+        platform::programs::start(program)
     }
 
     fn end_program(&self, open: &Open) -> Result<(), String> {

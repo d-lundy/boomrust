@@ -89,6 +89,7 @@ pub struct Settings {
     pub ports_shortcut: Option<Shortcut>,
     pub convert_shortcut: Option<Shortcut>,
     pub ruler_shortcut: Option<Shortcut>,
+    pub search_shortcut: Option<Shortcut>,
     /// What the main shortcut does with a selection.
     pub then: Then,
     /// Seconds to wait after a shortcut.
@@ -126,6 +127,7 @@ pub struct Settings {
     pub screen_ruler: bool,
     /// Whether the ruler counts as apps and web pages do, not every pixel of a sharp display.
     pub ruler_points: bool,
+    pub quick_search: bool,
     pub keep_awake: bool,
     /// Lets the display turn off while the computer is kept awake.
     pub display_sleeps: bool,
@@ -174,6 +176,7 @@ impl Default for Settings {
             ports_shortcut: None,
             convert_shortcut: None,
             ruler_shortcut: None,
+            search_shortcut: None,
             then: Then::Choose,
             delay: 0,
             highlight_windows: true,
@@ -199,6 +202,7 @@ impl Default for Settings {
             convert_pictures: false,
             screen_ruler: false,
             ruler_points: false,
+            quick_search: false,
             keep_awake: false,
             display_sleeps: false,
             clipboard_history: false,
@@ -318,12 +322,13 @@ pub enum Switch {
     ConvertPictures,
     ScreenRuler,
     RulerPoints,
+    QuickSearch,
 }
 
 impl Switch {
     /// The tools, in the order in which the user sees them: by name, so that none comes first for being
     /// more important.
-    pub const TOOLS: [Self; 10] = [
+    pub const TOOLS: [Self; 11] = [
         Self::ChangeText,
         Self::ClipboardHistory,
         Self::ColorPicker,
@@ -331,12 +336,13 @@ impl Switch {
         Self::CopyText,
         Self::KeepAwake,
         Self::PortFinder,
+        Self::QuickSearch,
         Self::Recording,
         Self::ScreenRuler,
         Self::Screenshots,
     ];
 
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::HighlightWindows,
         Self::Magnifier,
         Self::Pointer,
@@ -364,6 +370,7 @@ impl Switch {
         Self::ConvertPictures,
         Self::ScreenRuler,
         Self::RulerPoints,
+        Self::QuickSearch,
     ];
 
     /// What the user reads. Only the tools have a name.
@@ -379,6 +386,7 @@ impl Switch {
             Self::PortFinder => "Port Finder",
             Self::ConvertPictures => "Convert Pictures",
             Self::ScreenRuler => "Screen Ruler",
+            Self::QuickSearch => "Quick Search",
             _ => "",
         }
     }
@@ -407,6 +415,7 @@ impl Switch {
             Self::ConvertPictures => ("toolbox", "convert_pictures"),
             Self::ScreenRuler => ("toolbox", "screen_ruler"),
             Self::RulerPoints => ("ruler", "points"),
+            Self::QuickSearch => ("toolbox", "quick_search"),
             Self::KeepAwake => ("toolbox", "keep_awake"),
             Self::DisplaySleeps => ("awake", "display_sleeps"),
             Self::ClipboardHistory => ("toolbox", "clipboard_history"),
@@ -433,6 +442,7 @@ pub struct Tools {
     pub port_finder: bool,
     pub convert_pictures: bool,
     pub screen_ruler: bool,
+    pub quick_search: bool,
 }
 
 impl Tools {
@@ -446,6 +456,7 @@ impl Tools {
             || self.change_text
             || self.port_finder
             || self.convert_pictures
+            || self.quick_search
     }
 
     /// Whether one is on that looks at the screen.
@@ -474,6 +485,7 @@ const SHORTCUT_KEYS: [&str; Purpose::COUNT] = [
     "ports_shortcut",
     "convert_shortcut",
     "ruler_shortcut",
+    "search_shortcut",
 ];
 
 impl Settings {
@@ -499,6 +511,7 @@ impl Settings {
             Switch::ConvertPictures => self.convert_pictures,
             Switch::ScreenRuler => self.screen_ruler,
             Switch::RulerPoints => self.ruler_points,
+            Switch::QuickSearch => self.quick_search,
             Switch::KeepAwake => self.keep_awake,
             Switch::DisplaySleeps => self.display_sleeps,
             Switch::ClipboardHistory => self.clipboard_history,
@@ -531,6 +544,7 @@ impl Settings {
             Switch::ConvertPictures => &mut self.convert_pictures,
             Switch::ScreenRuler => &mut self.screen_ruler,
             Switch::RulerPoints => &mut self.ruler_points,
+            Switch::QuickSearch => &mut self.quick_search,
             Switch::KeepAwake => &mut self.keep_awake,
             Switch::DisplaySleeps => &mut self.display_sleeps,
             Switch::ClipboardHistory => &mut self.clipboard_history,
@@ -578,6 +592,7 @@ impl Settings {
             Purpose::Ports => self.ports_shortcut,
             Purpose::Convert => self.convert_shortcut,
             Purpose::Ruler => self.ruler_shortcut,
+            Purpose::Search => self.search_shortcut,
         }
     }
 
@@ -597,7 +612,11 @@ impl Settings {
             Purpose::Color => Then::Color,
             Purpose::Text => Then::Text,
             Purpose::Ruler => Then::Measure,
-            Purpose::History | Purpose::Change | Purpose::Ports | Purpose::Convert => return None,
+            Purpose::History
+            | Purpose::Change
+            | Purpose::Ports
+            | Purpose::Convert
+            | Purpose::Search => return None,
         })
     }
 
@@ -622,6 +641,7 @@ impl Settings {
             port_finder: self.port_finder,
             convert_pictures: self.convert_pictures,
             screen_ruler: self.screen_ruler,
+            quick_search: self.quick_search,
         }
     }
 
@@ -658,6 +678,7 @@ impl Settings {
             Change::Shortcut(Purpose::Ports, shortcut) => self.ports_shortcut = *shortcut,
             Change::Shortcut(Purpose::Convert, shortcut) => self.convert_shortcut = *shortcut,
             Change::Shortcut(Purpose::Ruler, shortcut) => self.ruler_shortcut = *shortcut,
+            Change::Shortcut(Purpose::Search, shortcut) => self.search_shortcut = *shortcut,
             Change::Then(then) => self.then = *then,
             Change::Delay(seconds) => self.delay = *seconds,
             Change::Amount(amount, new) => *self.amount_mut(*amount) = *new,
@@ -704,6 +725,7 @@ impl Settings {
             (SHORTCUT_KEYS[8], &mut settings.ports_shortcut),
             (SHORTCUT_KEYS[9], &mut settings.convert_shortcut),
             (SHORTCUT_KEYS[10], &mut settings.ruler_shortcut),
+            (SHORTCUT_KEYS[11], &mut settings.search_shortcut),
         ] {
             let get = |item: &Item| match item.as_str()? {
                 "" => Some(None),
@@ -1299,6 +1321,7 @@ mod tests {
             (Switch::ChangeText, Purpose::Change, "change"),
             (Switch::PortFinder, Purpose::Ports, "ports"),
             (Switch::ConvertPictures, Purpose::Convert, "convert"),
+            (Switch::QuickSearch, Purpose::Search, "search"),
         ] {
             let off = format!(
                 "{key}_shortcut = \"ctrl+alt+g\"\n[toolbox]\nscreenshots = false\nrecording = false\n"

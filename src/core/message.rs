@@ -11,6 +11,7 @@ use std::{
 use super::{
     history::{self, Entry},
     picture::{Picture, byte_size},
+    request::Request,
     shortcut::{Purpose, Shortcut},
     update::{Stage, Wish},
     vault::Key,
@@ -43,6 +44,8 @@ pub enum FromWindow {
     /// Do this about a newer version.
     Update(Wish),
     History(Act),
+    /// Start a tool, as soon as this window is gone.
+    Do(Request),
 }
 
 /// What the user does with the clipboard history. The number is the one of an entry.
@@ -137,6 +140,7 @@ impl FromWindow {
             Self::History(Act::Remove(id)) => format!("history-remove {id}"),
             Self::History(Act::Edit(id)) => format!("history-edit {id}"),
             Self::History(Act::Clear) => "history-clear".into(),
+            Self::Do(request) => format!("do {}", request.to_line()),
         }
     }
 
@@ -162,6 +166,7 @@ impl FromWindow {
             ("history-remove", id) => Self::History(Act::Remove(id.parse().ok()?)),
             ("history-edit", id) => Self::History(Act::Edit(id.parse().ok()?)),
             ("history-clear", "") => Self::History(Act::Clear),
+            ("do", request) => Self::Do(Request::from_line(request)?),
             _ => return None,
         })
     }
@@ -335,6 +340,7 @@ mod tests {
             FromWindow::History(Act::Remove(0)),
             FromWindow::History(Act::Edit(3)),
             FromWindow::History(Act::Clear),
+            FromWindow::Do(Request::Search),
         ] {
             assert_eq!(FromWindow::from_line(&message.to_line()), Some(message));
         }

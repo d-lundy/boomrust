@@ -24,6 +24,7 @@ pub mod permission;
 #[doc(hidden)]
 pub mod pin;
 pub mod ports;
+pub mod programs;
 mod recognize;
 pub mod recorder;
 #[doc(hidden)]

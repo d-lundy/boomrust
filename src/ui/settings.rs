@@ -59,6 +59,7 @@ enum Tab {
     PortFinder,
     ConvertPictures,
     ScreenRuler,
+    QuickSearch,
     Recording,
     Screenshots,
     Shortcuts,
@@ -67,7 +68,7 @@ enum Tab {
 }
 
 /// In the order of the list on the side: all tools together, each tool, and what is for several.
-const TABS: [(Tab, &str, &str); 14] = [
+const TABS: [(Tab, &str, &str); 15] = [
     (Tab::Tools, "Tools", icons::TOOLS),
     (Tab::ChangeText, "Change Text", icons::LETTERS),
     (Tab::ClipboardHistory, "Clipboard History", icons::CLIPBOARD),
@@ -76,6 +77,7 @@ const TABS: [(Tab, &str, &str); 14] = [
     (Tab::CopyText, "Copy Text", icons::SCAN_TEXT),
     (Tab::KeepAwake, "Keep Awake", icons::COFFEE),
     (Tab::PortFinder, "Port Finder", icons::PORT),
+    (Tab::QuickSearch, "Quick Search", icons::ROCKET),
     (Tab::Recording, "Recording", icons::RECORD),
     (Tab::ScreenRuler, "Screen Ruler", icons::RULER),
     (Tab::Screenshots, "Screenshots", icons::CAPTURE),
@@ -106,6 +108,7 @@ impl Tab {
             Self::PortFinder => tools.port_finder,
             Self::ConvertPictures => tools.convert_pictures,
             Self::ScreenRuler => tools.screen_ruler,
+            Self::QuickSearch => tools.quick_search,
             Self::ClipboardHistory => tools.clipboard_history,
             Self::KeepAwake => tools.keep_awake,
             Self::Shortcuts => tools.have_shortcuts(),
@@ -693,6 +696,23 @@ impl SettingsWindow {
         )
     }
 
+    /// It has nothing to set.
+    fn quick_search(&self, colors: Colors) -> Div {
+        let start = self.how_to_start("Quick Search", "search");
+        let help = format!(
+            "{start} Type the beginning of a name, or only the first letters of its words, and press {}. It \
+             finds your programs and the tools of boomrust that are on. It also calculates, for example \
+             “(12 + 8) * 3”.",
+            symbols("enter")
+        );
+        let private = "What you type stays in the window. boomrust does not remember it, and looks for \
+                       programs only while the window is open.";
+        explain(
+            [("search-help", help), ("search-private", private.into())],
+            colors,
+        )
+    }
+
     /// Its window has what can be set.
     fn convert_pictures(&self, colors: Colors) -> Div {
         let start = self.how_to_start("Convert Pictures", "convert");
@@ -1078,6 +1098,7 @@ impl Render for SettingsWindow {
             Tab::ChangeText => sections.push(self.change_text(colors)),
             Tab::PortFinder => sections.push(self.port_finder(colors)),
             Tab::ConvertPictures => sections.push(self.convert_pictures(colors)),
+            Tab::QuickSearch => sections.push(self.quick_search(colors)),
             Tab::ScreenRuler => sections.extend(self.screen_ruler(colors, cx)),
             Tab::CopyText => sections.extend(self.copy_text(colors, cx)),
             Tab::ClipboardHistory => sections.extend(self.clipboard_history(colors, cx)),

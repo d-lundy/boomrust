@@ -40,6 +40,8 @@ pub enum Command {
     Ports,
     /// Saves pictures in another format or size.
     Convert,
+    /// Finds a program and starts it.
+    Search,
     /// Shows what was copied before.
     History,
     /// Shows the last captures.
@@ -214,6 +216,7 @@ fn entries(state: &State) -> Vec<Entry> {
         port_finder,
         convert_pictures,
         screen_ruler,
+        quick_search,
         keep_awake,
     } = state.tools;
     let saves = state.tools.saves();
@@ -239,6 +242,7 @@ fn entries(state: &State) -> Vec<Entry> {
         Entry::new("Copy Te_xt from Screen", Command::CopyText).shown(copy_text),
         Entry::menu(awake_title, awake).shown(keep_awake),
         Entry::new("Open _Ports", Command::Ports).shown(port_finder),
+        Entry::new("Q_uick Search", Command::Search).shown(quick_search),
         Entry::new(record, Command::Record)
             .usable(!state.scrolls)
             .shown(recording),
@@ -688,6 +692,7 @@ mod tests {
         port_finder: true,
         convert_pictures: true,
         screen_ruler: true,
+        quick_search: true,
         keep_awake: true,
     };
 
@@ -704,7 +709,8 @@ mod tests {
             port_finder,
             convert_pictures,
             screen_ruler,
-        ]: [bool; 10]|
+            quick_search,
+        ]: [bool; 11]|
          -> Vec<String> {
             let state = State {
                 tools: Tools {
@@ -719,6 +725,7 @@ mod tests {
                     port_finder,
                     convert_pictures,
                     screen_ruler,
+                    quick_search,
                 },
                 ..State::default()
             };
@@ -731,12 +738,12 @@ mod tests {
             shown.map(|entry| entry.title.replace('_', "")).collect()
         };
         assert_eq!(
-            shown([false; 10]),
+            shown([false; 11]),
             ["Tools…", "Settings…", "", "Quit boomrust"]
         );
         assert_eq!(
             shown([
-                false, true, false, false, false, false, false, false, false, false
+                false, true, false, false, false, false, false, false, false, false, false
             ]),
             [
                 "Record",
@@ -751,7 +758,9 @@ mod tests {
             ]
         );
         assert_eq!(
-            shown([false, false, true, true, true, true, true, true, true, true]),
+            shown([
+                false, false, true, true, true, true, true, true, true, true, true
+            ]),
             [
                 "Change Copied Text",
                 "Clipboard History",
@@ -760,6 +769,7 @@ mod tests {
                 "Copy Text from Screen",
                 "Keep Awake",
                 "Open Ports",
+                "Quick Search",
                 "Measure the Screen",
                 "",
                 "Clear Clipboard History",
@@ -772,11 +782,11 @@ mod tests {
         );
         assert!(
             !shown([
-                true, false, false, false, false, false, false, false, false, false
+                true, false, false, false, false, false, false, false, false, false, false
             ])
             .contains(&"Record".into())
         );
-        assert_eq!(shown([true; 10]).len(), 21);
+        assert_eq!(shown([true; 11]).len(), 22);
     }
 
     #[test]
@@ -788,21 +798,21 @@ mod tests {
         };
         let title = |number| find(entries(&state), number).map(|entry| entry.title.into_owned());
         assert_eq!(title(2), Some("Clipboard _History".into()));
-        assert_eq!(title(8), Some("_Record".into()));
-        assert_eq!(title(10), Some("_Capture".into()));
-        assert_eq!(title(1503), Some("Capture After _10 Seconds".into()));
-        assert_eq!(title(1513), Some("Play Sound".into()));
+        assert_eq!(title(9), Some("_Record".into()));
+        assert_eq!(title(11), Some("_Capture".into()));
+        assert_eq!(title(1603), Some("Capture After _10 Seconds".into()));
+        assert_eq!(title(1613), Some("Play Sound".into()));
         for wrong in [
             0,
             -1,
-            20,
-            23,
+            21,
+            24,
             601,
             602,
             606,
-            1001,
-            1500,
-            1514,
+            1101,
+            1600,
+            1614,
             i32::MIN,
             i32::MAX,
         ] {
@@ -812,18 +822,18 @@ mod tests {
             recorded: Some(3),
             ..state.clone()
         };
-        assert_eq!(entries(&recording)[7].title, "Stop _Recording");
-        assert!(!entries(&recording)[9].is_usable);
+        assert_eq!(entries(&recording)[8].title, "Stop _Recording");
+        assert!(!entries(&recording)[10].is_usable);
         let scrolling = State {
             scrolls: true,
             ..state.clone()
         };
-        assert!(!entries(&scrolling)[7].is_usable);
-        let finish = &entries(&scrolling)[9];
+        assert!(!entries(&scrolling)[8].is_usable);
+        let finish = &entries(&scrolling)[10];
         assert!(finish.is_usable && finish.title == "_Finish Scrolling");
         let all = Entry::menu("boomrust", entries(&state));
         let (_, _, lines) = layout(0, &all, -1);
-        assert_eq!(lines.len(), 21);
+        assert_eq!(lines.len(), 22);
         let (_, _, lines) = layout(0, &all, 0);
         assert!(lines.is_empty());
         assert_eq!(title(6), Some("Keep A_wake".into()));
@@ -848,9 +858,9 @@ mod tests {
             ..state.clone()
         };
         let command = |number| find(entries(&update), number).and_then(|entry| entry.command);
-        assert_eq!(command(20), Some(Command::Update));
-        assert_eq!(command(22), Some(Command::Quit));
-        let look = find(entries(&state), 16).unwrap().look();
+        assert_eq!(command(21), Some(Command::Update));
+        assert_eq!(command(23), Some(Command::Quit));
+        let look = find(entries(&state), 17).unwrap().look();
         assert_eq!(look.get("enabled"), Some(&OwnedVariant::from(false)));
     }
 }

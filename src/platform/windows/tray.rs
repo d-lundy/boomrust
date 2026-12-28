@@ -56,6 +56,8 @@ pub enum Command {
     Ports,
     /// Saves pictures in another format or size.
     Convert,
+    /// Finds a program and starts it.
+    Search,
     /// Shows what was copied before.
     History,
     /// Shows the last captures.
@@ -334,6 +336,7 @@ impl Request {
                 port_finder,
                 convert_pictures,
                 screen_ruler,
+                quick_search,
                 keep_awake,
             } = self.tools;
             // One line for each tool, in the same order as in Settings.
@@ -377,6 +380,9 @@ impl Request {
             }
             if port_finder {
                 add(menu, "Open &Ports", MF_STRING, Command::Ports);
+            }
+            if quick_search {
+                add(menu, "Q&uick Search", MF_STRING, Command::Search);
             }
             if recording {
                 let record = if self.is_recording {
