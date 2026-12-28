@@ -165,7 +165,7 @@ Do the lists above too, with `Ctrl` for `Cmd` and `Alt` for `Option`. The key to
 - [ ] Rest the pointer on the button that maximizes the editor. Windows shows its layouts. Double-click the title bar, drag it to an edge, and press `Alt+Space`.
 - [ ] With two displays at different scales: capture on each, also with the second one to the left of the first. The picture is sharp and in the right place. Drag the editor from one to the other.
 - [ ] Capture while a menu is open, and over a full-screen game or video.
-- [ ] Turn on a contrast theme and look at the editor, Settings and the capture screen.
+- [ ] Turn on a dark and then a light contrast theme while the editor and Settings are open. They follow at once. Look at the capture screen, too, and at a list, such as Clipboard History: the marked row is easy to see and to read. Go through the buttons with Tab: the ring always shows.
 - [ ] Turn on Narrator (`Ctrl+Win+Enter`) and move through the capture screen's buttons and Settings with Tab.
 - [ ] Record at 100%, 125%, 150% and 200%, and on two displays with different scales. The frame is around the area, not in the video, not in the taskbar and not in `Alt+Tab`.
 - [ ] Record with sound and microphone, with headphones and with speakers. Unplug the headphones while it records.

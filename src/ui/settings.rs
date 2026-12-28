@@ -236,9 +236,10 @@ impl SettingsWindow {
             };
             let has_update = tab == Tab::General && matches!(self.update, Stage::Found(..));
             let look = if chosen { Look::Chosen } else { Look::Bare };
+            let item = pressable(name, name, look, colors);
+            let colors = colors.on_marked(chosen);
             let color = if chosen { colors.focus } else { colors.quiet };
-            pressable(name, name, look, colors)
-                .role(Role::Tab)
+            item.role(Role::Tab)
                 .aria_selected(chosen)
                 .when(has_update, |item| {
                     item.aria_description("There is a newer version")
@@ -718,7 +719,7 @@ impl SettingsWindow {
                 .items_center()
                 .gap(px(4.0))
                 .child(
-                    dimmed(button("lower", "−", colors), quality <= 10)
+                    dimmed(quality <= 10, colors, |colors| button("lower", "−", colors))
                         .aria_label("Lower quality")
                         .on_click(cx.listener(|this, _, _, cx| this.step_quality(-5, cx))),
                 )
@@ -729,9 +730,11 @@ impl SettingsWindow {
                         .text_center(),
                 )
                 .child(
-                    dimmed(button("higher", "+", colors), quality >= 100)
-                        .aria_label("Higher quality")
-                        .on_click(cx.listener(|this, _, _, cx| this.step_quality(5, cx))),
+                    dimmed(quality >= 100, colors, |colors| {
+                        button("higher", "+", colors)
+                    })
+                    .aria_label("Higher quality")
+                    .on_click(cx.listener(|this, _, _, cx| this.step_quality(5, cx))),
                 );
             rows.push(setting("JPEG quality", None, steps, colors).into_any_element());
         }

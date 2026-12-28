@@ -165,6 +165,7 @@ fn parse(text: &str) -> Option<Color> {
 /// The text of a field with its cursor, or marked as a whole.
 fn typed(field: &Field, text: String, colors: Colors) -> gpui::Div {
     let caret = div().flex_none().w(px(1.5)).h(px(14.0)).bg(colors.focus);
+    let (behind, letters) = colors.selection();
     div()
         .flex()
         .items_center()
@@ -172,7 +173,7 @@ fn typed(field: &Field, text: String, colors: Colors) -> gpui::Div {
             div()
                 .px(px(1.0))
                 .when(field.is_untouched, |text| {
-                    text.bg(colors.accent.opacity(0.35))
+                    text.bg(behind).text_color(letters)
                 })
                 .child(text),
         )
@@ -320,17 +321,18 @@ impl Editor {
             } else {
                 Look::Bare
             };
-            let button = pressable(name, name, look, colors)
-                .role(Role::Switch)
-                .aria_toggled(toggled(on))
-                .size(px(CONTROL))
-                .tooltip(tip(if works {
-                    name.to_owned()
-                } else {
-                    format!("This font has no {}", name.to_lowercase())
-                }))
-                .on_click(cx.listener(move |this, _, _, cx| this.set_font(new.clone(), cx)));
-            dimmed(button, !works)
+            dimmed(!works, colors, |colors| {
+                pressable(name, name, look, colors)
+                    .role(Role::Switch)
+                    .aria_toggled(toggled(on))
+                    .size(px(CONTROL))
+                    .tooltip(tip(if works {
+                        name.to_owned()
+                    } else {
+                        format!("This font has no {}", name.to_lowercase())
+                    }))
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_font(new.clone(), cx)))
+            })
         };
         let bold = Font {
             is_bold: !font.is_bold,

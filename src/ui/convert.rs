@@ -233,14 +233,11 @@ impl ConvertWindow {
                 (text, false)
             }
         };
-        let remove = icon_button(
-            ("remove", position),
-            icons::CLOSE,
-            "Remove from the list",
-            Look::Bare,
-            colors,
-        )
-        .on_click(cx.listener(move |this, _, _, cx| this.remove(position, cx)));
+        let remove = dimmed(self.is_busy(), colors, |colors| {
+            let name = "Remove from the list";
+            icon_button(("remove", position), icons::CLOSE, name, Look::Bare, colors)
+                .on_click(cx.listener(move |this, _, _, cx| this.remove(position, cx)))
+        });
         div()
             .flex()
             .items_center()
@@ -259,7 +256,7 @@ impl ConvertWindow {
                         )
                     }),
             )
-            .child(dimmed(remove, self.is_busy()))
+            .child(remove)
             .into_any_element()
     }
 
@@ -319,10 +316,12 @@ impl ConvertWindow {
         let add = button("add", "Add Pictures…", colors)
             .px(px(16.0))
             .on_click(cx.listener(|this, _, _, cx| this.choose(cx)));
-        let start = main_button("convert", label, colors)
-            .px(px(16.0))
-            .on_click(cx.listener(|this, _, _, cx| this.start(cx)));
         let can_start = (self.waiting() > 0 || self.failed()) && !self.is_busy();
+        let start = dimmed(!can_start, colors, |colors| {
+            main_button("convert", label, colors)
+                .px(px(16.0))
+                .on_click(cx.listener(|this, _, _, cx| this.start(cx)))
+        });
         div()
             .flex()
             .flex_col()
@@ -356,7 +355,7 @@ impl ConvertWindow {
                             .text_color(colors.quiet),
                     )
                     .children((!self.files.is_empty()).then_some(add))
-                    .child(dimmed(start, !can_start)),
+                    .child(start),
             )
     }
 }

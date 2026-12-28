@@ -11,7 +11,8 @@ use gpui::{
 use super::{
     controls::{
         self, BAR, CORNER, Colors, SMALL, Urgency, alert, button, dimmed, keep_focus, main_button,
-        message, root, says_marked, title_bar, window_buttons, window_buttons_width, words,
+        marked_row, message, root, says_marked, title_bar, window_buttons, window_buttons_width,
+        words,
     },
     frame,
     keys::{CHANGE, CloseWindow, CopyMarked, CopyPlain, MarkNext, MarkPrevious, symbols},
@@ -274,8 +275,7 @@ impl ChangeWindow {
             .h(px(ROW))
             .px(px(8.0))
             .rounded(px(CORNER))
-            .when(is_marked, |row| row.bg(colors.control))
-            .when(!is_marked, |row| row.hover(|row| row.bg(colors.hover)))
+            .map(|row| marked_row(row, is_marked, colors))
             .on_click(cx.listener(move |this, _, _, cx| this.mark(position, cx)))
             .child(offer.name())
             .into_any_element()
@@ -358,9 +358,11 @@ impl ChangeWindow {
         let again = button("again", "Start Over", colors)
             .px(px(12.0))
             .on_click(cx.listener(|this, _, _, cx| this.start_over(cx)));
-        let copy = main_button("copy", "Copy", colors)
-            .px(px(12.0))
-            .on_click(cx.listener(|this, _, window, cx| this.copy(window, cx)));
+        let copy = dimmed(!self.can_go(), colors, |colors| {
+            main_button("copy", "Copy", colors)
+                .px(px(12.0))
+                .on_click(cx.listener(|this, _, window, cx| this.copy(window, cx)))
+        });
         div()
             .flex_none()
             .px(px(16.0))
@@ -380,7 +382,7 @@ impl ChangeWindow {
                             .text_color(colors.quiet),
                     )
                     .children(is_changed.then_some(again))
-                    .child(dimmed(copy, !self.can_go())),
+                    .child(copy),
             )
     }
 }

@@ -5,7 +5,8 @@ use gpui::{AnyElement, Context, Div, Entity, Role, ScrollHandle, Window, div, pr
 use super::{
     controls::{
         BAR, CORNER, Colors, SMALL, STATUS_ICON, Urgency, alert, dimmed, keep_focus, main_button,
-        message, root, says_marked, title_bar, window_buttons, window_buttons_width, words,
+        marked_row, message, root, says_marked, title_bar, window_buttons, window_buttons_width,
+        words,
     },
     frame, icons,
     keys::{CloseWindow, CopyMarked, MarkNext, MarkPrevious, QUICK, symbols},
@@ -329,6 +330,7 @@ impl QuickSearch {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let is_marked = position == self.marked;
+        let (around, colors) = (colors, colors.on_marked(is_marked));
         let color = if is_marked {
             colors.focus
         } else {
@@ -356,8 +358,7 @@ impl QuickSearch {
             .h(px(ROW))
             .px(px(12.0))
             .rounded(px(CORNER))
-            .when(is_marked, |row| row.bg(colors.control))
-            .when(!is_marked, |row| row.hover(|row| row.bg(colors.hover)))
+            .map(|row| marked_row(row, is_marked, around))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.mark(position, cx);
                 this.open(window, cx);
@@ -401,9 +402,11 @@ impl QuickSearch {
             _ => "opens it",
         };
         let hint = format!("{} {does}, {} closes", symbols("enter"), symbols("escape"));
-        let open = main_button("open", action, colors)
-            .px(px(12.0))
-            .on_click(cx.listener(|this, _, window, cx| this.open(window, cx)));
+        let open = dimmed(self.shown.is_empty(), colors, |colors| {
+            main_button("open", action, colors)
+                .px(px(12.0))
+                .on_click(cx.listener(|this, _, window, cx| this.open(window, cx)))
+        });
         div()
             .flex_none()
             .px(px(16.0))
@@ -422,7 +425,7 @@ impl QuickSearch {
                             .text_size(px(SMALL))
                             .text_color(colors.quiet),
                     )
-                    .child(dimmed(open, self.shown.is_empty())),
+                    .child(open),
             )
     }
 }

@@ -8,11 +8,11 @@ use std::{rc::Rc, sync::Arc};
 use accesskit::{Live, Node};
 use boomdesign::Palette;
 use gpui::{
-    AccessibleAction, AnyElement, App, Background, Canvas, Context, Div, ElementId, FocusHandle,
-    FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ObjectFit, Render,
-    RenderImage, Role, SharedString, Stateful, Toggled, Window, WindowAppearance,
-    WindowControlArea, canvas, deferred, div, linear_color_stop, linear_gradient, prelude::*, px,
-    rgb, rgba,
+    AccessibleAction, AnyElement, App, Background, BoxShadow, Canvas, Context, Div, ElementId,
+    FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
+    ObjectFit, Render, RenderImage, Role, SharedString, Stateful, StyleRefinement, Toggled, Window,
+    WindowAppearance, WindowControlArea, canvas, deferred, div, linear_color_stop, linear_gradient,
+    prelude::*, px, rgb, rgba,
 };
 
 use crate::core::words;
@@ -51,10 +51,18 @@ pub struct Colors {
     pub danger: Hsla,
     pub good: Hsla,
     pub knob: Hsla,
+    outline: Hsla,
+    selected: Hsla,
+    on_selected: Hsla,
+    disabled: Hsla,
+    /// These are the few colors of a contrast theme.
+    is_theme: bool,
+    /// They are for something that can't be used now.
+    is_off: bool,
 }
 
-impl From<Palette> for Colors {
-    fn from(palette: Palette) -> Self {
+impl Colors {
+    fn new(palette: Palette, is_theme: bool) -> Self {
         let color = |color: boomdesign::Color| Hsla::from(rgb(color.rgb)).opacity(color.alpha);
         Self {
             window: color(palette.window),
@@ -76,19 +84,32 @@ impl From<Palette> for Colors {
             danger: color(palette.danger),
             good: color(palette.good),
             knob: color(palette.knob),
+            outline: color(palette.outline),
+            selected: color(palette.selected),
+            on_selected: color(palette.on_selected),
+            disabled: color(palette.disabled),
+            is_theme,
+            is_off: false,
         }
     }
-}
 
-impl Colors {
+    #[cfg(any(windows, debug_assertions, test))]
+    pub fn of_theme(theme: boomdesign::Theme) -> Self {
+        Self::new(Palette::of_theme(theme), true)
+    }
+
     pub fn of(window: &Window) -> Self {
         #[cfg(windows)]
         if let Some(theme) = crate::platform::system::contrast_theme() {
-            return Palette::of_theme(theme).into();
+            return Self::of_theme(theme);
         }
         #[cfg(debug_assertions)]
-        if std::env::var_os("BOOMRUST_LOOK").is_some_and(|look| look == "contrast") {
-            return Palette::of_theme(boomdesign::Theme::AQUATIC).into();
+        match std::env::var_os("BOOMRUST_LOOK") {
+            Some(look) if look == "contrast" => {
+                return Self::of_theme(boomdesign::Theme::AQUATIC);
+            }
+            Some(look) if look == "desert" => return Self::of_theme(boomdesign::Theme::DESERT),
+            _ => {}
         }
         let is_dark = matches!(
             window.appearance(),
@@ -96,18 +117,102 @@ impl Colors {
         );
         #[cfg(debug_assertions)]
         let is_dark = std::env::var_os("BOOMRUST_LOOK").map_or(is_dark, |look| look == "dark");
-        Palette::of(is_dark).into()
+        Self::new(Palette::of(is_dark), false)
+    }
+
+    /// How something is filled that is marked or on: a row of a list, the open page, a tool. A contrast
+    /// theme has its own color for that.
+    pub fn marked(&self) -> Hsla {
+        match self.is_theme {
+            true => self.selected,
+            false => self.control,
+        }
+    }
+
+    /// The colors for what lies on `marked`, if `is_marked`. Whatever is marked there once more is the other
+    /// way round.
+    pub fn on_marked(self, is_marked: bool) -> Self {
+        if !self.is_theme || !is_marked {
+            return self;
+        }
+        let (fill, text) = (self.selected, self.on_selected);
+        Self {
+            text,
+            quiet: text,
+            focus: text,
+            error: text,
+            good: text,
+            line: text,
+            outline: text,
+            control: text.opacity(0.10),
+            hover: text.opacity(0.20),
+            selected: text,
+            on_selected: fill,
+            ..self
+        }
+    }
+
+    /// The same for something that can't be used now, and how much of it can be seen.
+    fn off(self) -> (Self, f32) {
+        if !self.is_theme {
+            return (self, 0.4);
+        }
+        let off = Self {
+            text: self.disabled,
+            quiet: self.disabled,
+            outline: self.disabled,
+            is_off: true,
+            ..self
+        };
+        (off, 1.0)
+    }
+
+    /// The ring around something that has the focus and is filled with `accent` or `marked`. `ring` is its
+    /// color without a contrast theme. The fill of a theme can look like the ring or like what is around it,
+    /// so there it has two lines.
+    pub fn ring(&self, style: StyleRefinement, ring: Hsla) -> StyleRefinement {
+        if !self.is_theme {
+            return style.border_color(ring);
+        }
+        // The border covers half of it.
+        let inner = BoxShadow::new(px(0.0), px(0.0), self.on_selected)
+            .spread_radius(px(4.0))
+            .inset();
+        style.border_color(self.text).shadow(vec![inner])
+    }
+
+    /// Behind selected letters, and their own color.
+    pub fn selection(&self) -> (Hsla, Hsla) {
+        match self.is_theme {
+            true => (self.selected, self.on_selected),
+            false => (self.accent.opacity(0.35), self.text),
+        }
+    }
+
+    /// The blue of the app's icon, from top to bottom, and the color of what is drawn on it.
+    pub fn brand(&self) -> (Background, Hsla) {
+        if self.is_theme {
+            return (self.accent.into(), self.on_accent);
+        }
+        let [from, to] = boomdesign::BRAND.map(rgb);
+        let blue = linear_gradient(
+            180.0,
+            linear_color_stop(from, 0.0),
+            linear_color_stop(to, 1.0),
+        );
+        (blue, gpui::white())
     }
 }
 
-/// The blue of the app's icon, from top to bottom. What is drawn on it is white.
-pub fn brand() -> Background {
-    let [from, to] = boomdesign::BRAND.map(rgb);
-    linear_gradient(
-        180.0,
-        linear_color_stop(from, 0.0),
-        linear_color_stop(to, 1.0),
-    )
+/// A thin line around its parent, which has a border of 2 for the ring. That is painted above it.
+fn outline(colors: Colors) -> Option<Div> {
+    let line = div()
+        .absolute()
+        .inset(px(-2.0))
+        .rounded(px(CORNER))
+        .border_1()
+        .border_color(colors.outline);
+    colors.is_theme.then_some(line)
 }
 
 /// Fills a window, and moves between its controls with Tab.
@@ -170,16 +275,27 @@ pub fn icon_button(
     look: Look,
     colors: Colors,
 ) -> Stateful<Div> {
-    let color = if look == Look::Chosen {
-        colors.focus
-    } else {
-        colors.text
+    let color = match look {
+        Look::Chosen => colors.on_marked(true).focus,
+        _ => colors.text,
     };
     pressable(id, name, look, colors)
         .role(Role::Button)
         .size(px(CONTROL))
         .tooltip(tip(hint(name)))
         .child(icon(shape, color))
+}
+
+/// Shows that a row of a list is marked, or else that the pointer is on it. `colors` are those around the
+/// row. What is in it needs `on_marked`.
+pub fn marked_row(row: Stateful<Div>, is_marked: bool, colors: Colors) -> Stateful<Div> {
+    match is_marked {
+        // Its text would have the color of the window otherwise.
+        true => row
+            .bg(colors.marked())
+            .text_color(colors.on_marked(true).text),
+        false => row.hover(|row| row.bg(colors.hover)),
+    }
 }
 
 /// The main action of a window.
@@ -259,6 +375,7 @@ pub fn choices(name: &'static str, all: Vec<Choice>, colors: Colors) -> Stateful
         .focus_visible(move |style| style.border_color(colors.focus))
         .rounded(px(CORNER))
         .bg(colors.control)
+        .children(outline(colors))
         .children(all.into_iter().enumerate().map(|(index, choice)| {
             let (name, choose) = (choice.name, choice.choose);
             div()
@@ -472,18 +589,21 @@ pub fn pressable(
     look: Look,
     colors: Colors,
 ) -> Stateful<Div> {
+    // Without its fill it is like any other, so that nobody tries it.
+    let look = match look {
+        Look::Strong if colors.is_off => Look::Plain,
+        look => look,
+    };
+    let marked = match colors.is_theme {
+        true => colors.marked(),
+        false => colors.hover,
+    };
     let (fill, hover, text) = match look {
         Look::Plain => (colors.control, colors.hover, colors.text),
         Look::Bare => (gpui::transparent_black(), colors.hover, colors.text),
-        Look::Chosen => (colors.control, colors.hover, colors.text),
+        Look::Chosen => (colors.marked(), marked, colors.on_marked(true).text),
         Look::Field => (colors.list, colors.list, colors.text),
         Look::Strong => (colors.accent, colors.accent.opacity(0.85), colors.on_accent),
-    };
-    // The ring has to differ from the fill.
-    let ring = if look == Look::Strong {
-        colors.text
-    } else {
-        colors.focus
     };
     let name = name.into();
     div()
@@ -513,14 +633,30 @@ pub fn pressable(
         .bg(fill)
         .text_color(text)
         .hover(|style| style.bg(hover))
-        .focus_visible(|style| style.border_color(ring))
+        // The ring has to differ from the fill.
+        .focus_visible(|style| match look {
+            Look::Strong => colors.ring(style, colors.text),
+            Look::Chosen => colors.ring(style, colors.focus),
+            _ => style.border_color(colors.focus),
+        })
+        .when(look == Look::Plain, |button| {
+            button.children(outline(colors))
+        })
 }
 
-/// Shows that a button does nothing right now.
-pub fn dimmed(button: Stateful<Div>, dim: bool) -> Stateful<Div> {
-    button.when(dim, |button| {
-        button.opacity(0.4).aria_description("Not available now")
-    })
+/// What `build` makes with the colors it gets. If `is_off`, it shows that it does nothing right now.
+pub fn dimmed(
+    is_off: bool,
+    colors: Colors,
+    build: impl FnOnce(Colors) -> Stateful<Div>,
+) -> Stateful<Div> {
+    if !is_off {
+        return build(colors);
+    }
+    let (colors, seen) = colors.off();
+    build(colors)
+        .opacity(seen)
+        .aria_description("Not available now")
 }
 
 pub fn toggled(on: bool) -> Toggled {
@@ -812,9 +948,9 @@ pub fn shade() -> gpui::Rgba {
 
 #[cfg(test)]
 mod tests {
-    use super::Colors;
+    use super::{Colors, marked_row, outline};
     use boomdesign::{Palette, Theme};
-    use gpui::{Hsla, Rgba};
+    use gpui::{Hsla, Rgba, StyleRefinement, div, prelude::*};
 
     fn over(top: Hsla, below: Hsla) -> Rgba {
         let (top, below) = (Rgba::from(top), Rgba::from(below));
@@ -839,12 +975,16 @@ mod tests {
         one.max(other) / one.min(other)
     }
 
+    fn on_ground(top: Hsla, below: Hsla) -> f32 {
+        contrast(over(top, below), over(below, below))
+    }
+
     /// As WCAG AA asks: 4.5 for text, 3 for what shows where something is.
     #[test]
     fn everything_can_be_seen() {
         let themes = [Theme::AQUATIC, Theme::DESERT, Theme::DUSK, Theme::NIGHT_SKY];
-        let looks = [Palette::of(false), Palette::of(true)].into_iter();
-        let looks = looks.chain(themes.map(Palette::of_theme)).map(Colors::from);
+        let looks = [false, true].map(|is_dark| Colors::new(Palette::of(is_dark), false));
+        let looks = looks.into_iter().chain(themes.map(Colors::of_theme));
         for (number, c) in (1..).zip(looks) {
             let nothing = gpui::transparent_black();
             for below in [c.window, c.list, c.raised] {
@@ -868,8 +1008,36 @@ mod tests {
                     let seen = on(color, nothing);
                     assert!(seen >= least, "{name}, look {number}, {seen}");
                 }
+                // What is marked, and everything on it, also below the pointer.
+                let marked = over(c.marked(), below);
+                let on = c.on_marked(true);
+                for fill in [nothing, on.control, on.hover] {
+                    for (name, color, least) in [
+                        ("text", on.text, 4.5),
+                        // Only icons are there on yet another fill.
+                        ("quiet", on.quiet, if fill == nothing { 4.5 } else { 3.0 }),
+                        ("focus", on.focus, 3.0),
+                    ] {
+                        let seen = contrast(over(color, color), over(fill, marked.into()));
+                        assert!(seen >= least, "{name} on marked, look {number}, {seen}");
+                    }
+                }
+                if c.is_theme {
+                    // Where a button is, what is marked, and what can't be used.
+                    let off = c.off().0;
+                    for (name, color, least) in [
+                        ("outline", c.outline, 3.0),
+                        ("marked", c.marked(), 3.0),
+                        ("off", off.text, 4.5),
+                        ("off outline", off.outline, 3.0),
+                    ] {
+                        let seen = on_ground(color, below);
+                        assert!(seen >= least, "{name}, look {number}, {seen}");
+                    }
+                }
             }
             for (top, below, least) in [
+                (c.selection().1, over(c.selection().0, c.list).into(), 4.5),
                 // Also the keys on the main button.
                 (c.on_accent, c.accent, 4.5),
                 (c.on_chosen, c.chosen, 4.5),
@@ -880,6 +1048,48 @@ mod tests {
                 let seen = contrast(over(top, top), over(below, below));
                 assert!(seen >= least, "look {number}, {seen}");
             }
+        }
+    }
+
+    /// Contrast themes have rules of their own, which must not reach light and dark.
+    #[test]
+    fn only_contrast_themes_differ() {
+        for is_dark in [false, true] {
+            let c = Colors::new(Palette::of(is_dark), false);
+            let (off, seen) = c.off();
+            assert_eq!(seen, 0.4);
+            assert!(outline(c).is_none());
+            assert_eq!(c.marked(), c.control);
+            for same in [off, c.on_marked(true)] {
+                assert_eq!((same.text, same.quiet), (c.text, c.quiet));
+                assert_eq!((same.focus, same.hover), (c.focus, c.hover));
+                assert!(!same.is_off);
+            }
+            let ring = c.ring(StyleRefinement::default(), c.focus);
+            assert_eq!(ring.border_color, Some(c.focus));
+            assert!(ring.box_shadow.is_none());
+        }
+        for theme in [Theme::AQUATIC, Theme::DESERT, Theme::DUSK, Theme::NIGHT_SKY] {
+            let c = Colors::of_theme(theme);
+            assert!(outline(c).is_some());
+            assert_eq!(c.brand().0, c.accent.into());
+            let (off, seen) = c.off();
+            assert_eq!(seen, 1.0);
+            assert_eq!((off.text, off.outline), (c.disabled, c.disabled));
+            // Something that is on in a marked row is the other way round, or nobody would see it.
+            let on = c.on_marked(true);
+            assert_eq!(
+                (on.marked(), on.on_marked(true).text),
+                (c.on_selected, c.marked())
+            );
+            assert_eq!(c.on_marked(false).text, c.text);
+            let mut row = marked_row(div().id("row"), true, c);
+            assert_eq!(row.style().text.color, Some(c.on_selected));
+            assert_eq!(row.style().background, Some(c.selected.into()));
+            let ring = c.ring(StyleRefinement::default(), c.focus);
+            assert_eq!(ring.border_color, Some(c.text));
+            let inner = &ring.box_shadow.unwrap()[0];
+            assert!(inner.inset && inner.color == c.on_selected);
         }
     }
 

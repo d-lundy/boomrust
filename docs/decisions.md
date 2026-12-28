@@ -195,13 +195,14 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 
 - **No Bombadil.** It tests [web and terminal interfaces](https://github.com/antithesishq/bombadil), and boomrust is neither. The fuzz target `editor` does the same job here: it makes random edits and checks the result.
 - **Not fuzzed:** pictures that other apps put on the clipboard as TIFF. Apple's own code converts them.
-- **`BOOMRUST_KEYS`,** which lets a window press keys by itself, and `BOOMRUST_LOOK` (`light`, `dark` or `contrast`) exist only in debug builds.
+- **`BOOMRUST_KEYS`,** which lets a window press keys by itself, and `BOOMRUST_LOOK` (`light`, `dark`, `contrast` or `desert`) exist only in debug builds.
 
 ## How it looks
 
 - **boomrust and boomzip share one design,** in the library [boomdesign](https://github.com/d-lundy/boomdesign). Blue is for the main action and for what is on, gray for everything else. [design.md](design.md) has what is special to boomrust.
 - **boomdesign is the one library that is not from crates.io** (decided on 2026-12-28). Before, each app had a copy of the same colors, sizes and times, and the copies could drift apart. It has only numbers, no libraries of its own, and belongs to the owner of boomrust. `deny.toml` allows this one address and only with a tag, and `Cargo.lock` has the exact commit, so a tag that moves changes nothing.
-- **In a contrast theme, the choice that is on has the theme's color for what is marked,** and hints in empty fields its gray, as in boomzip. The choice was hard to tell from the others before.
+- **In a contrast theme, boomrust follows all rules of the shared design,** as boomzip does: outlines around gray buttons, the theme's color for what is marked or on, its gray for what can't be used now, and a ring of two lines on what is filled. Who chose such a theme needs it to see where things are. Light and dark stay as they are.
+- **Something that is on in a marked row,** such as the pin in Clipboard History, has the two colors the other way round. In the theme's color it would disappear in the row.
 - **The app icon and the mark in the editor's title bar are the blue of boomzip.** The mark itself is boomrust's own. In the menu bar, macOS picks its color.
 - **Tests keep to the scheme:** one checks the contrast of all colors, one that views use only its sizes.
 - **The mark is a flash inside the corners of a selection.**

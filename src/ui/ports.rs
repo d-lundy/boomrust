@@ -10,7 +10,8 @@ use gpui::{
 use super::{
     controls::{
         BAR, CORNER, Colors, SMALL, Urgency, alert, button, dimmed, keep_focus, main_button,
-        message, root, says_marked, title_bar, window_buttons, window_buttons_width, words,
+        marked_row, message, root, says_marked, title_bar, window_buttons, window_buttons_width,
+        words,
     },
     frame,
     keys::{CloseWindow, CopyMarked, MarkNext, MarkPrevious, PORTS, RemoveMarked, symbols},
@@ -221,6 +222,7 @@ impl PortsWindow {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let is_marked = position == self.marked;
+        let (around, colors) = (colors, colors.on_marked(is_marked));
         let quiet = |text: String| {
             div()
                 .flex_none()
@@ -244,8 +246,7 @@ impl PortsWindow {
             .h(px(ROW))
             .px(px(8.0))
             .rounded(px(CORNER))
-            .when(is_marked, |row| row.bg(colors.control))
-            .when(!is_marked, |row| row.hover(|row| row.bg(colors.hover)))
+            .map(|row| marked_row(row, is_marked, around))
             .on_click(cx.listener(move |this, _, _, cx| this.mark(position, cx)))
             .child(div().flex_none().w(px(NUMBER)).child(open.port.to_string()))
             .child(
@@ -288,12 +289,16 @@ impl PortsWindow {
             symbols("enter"),
             symbols("cmd-backspace")
         );
-        let end = button("end", "End Program…", colors)
-            .px(px(12.0))
-            .on_click(cx.listener(|this, _, window, cx| this.ask_to_end(window, cx)));
-        let copy = main_button("copy", "Copy Address", colors)
-            .px(px(12.0))
-            .on_click(cx.listener(|this, _, window, cx| this.copy(window, cx)));
+        let end = dimmed(!self.can_end(), colors, |colors| {
+            button("end", "End Program…", colors)
+                .px(px(12.0))
+                .on_click(cx.listener(|this, _, window, cx| this.ask_to_end(window, cx)))
+        });
+        let copy = dimmed(self.shown.is_empty(), colors, |colors| {
+            main_button("copy", "Copy Address", colors)
+                .px(px(12.0))
+                .on_click(cx.listener(|this, _, window, cx| this.copy(window, cx)))
+        });
         div()
             .flex_none()
             .px(px(16.0))
@@ -312,8 +317,8 @@ impl PortsWindow {
                             .text_size(px(SMALL))
                             .text_color(colors.quiet),
                     )
-                    .child(dimmed(end, !self.can_end()))
-                    .child(dimmed(copy, self.shown.is_empty())),
+                    .child(end)
+                    .child(copy),
             )
     }
 }

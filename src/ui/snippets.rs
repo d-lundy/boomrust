@@ -8,8 +8,8 @@ use gpui::{
 
 use super::{
     controls::{
-        BAR, CORNER, Colors, SMALL, Urgency, alert, button, dimmed, main_button, message, root,
-        says_marked, title_bar, window_buttons, window_buttons_width, words,
+        BAR, CORNER, Colors, SMALL, Urgency, alert, button, dimmed, main_button, marked_row,
+        message, root, says_marked, title_bar, window_buttons, window_buttons_width, words,
     },
     frame,
     keys::{
@@ -395,8 +395,7 @@ impl SnippetsWindow {
             .h(px(ROW))
             .px(px(8.0))
             .rounded(px(CORNER))
-            .when(is_marked, |row| row.bg(colors.control))
-            .when(!is_marked, |row| row.hover(|row| row.bg(colors.hover)))
+            .map(|row| marked_row(row, is_marked, colors))
             .on_click(
                 cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
                     this.mark(position, cx);
@@ -499,9 +498,10 @@ impl SnippetsWindow {
         if self.editing.is_some() {
             let back = small(button("back", "Cancel", colors))
                 .on_click(cx.listener(|this, _, window, cx| this.go_back(window, cx)));
-            let save = small(main_button("save", "Save", colors))
-                .on_click(cx.listener(|this, _, window, cx| this.save(window, cx)));
-            let save = dimmed(save, self.edited(cx).is_none());
+            let save = dimmed(self.edited(cx).is_none(), colors, |colors| {
+                small(main_button("save", "Save", colors))
+                    .on_click(cx.listener(|this, _, window, cx| this.save(window, cx)))
+            });
             return vec![back.into_any_element(), save.into_any_element()];
         }
         // Without any snippets, it is the only thing to do.
@@ -510,9 +510,11 @@ impl SnippetsWindow {
         } else {
             button
         };
-        let new = small(build("new", "New", colors))
-            .on_click(cx.listener(|this, _, window, cx| this.edit(None, window, cx)));
-        let mut all = vec![dimmed(new, self.trouble.is_some()).into_any_element()];
+        let new = dimmed(self.trouble.is_some(), colors, |colors| {
+            small(build("new", "New", colors))
+                .on_click(cx.listener(|this, _, window, cx| this.edit(None, window, cx)))
+        });
+        let mut all = vec![new.into_any_element()];
         if !self.shown.is_empty() {
             let edit = small(button("edit", "Edit", colors))
                 .on_click(cx.listener(|this, _, window, cx| this.edit_marked(window, cx)));

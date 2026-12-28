@@ -11,6 +11,8 @@ first. This page has only what is special to boomrust.
 - [controls.rs](../src/ui/controls.rs) has the controls, and `Colors::of(window)` picks the look: light, dark, or
   the contrast theme of Windows. [motion.rs](../src/ui/motion.rs) has the movements.
 - [core/design.rs](../src/core/design.rs) has the colors for what is drawn without GPUI.
+- What lies on something marked gets its colors from `Colors::on_marked`, and what can't be used now is built in
+  `dimmed`. Both change the colors only in a contrast theme.
 - `everything_can_be_seen` in controls.rs checks the contrast of what boomrust uses, and
   `sizes_come_from_the_scheme` that there are no other sizes.
 - A value that both apps need belongs in boomdesign. One that only boomrust needs stays here.
@@ -31,18 +33,7 @@ first. This page has only what is special to boomrust.
 - **In Settings,** the version and updates are under General. A dot in the list on the left marks a page that
   needs help (red) or has an update (blue).
 
-## Not yet as the shared page says
-
-Only in the contrast themes of Windows:
-
-- Gray buttons and the track of choices have no `outline`.
-- What is marked in a list, the page that is open in Settings, and an icon button that is on are filled with
-  `control` or `hover`, not with `selected`.
-- Something that can't be used now is at 40% opacity, instead of in `disabled`.
-- The ring on a main button has one line, not two.
-- The brand gradient stays blue.
-
 ## Before a change is done
 
-The list at the end of the shared page counts here too. In a debug build, `BOOMRUST_LOOK=light`, `dark` or
-`contrast` picks the look.
+The list at the end of the shared page counts here too. In a debug build, `BOOMRUST_LOOK=light`, `dark`,
+`contrast` (a dark contrast theme) or `desert` (a light one) picks the look.

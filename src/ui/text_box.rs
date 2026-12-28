@@ -246,8 +246,10 @@ impl Render for TextBox {
         let shown = if is_empty {
             StyledText::new(self.hint.clone())
         } else {
+            let (behind, letters) = colors.selection();
             let chosen = HighlightStyle {
-                background_color: Some(colors.accent.opacity(0.35)),
+                background_color: Some(behind),
+                color: Some(letters),
                 ..HighlightStyle::default()
             };
             // An input method has not finished it yet.

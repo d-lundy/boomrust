@@ -614,7 +614,7 @@ impl TrimWindow {
             .bg(colors.accent)
             .border_2()
             .border_color(colors.accent)
-            .focus_visible(|style| style.border_color(colors.text))
+            .focus_visible(|style| colors.ring(style, colors.text))
             .child(
                 div()
                     .w(px(2.0))
@@ -703,18 +703,21 @@ impl TrimWindow {
             }
             (None, None) => "".into(),
         };
-        let save = main_button("save", "Save as New Video", colors)
-            .px(px(16.0))
-            .on_click(cx.listener(|this, _, _, cx| this.save(cx)));
+        let save = dimmed(!self.can_save(), colors, |colors| {
+            main_button("save", "Save as New Video", colors)
+                .px(px(16.0))
+                .on_click(cx.listener(|this, _, _, cx| this.save(cx)))
+        });
         let gif = if self.gif.is_some() {
             button("stop", "Stop", colors).on_click(cx.listener(|this, _, _, cx| {
                 this.gif = None;
                 cx.notify();
             }))
         } else {
-            let gif = button("gif", "Save as GIF", colors)
-                .on_click(cx.listener(|this, _, _, cx| this.make_gif(cx)));
-            dimmed(gif, !self.can_make_gif())
+            dimmed(!self.can_make_gif(), colors, |colors| {
+                button("gif", "Save as GIF", colors)
+                    .on_click(cx.listener(|this, _, _, cx| this.make_gif(cx)))
+            })
         };
         div()
             .flex_none()
@@ -742,7 +745,7 @@ impl TrimWindow {
                             .flex_none()
                             .gap(px(8.0))
                             .child(gif.px(px(16.0)))
-                            .child(dimmed(save, !self.can_save())),
+                            .child(save),
                     ),
             )
     }

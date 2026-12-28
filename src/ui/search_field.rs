@@ -119,7 +119,8 @@ impl Render for SearchField {
         let caret = div().flex_none().w(px(1.5)).h(px(16.0)).bg(colors.focus);
         let is_marked = marked.is_some();
         let has_focus = self.focus.is_focused(window);
-        let chosen = part(selection.clone()).bg(colors.accent.opacity(0.35));
+        let (behind, letters) = colors.selection();
+        let chosen = part(selection.clone()).bg(behind).text_color(letters);
         let line = div()
             .flex()
             .items_center()

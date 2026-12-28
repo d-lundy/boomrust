@@ -21,9 +21,9 @@ use crate::{
     ui::{
         controls::{
             BAR, BODY, CARD_CORNER, CONTROL, Choice, Colors, HERO, INNER_CORNER, Look, SMALL,
-            STATUS_ICON, TINY_ICON, TITLE, Urgency, brand, button, check, choices, dimmed,
-            floating, heading, icon_button, main_button, message, pressable, root, spoken, tip,
-            title_bar, toggled, window_buttons, window_buttons_width, words,
+            STATUS_ICON, TINY_ICON, TITLE, Urgency, button, check, choices, dimmed, floating,
+            heading, icon_button, main_button, message, pressable, root, spoken, tip, title_bar,
+            toggled, window_buttons, window_buttons_width, words,
         },
         frame, icons,
         keys::{
@@ -273,7 +273,9 @@ impl Editor {
     /// The title bar. The three buttons of the window are on its left.
     fn top(&self, colors: Colors, window: &Window, cx: &mut Context<Self>) -> Div {
         let step = |shape, name, works: bool| {
-            dimmed(icon_button(name, shape, name, Look::Bare, colors), !works)
+            dimmed(!works, colors, |colors| {
+                icon_button(name, shape, name, Look::Bare, colors)
+            })
         };
         let (width, height) = self.shown_area().size();
         let size = SharedString::from(format!("{width} × {height}"));
@@ -311,8 +313,8 @@ impl Editor {
                                 .ml(px(4.0))
                                 .mr(px(4.0))
                                 .rounded(px(INNER_CORNER))
-                                .bg(brand())
-                                .child(icons::icon(icons::BOOMRUST, gpui::white()))
+                                .bg(colors.brand().0)
+                                .child(icons::icon(icons::BOOMRUST, colors.brand().1))
                         }))
                         .child(
                             step(icons::UNDO, "Undo", self.document.can_undo())
@@ -429,7 +431,11 @@ impl Editor {
                     window.focus(&this.focus, cx);
                 }))
                 .child(div().w(px(42.0)).child(format.name()))
-                .child(div().text_color(colors.quiet).child(about))
+                .child(
+                    div()
+                        .text_color(colors.on_marked(chosen).quiet)
+                        .child(about),
+                )
         });
         let list = floating(colors)
             .flex_col()
@@ -852,21 +858,26 @@ impl Editor {
                 cx.listener(move |this, _, _, cx| this.set_proportion(shape, cx)),
             )
         });
-        let reset = pressable("reset", "Reset", Look::Bare, colors)
-            .role(Role::Button)
-            .px(px(6.0))
-            .tooltip(tip(hint("Reset crop, rotation and flip")))
-            .on_click(runs(ResetPicture))
-            .child("Reset");
+        let is_whole = !self.document.is_cropped_or_turned();
+        let reset = dimmed(is_whole, colors, |colors| {
+            pressable("reset", "Reset", Look::Bare, colors)
+                .role(Role::Button)
+                .px(px(6.0))
+                .tooltip(tip(hint("Reset crop, rotation and flip")))
+                .on_click(runs(ResetPicture))
+                .child("Reset")
+        });
         let turns = TURNS.map(|(turn, name, shape)| {
             icon_button(name, shape, name, Look::Bare, colors).on_click(runs(TurnPicture(turn)))
         });
         let whole = self.document.state().crop;
         let part = self.crop.filter(|part| *part != whole);
         let apply = if part.is_some() { main_button } else { button };
-        let apply = apply("apply-crop", "Crop", colors)
-            .aria_label("Apply crop")
-            .on_click(runs(Confirm));
+        let apply = dimmed(part.is_none(), colors, |colors| {
+            apply("apply-crop", "Crop", colors)
+                .aria_label("Apply crop")
+                .on_click(runs(Confirm))
+        });
         vec![
             group("Rotate and flip").children(turns).into_any_element(),
             choices("Shape", shapes.into(), colors).into_any_element(),
@@ -878,8 +889,8 @@ impl Editor {
                 .child(div().px(px(4.0)).text_color(colors.quiet).child("×"))
                 .child(self.number_field(NumberOf::CropHeight, colors, cx))
                 .into_any_element(),
-            dimmed(reset, !self.document.is_cropped_or_turned()).into_any_element(),
-            dimmed(apply, part.is_none()).into_any_element(),
+            reset.into_any_element(),
+            apply.into_any_element(),
         ]
     }
 
@@ -1159,7 +1170,11 @@ fn size_options(tool: settings::Tool, now: f32, colors: Colors, cx: &mut Context
     let choices = sizes.map(|size| {
         step += 1.0;
         let chosen = size == now;
-        let color = if chosen { colors.focus } else { colors.text };
+        let color = if chosen {
+            colors.on_marked(true).focus
+        } else {
+            colors.text
+        };
         let picture = match tool {
             settings::Tool::Text => div()
                 .text_size(px([SMALL, BODY, TITLE, HERO][step as usize - 1]))

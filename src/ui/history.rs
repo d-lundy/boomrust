@@ -11,7 +11,7 @@ use gpui::{
 use super::{
     controls::{
         self, BAR, CORNER, Colors, INNER_CORNER, Look, SMALL, Urgency, alert, button, dimmed,
-        icon_button, keep_focus, message, root, says_marked, title_bar, window_buttons,
+        icon_button, keep_focus, marked_row, message, root, says_marked, title_bar, window_buttons,
         window_buttons_width, words,
     },
     frame, icons,
@@ -353,6 +353,7 @@ impl HistoryWindow {
         let entry = self.entry(position)?;
         let (id, is_pinned) = (entry.id, entry.is_pinned);
         let is_marked = self.marked == Some(id);
+        let (around, colors) = (colors, colors.on_marked(is_marked));
         let is_capture = self.source == Source::Recent;
         let (height, (wide, high)) = match is_capture {
             true => (TALL_ROW, WIDE_PREVIEW),
@@ -459,8 +460,7 @@ impl HistoryWindow {
             .h(px(height))
             .px(px(8.0))
             .rounded(px(CORNER))
-            .when(is_marked, |row| row.bg(colors.control))
-            .when(!is_marked, |row| row.hover(|row| row.bg(colors.hover)))
+            .map(|row| marked_row(row, is_marked, around))
             // Not when the list moves below a pointer that rests, or the window opens there. Then the
             // system tells where the pointer is, as if it had moved.
             .on_mouse_move(
@@ -575,9 +575,11 @@ impl HistoryWindow {
             Source::Copied => "Clear History",
             Source::Recent => "Clear All",
         };
-        let clear = button("clear", clear, colors)
-            .px(px(12.0))
-            .on_click(cx.listener(|this, _, _, cx| this.act(Act::Clear, cx)));
+        let clear = dimmed(!can_clear, colors, |colors| {
+            button("clear", clear, colors)
+                .px(px(12.0))
+                .on_click(cx.listener(|this, _, _, cx| this.act(Act::Clear, cx)))
+        });
         div()
             .flex_none()
             .px(px(16.0))
@@ -599,7 +601,7 @@ impl HistoryWindow {
                     .child(if is_code {
                         back.into_any_element()
                     } else {
-                        dimmed(clear, !can_clear).into_any_element()
+                        clear.into_any_element()
                     }),
             )
     }
