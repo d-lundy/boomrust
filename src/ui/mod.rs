@@ -38,9 +38,9 @@ mod welcome;
 use std::{io::stdin, rc::Rc, sync::Arc};
 
 use gpui::{
-    App, AsyncApp, Bounds, Context, PathPromptOptions, Pixels, QuitMode, RenderImage, Size, Task,
-    TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions, point, prelude::*, px,
-    size,
+    AnyView, AnyWindowHandle, App, AsyncApp, Bounds, Context, PathPromptOptions, Pixels, QuitMode,
+    RenderImage, Size, Task, TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions,
+    point, prelude::*, px, size,
 };
 
 use image::{Frame, RgbaImage};
@@ -407,6 +407,31 @@ fn next_news() -> Option<News> {
     }
 }
 
+/// What every window shows. GPUI's code for windows is compiled for each kind of view that is in one
+/// directly, so with a single kind the program is much smaller.
+struct Shown(AnyView);
+
+impl Render for Shown {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        self.0.clone()
+    }
+}
+
+/// Makes what a window shows.
+type Build<T = AnyView> = Box<dyn FnOnce(&mut Window, &mut App) -> T>;
+type Hear = Box<dyn Fn(News, &mut App)>;
+
+fn open_window(
+    options: WindowOptions,
+    build: Build,
+    cx: &mut App,
+) -> Task<gpui::Result<WindowHandle<Shown>>> {
+    cx.open_window(options, move |window, cx| {
+        let view = build(window, cx);
+        cx.new(|_| Shown(view))
+    })
+}
+
 /// Opens a small window that listens to the menu bar process.
 fn open_panel<V: Render>(
     title: &'static str,
@@ -414,6 +439,23 @@ fn open_panel<V: Render>(
     cx: &mut App,
     build: impl FnOnce(&mut Window, &mut Context<V>) -> V + 'static,
     hear: fn(&mut V, News, &mut Context<V>),
+) {
+    let build = move |window: &mut Window, cx: &mut App| {
+        let view = cx.new(|cx| build(window, cx));
+        let listener = view.downgrade();
+        let hear = move |news, cx: &mut App| {
+            let _ = listener.update(cx, |view, cx| hear(view, news, cx));
+        };
+        (view.into(), Box::new(hear) as Hear)
+    };
+    open_any_panel(title, size, cx, Box::new(build));
+}
+
+fn open_any_panel(
+    title: &'static str,
+    size: Size<Pixels>,
+    cx: &mut App,
+    build: Build<(AnyView, Hear)>,
 ) {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(place(size, cx))),
@@ -426,36 +468,39 @@ fn open_panel<V: Render>(
         ..usual_options()
     };
     come_to_front(cx);
-    let opening = cx.open_window(options, move |window, cx| {
-        let view = cx.new(|cx| build(window, cx));
-        let listener = view.downgrade();
-        let handle = window.window_handle();
-        cx.spawn(async move |cx| {
-            loop {
-                let news = cx.background_executor().spawn(async { next_news() });
-                let Some(news) = news.await else {
-                    // Without the menu bar process this window can do nothing.
-                    cx.update(|cx| cx.quit());
-                    return;
-                };
-                if matches!(
-                    news,
-                    News::Message(ToWindow::ComeForward | ToWindow::ShowTools)
-                ) {
-                    let _ = handle.update(cx, |_, window, cx| {
-                        window.activate_window();
-                        come_to_front(cx);
-                    });
-                    #[cfg(windows)]
-                    dialog::bring_window_forward();
-                }
-                let _ = listener.update(cx, |view, cx| hear(view, news, cx));
-            }
-        })
-        .detach();
+    let build = |window: &mut Window, cx: &mut App| {
+        let (view, hear) = build(window, cx);
+        listen(window.window_handle(), hear, cx);
         view
-    });
+    };
+    let opening = open_window(options, Box::new(build), cx);
     finish_opening(opening, cx);
+}
+
+fn listen(handle: AnyWindowHandle, hear: Hear, cx: &mut App) {
+    cx.spawn(async move |cx| {
+        loop {
+            let news = cx.background_executor().spawn(async { next_news() });
+            let Some(news) = news.await else {
+                // Without the menu bar process this window can do nothing.
+                cx.update(|cx| cx.quit());
+                return;
+            };
+            if matches!(
+                news,
+                News::Message(ToWindow::ComeForward | ToWindow::ShowTools)
+            ) {
+                let _ = handle.update(cx, |_, window, cx| {
+                    window.activate_window();
+                    come_to_front(cx);
+                });
+                #[cfg(windows)]
+                dialog::bring_window_forward();
+            }
+            cx.update(|cx| hear(news, cx));
+        }
+    })
+    .detach();
 }
 
 fn open_editor(picture: Picture, outside: Shared, cx: &mut App) {
@@ -471,9 +516,11 @@ fn open_editor(picture: Picture, outside: Shared, cx: &mut App) {
         ..usual_options()
     };
     come_to_front(cx);
-    let opening = cx.open_window(options, move |window, cx| {
-        cx.new(|cx| Editor::new(picture, outside, window, cx))
-    });
+    let build = |window: &mut Window, cx: &mut App| {
+        let editor = cx.new(|cx| Editor::new(picture, outside, window, cx));
+        editor.into()
+    };
+    let opening = open_window(options, Box::new(build), cx);
     finish_opening(opening, cx);
 }
 
@@ -485,7 +532,7 @@ fn step(name: &'static str) {
     let _ = name;
 }
 
-fn finish_opening<V: 'static>(opening: Task<gpui::Result<WindowHandle<V>>>, cx: &mut App) {
+fn finish_opening(opening: Task<gpui::Result<WindowHandle<Shown>>>, cx: &mut App) {
     // The window opens after this function, so it is not too late.
     #[cfg(windows)]
     let next = platform::first_frame::NextWindow::hide();
@@ -528,7 +575,7 @@ fn finish_opening<V: 'static>(opening: Task<gpui::Result<WindowHandle<V>>>, cx: 
 /// Debug builds only: `BOOMRUST_KEYS="x enter cmd-c"` presses these keys in a new window, to
 /// look at a state without a hand on the keyboard.
 #[cfg(debug_assertions)]
-async fn press_keys(window: gpui::AnyWindowHandle, cx: &mut gpui::AsyncApp) {
+async fn press_keys(window: AnyWindowHandle, cx: &mut gpui::AsyncApp) {
     let Ok(keys) = std::env::var("BOOMRUST_KEYS") else {
         return;
     };

@@ -200,6 +200,8 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 ## Speed, memory and size
 
 - **Built for size** (`opt-level = "z"`), except for the two libraries that compress and draw pictures.
+- **All windows show the same kind of view** (`Shown` in `src/ui/mod.rs`), which holds the real one. Rust compiles GPUI's code for windows
+  again for each kind of view that a window has. That made the program about 35 KB larger, and more with each tool.
 - **Large blocks of memory go straight back to macOS** (`src/platform/macos/memory.rs`). The normal allocator kept 28 MB after a capture.
 - **The capture screen's buttons are drawn by boomrust.** macOS draws its own with SwiftUI, which kept 2 to 3 MB in the menu bar process and opened more slowly. Names, tooltips and screen readers work the same.
 - **AVFoundation is not loaded.** It costs the menu bar process about 1 to 2 MB from the start, and the recorder does not need it.
