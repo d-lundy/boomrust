@@ -48,6 +48,11 @@ pub fn copy_with_look(text: &str, look: Option<&Look>) -> Result<(), String> {
     write_text(&board(), text, look)
 }
 
+/// Text that histories leave out, such as a password.
+pub fn copy_secret(text: &str) -> Result<(), String> {
+    write_secret(&board(), text)
+}
+
 /// What another app has copied, for the history.
 pub fn copied() -> Clip {
     read_clip(&board())
@@ -67,6 +72,17 @@ fn write_text(board: &NSPasteboard, text: &str, look: Option<&Look>) -> Result<(
         }
         board.setString_forType(&NSString::from_str(text), NSPasteboardTypeString)
     };
+    done.then_some(()).ok_or_else(refused)
+}
+
+/// The mark comes first, so that nobody sees the text without it.
+fn write_secret(board: &NSPasteboard, text: &str) -> Result<(), String> {
+    let text = NSString::from_str(text);
+    let mark = NSString::from_str(clip::CONCEALED);
+    board.clearContents();
+    let is_marked = board.setString_forType(&NSString::new(), &mark);
+    // SAFETY: the type is a constant of the system.
+    let done = is_marked && board.setString_forType(&text, unsafe { NSPasteboardTypeString });
     done.then_some(()).ok_or_else(refused)
 }
 
@@ -213,6 +229,17 @@ mod tests {
                 board.setString_forType(&NSString::from_str(""), &NSString::from_str(kind));
                 assert_eq!(read_clip(board), Clip::Nothing, "{kind}");
             }
+        });
+    }
+
+    #[test]
+    fn a_secret_can_be_pasted_and_is_not_kept() {
+        with_private_board(|board| {
+            write_secret(board, "pass word").unwrap();
+            assert_eq!(read_clip(board), Clip::Nothing);
+            // SAFETY: the type is a constant of the system.
+            let text = board.stringForType(unsafe { NSPasteboardTypeString });
+            assert_eq!(text.unwrap().to_string(), "pass word");
         });
     }
 

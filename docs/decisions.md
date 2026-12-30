@@ -77,6 +77,9 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **Rename Files renames all files or none.** The system itself refuses a name that is taken, in one step with renaming, so no other program can get in between. Disks that can't do that, mostly in the network, are asked first. If one file fails, the others go back.
 - **Rename Files keeps the endings.** A wrong one stops a file from opening, and nearly nobody wants to change many of them.
 - **Rename Files has no shortcut,** for the same reason as File Check, and Undo lasts only as long as its window. A list of old names on the disk would soon be wrong.
+- **Password Maker is no password manager.** Keeping passwords safe is a large task of its own, and every system and browser has something for it.
+- **Password Maker promises no digit and no symbol.** To make sure of one, some signs would have to be more likely than others. With 20 signs, one of the two is seldom missing, and another password is one click away.
+- **Password Maker doesn't clear the clipboard after a while.** It would have to watch the clipboard after its window is closed, and could delete something else.
 - **A file with settings never has a command.** It runs in a shell after each capture, so a file from somebody else could run anything. It can also have a password in it. boomrust doesn't write it, and ignores it when it reads.
 - **The clipboard history stays out of that file, also whether it is on.** Turning it off deletes what is kept, and turning it on keeps private things. Both should be done on purpose.
 - **Loading replaces the settings, but only adds snippets.** Nobody can say which of two settings is right, but both snippets can stay.

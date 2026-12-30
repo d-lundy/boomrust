@@ -5,7 +5,7 @@ shows how to use it, [AGENTS.md](AGENTS.md) how to work on it, and [docs/design.
 
 ## Goal
 
-A small toolbox for everyday use on macOS, Windows and Linux. It has seventeen tools, and each can be turned on and off:
+A small toolbox for everyday use on macOS, Windows and Linux. It has eighteen tools, and each can be turned on and off:
 
 - **Screenshots:** capture a part of the screen, draw on it, copy, save or pin it.
 - **Recording:** record a part of the screen as a video.
@@ -17,6 +17,7 @@ A small toolbox for everyday use on macOS, Windows and Linux. It has seventeen t
 - **Convert Pictures:** save pictures as PNG, JPEG or WebP, also smaller.
 - **File Check:** see whether a downloaded file is complete and unchanged, by its SHA-256.
 - **Rename Files:** give many files new names at once.
+- **Password Maker:** make a password that nobody guesses.
 - **Port Finder:** see which program has a port open, and end it.
 - **Quick Search:** find a program and start it, or calculate.
 - **Text Snippets:** save texts that are needed often, and copy them.
@@ -59,7 +60,7 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 ### Menu bar or taskbar
 
 - One copy runs at a time. Starting boomrust again does not add a second icon.
-- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, measure the screen, copy text, draw on the screen, change copied text, convert pictures, check a file, rename files, show the open ports, open the quick search, show the text snippets, show the system monitor, show and clear what was copied, start and stop a timer, keep the computer awake, open an image, edit the image on the clipboard, turn common
+- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, measure the screen, copy text, draw on the screen, change copied text, convert pictures, check a file, rename files, make a password, show the open ports, open the quick search, show the text snippets, show the system monitor, show and clear what was copied, start and stop a timer, keep the computer awake, open an image, edit the image on the clipboard, turn common
   options on and off, open Tools and Settings, and quit. What there is only for screenshots is in a menu of its own,
   **Screenshots**. It has only what the tools that are on can do. It can show the last saved file in Finder or Explorer, also after a restart.
 - On Linux, some desktops have no place for the icon. There, opening boomrust again shows Settings, and the command line
@@ -227,6 +228,17 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 - If one file can't be renamed, all get their old names back. Where that is not possible either, the window says which files have
   which name now.
 - Undo gives the old names back, several steps, until the window closes. The window does not close between two files.
+
+### Password maker
+
+- It is off at first. The menu or the command line opens its window. It has no shortcut.
+- The password has 12, 16, 20, 24, 32 or 64 signs: small letters, and if wanted capital letters, digits and symbols. It can leave out
+  signs that look like each other: `0`, `O`, `1`, `l` and `I`. At first, it has 20 signs of all kinds.
+- The random numbers come from the system, and each sign is as likely as every other one. So a short password can be without a digit
+  or a symbol. **New One** makes another.
+- `Return` copies it and closes the window. On the clipboard, it is marked as a secret in the way of each system, so that boomrust's own
+  history, those of Windows and KDE, and those of most other programs leave it out. Without that mark, it is not copied.
+- boomrust writes no password to the disk or the log, and keeps none after the window is closed.
 
 ### Port finder
 

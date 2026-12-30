@@ -330,6 +330,7 @@ fn answer(request: Request) {
         Request::Ports => show_tool("ports"),
         Request::Check => show_tool("check"),
         Request::Rename => show_tool("rename"),
+        Request::Password => show_tool("password"),
         Request::Convert => show_tool("convert"),
         Request::Search => show_tool("search"),
         Request::Snippets => show_tool("snippets"),
@@ -419,6 +420,7 @@ fn run_command_now(command: Command) {
         Command::Ports => show_tool("ports"),
         Command::Check => show_tool("check"),
         Command::Rename => show_tool("rename"),
+        Command::Password => show_tool("password"),
         Command::Convert => show_tool("convert"),
         Command::Search => show_tool("search"),
         Command::Snippets => show_tool("snippets"),
@@ -841,6 +843,7 @@ fn open_window(kind: &'static str) -> Option<WindowLink> {
             | "ports"
             | "check"
             | "rename"
+            | "password"
             | "convert"
             | "search"
             | "snippets"

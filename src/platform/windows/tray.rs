@@ -66,6 +66,8 @@ pub enum Command {
     Check,
     /// Gives files new names.
     Rename,
+    /// Makes a password.
+    Password,
     /// Starts a timer, or stops it.
     Timer(timer::Wish),
     /// Saves pictures in another format or size.
@@ -403,6 +405,7 @@ impl Request {
                 draw_on_screen,
                 file_check,
                 rename_files,
+                password_maker,
                 timer,
                 keep_awake,
             } = self.tools;
@@ -453,6 +456,9 @@ impl Request {
                     awake::title(self.awake, SystemTime::now()).replacen("wake", "&wake", 1);
                 let title = wide(title);
                 let _ = AppendMenuW(menu, MF_POPUP, lengths.0 as usize, PCWSTR(title.as_ptr()));
+            }
+            if password_maker {
+                add(menu, "Make a Passw&ord", MF_STRING, Command::Password);
             }
             if port_finder {
                 add(menu, "Open &Ports", MF_STRING, Command::Ports);

@@ -172,16 +172,30 @@ pub fn copy_text(text: &str) -> Result<(), String> {
     copy_with_look(text, None)
 }
 
-pub fn copy_with_look(text: &str, look: Option<&Look>) -> Result<(), String> {
-    let text = text.replace("\r\n", "\n").replace('\n', "\r\n");
-    let bytes: Vec<u8> = text
-        .encode_utf16()
-        .chain([0])
-        .flat_map(u16::to_le_bytes)
-        .collect();
+/// Text that histories leave out, such as a password. Windows keeps none itself then, and sends none to the
+/// user's other computers.
+pub fn copy_secret(text: &str) -> Result<(), String> {
     let board = Open::new()?;
     board.clear()?;
-    board.write(CF_UNICODETEXT.0.into(), &bytes)?;
+    // Nobody else sees the clipboard before it is closed. Without the marks, there is no text.
+    board.write(
+        format(w!("ExcludeClipboardContentFromMonitorProcessing")),
+        &[1],
+    )?;
+    for no in [
+        w!("CanIncludeInClipboardHistory"),
+        w!("CanUploadToCloudClipboard"),
+    ] {
+        board.write(format(no), &0_u32.to_le_bytes())?;
+    }
+    board.write(CF_UNICODETEXT.0.into(), &to_wide(text))
+}
+
+pub fn copy_with_look(text: &str, look: Option<&Look>) -> Result<(), String> {
+    let text = text.replace("\r\n", "\n").replace('\n', "\r\n");
+    let board = Open::new()?;
+    board.clear()?;
+    board.write(CF_UNICODETEXT.0.into(), &to_wide(&text))?;
     // Without it, the text is still worth having.
     let _ = match look {
         Some(Look::Html(html)) => board.write(format(HTML), &clip::to_windows_html(html)),
@@ -189,6 +203,11 @@ pub fn copy_with_look(text: &str, look: Option<&Look>) -> Result<(), String> {
         None => Ok(()),
     };
     Ok(())
+}
+
+fn to_wide(text: &str) -> Vec<u8> {
+    let letters = text.encode_utf16().chain([0]);
+    letters.flat_map(u16::to_le_bytes).collect()
 }
 
 /// Text ends with a zero, and the memory behind that can be longer.

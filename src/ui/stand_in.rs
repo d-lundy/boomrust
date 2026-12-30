@@ -32,6 +32,7 @@ pub struct StandIn {
     pub copied: RefCell<Vec<Picture>>,
     pub pinned: RefCell<Vec<Picture>>,
     pub copied_text: RefCell<Vec<String>>,
+    pub secrets: RefCell<Vec<String>>,
     /// What another program copied.
     pub from_outside: RefCell<Option<String>>,
     pub ports: RefCell<Vec<Open>>,
@@ -69,6 +70,7 @@ impl StandIn {
             copied: RefCell::default(),
             pinned: RefCell::default(),
             copied_text: RefCell::default(),
+            secrets: RefCell::default(),
             from_outside: RefCell::default(),
             ports: RefCell::default(),
             counters: RefCell::new(|| Err("it is only a test".into())),
@@ -140,6 +142,11 @@ impl Outside for StandIn {
 
     fn copy_text(&self, text: &str) -> Result<(), String> {
         self.copied_text.borrow_mut().push(text.into());
+        self.result()
+    }
+
+    fn copy_secret(&self, text: &str) -> Result<(), String> {
+        self.secrets.borrow_mut().push(text.into());
         self.result()
     }
 

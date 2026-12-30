@@ -470,6 +470,9 @@ fn tools_are_turned_on_and_off_at_once(cx: &mut TestAppContext) {
         outside.settings_file().save(&change).unwrap();
     }
     hear(&view, ToWindow::ShowTools, cx);
+    // All tools can be seen without scrolling.
+    cx.simulate_resize(size(px(720.0), px(1400.0)));
+    cx.run_until_parked();
     let before = saved(&outside);
     // Both names are pages too, which come first, so press the switches with the mouse.
     let mut press = |name: &'static str| {

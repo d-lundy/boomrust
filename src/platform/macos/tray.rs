@@ -53,6 +53,8 @@ pub enum Command {
     Check,
     /// Gives files new names.
     Rename,
+    /// Makes a password.
+    Password,
     /// Starts a timer, or stops it.
     Timer(timer::Wish),
     /// Saves pictures in another format or size.
@@ -112,6 +114,7 @@ pub struct Tray {
     ports: MenuItem,
     check: MenuItem,
     rename: MenuItem,
+    password: MenuItem,
     convert: MenuItem,
     search: MenuItem,
     snippets: MenuItem,
@@ -201,6 +204,7 @@ impl Tray {
         let ports = item("Open Ports");
         let check = item("Check a File…");
         let rename = item("Rename Files…");
+        let password = item("Make a Password");
         let convert = item("Convert Pictures…");
         let search = item("Quick Search");
         let snippets = item("Text Snippets");
@@ -237,6 +241,7 @@ impl Tray {
             (ports.id().clone(), Command::Ports),
             (check.id().clone(), Command::Check),
             (rename.id().clone(), Command::Rename),
+            (password.id().clone(), Command::Password),
             (convert.id().clone(), Command::Convert),
             (search.id().clone(), Command::Search),
             (snippets.id().clone(), Command::Snippets),
@@ -336,6 +341,7 @@ impl Tray {
             ports,
             check,
             rename,
+            password,
             convert,
             search,
             snippets,
@@ -459,6 +465,7 @@ impl Tray {
             (tools.draw_on_screen, &self.draw),
             (tools.file_check, &self.check),
             (tools.keep_awake, &self.keep_awake.menu),
+            (tools.password_maker, &self.password),
             (tools.port_finder, &self.ports),
             (tools.quick_search, &self.search),
             (tools.rename_files, &self.rename),

@@ -28,6 +28,7 @@ pub mod message;
 pub mod monitor;
 pub mod moving;
 pub mod parts;
+pub mod password;
 pub mod picture;
 pub mod ports;
 pub mod qr;

@@ -60,6 +60,7 @@ enum Tab {
     CopyText,
     FileCheck,
     RenameFiles,
+    PasswordMaker,
     Timer,
     KeepAwake,
     PortFinder,
@@ -77,7 +78,7 @@ enum Tab {
 }
 
 /// In the order of the list on the side: all tools together, each tool, and what is for several.
-const TABS: [(Tab, &str, &str); 21] = [
+const TABS: [(Tab, &str, &str); 22] = [
     (Tab::Tools, "Tools", icons::TOOLS),
     (Tab::ChangeText, "Change Text", icons::LETTERS),
     (Tab::ClipboardHistory, "Clipboard History", icons::CLIPBOARD),
@@ -87,6 +88,7 @@ const TABS: [(Tab, &str, &str); 21] = [
     (Tab::DrawOnScreen, "Draw on Screen", icons::DRAW),
     (Tab::FileCheck, "File Check", icons::FILE_CHECK),
     (Tab::KeepAwake, "Keep Awake", icons::COFFEE),
+    (Tab::PasswordMaker, "Password Maker", icons::KEY),
     (Tab::PortFinder, "Port Finder", icons::PORT),
     (Tab::QuickSearch, "Quick Search", icons::ROCKET),
     (Tab::RenameFiles, "Rename Files", icons::RENAME),
@@ -130,6 +132,7 @@ impl Tab {
             Self::ClipboardHistory => tools.clipboard_history,
             Self::FileCheck => tools.file_check,
             Self::RenameFiles => tools.rename_files,
+            Self::PasswordMaker => tools.password_maker,
             Self::Timer => tools.timer,
             Self::KeepAwake => tools.keep_awake,
             Self::Shortcuts => tools.have_shortcuts(),
@@ -1047,6 +1050,29 @@ impl SettingsWindow {
         sections
     }
 
+    /// Its window has what can be set.
+    fn password_maker(&self, colors: Colors) -> Div {
+        let start = if self.outside.has_tray() {
+            format!("Choose Make a Password in the {}.", words::TRAY_MENU)
+        } else {
+            "Use the command “boomrust password”.".into()
+        };
+        let help = format!(
+            "{start} Choose how long it should be and what should be in it, and press {}: it is on the clipboard \
+             then.",
+            symbols("enter")
+        );
+        let private = "boomrust keeps no password, so save it where you need it. It is marked as a secret on the \
+                       clipboard, so that clipboard histories leave it out.";
+        explain(
+            [
+                ("password-help", help),
+                ("password-private", private.into()),
+            ],
+            colors,
+        )
+    }
+
     /// It has nothing to set.
     fn rename_files(&self, colors: Colors) -> Div {
         let start = if self.outside.has_tray() {
@@ -1420,6 +1446,7 @@ impl Render for SettingsWindow {
             Tab::ClipboardHistory => sections.extend(self.clipboard_history(colors, cx)),
             Tab::FileCheck => sections.push(self.file_check(colors)),
             Tab::RenameFiles => sections.push(self.rename_files(colors)),
+            Tab::PasswordMaker => sections.push(self.password_maker(colors)),
             Tab::Timer => sections.extend(self.timer(colors, cx)),
             Tab::KeepAwake => sections.extend(self.keep_awake(colors, cx)),
             Tab::General => {

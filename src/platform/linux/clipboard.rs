@@ -46,6 +46,11 @@ pub fn copy_text(text: &str) -> Result<(), String> {
     hand_over("text", text.as_bytes())
 }
 
+/// Text that histories leave out, such as a password.
+pub fn copy_secret(text: &str) -> Result<(), String> {
+    hand_over("secret", text.as_bytes())
+}
+
 pub fn copy_with_look(text: &str, look: Option<&Look>) -> Result<(), String> {
     let entry = Entry {
         id: 0,
@@ -93,6 +98,11 @@ pub fn serve(kind: &str) -> bool {
         .and_then(|entries| entries.into_iter().next());
     let entry = entry.map(|entry| entry.content);
     let offers: Vec<Offer> = match (kind, &entry) {
+        ("secret", _) => {
+            let text = TEXTS.map(|kind| (kind, bytes.as_slice()));
+            let mark: Offer = (clip::PASSWORD_HINT, b"secret");
+            [mark].into_iter().chain(text).collect()
+        }
         ("text", _) => TEXTS.map(|kind| (kind, bytes.as_slice())).into(),
         ("picture", _) => vec![(PNG, &bytes)],
         (_, Some(Content::Text(text, look))) => {
