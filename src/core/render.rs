@@ -319,7 +319,7 @@ fn solid_sprite(item: &Item, picture: Area, text: &dyn TextEngine) -> Sprite {
 }
 
 /// Black or white.
-fn readable_on(color: Color) -> Color {
+pub fn readable_on(color: Color) -> Color {
     let [r, g, b] = color.map(u32::from);
     let is_light = r * 299 + g * 587 + b * 114 > 160_000;
     if is_light { [0; 3] } else { [255; 3] }

@@ -74,6 +74,8 @@ pub enum Command {
     Snippets,
     /// Shows what the computer is busy with.
     Monitor,
+    /// Draws on the screen, or ends it.
+    Draw,
     /// Shows what was copied before.
     History,
     /// Shows the last captures.
@@ -114,6 +116,8 @@ pub struct Tray {
     recorded: Cell<Option<u64>>,
     /// Whether a page is being captured while the user scrolls.
     scrolls: Cell<bool>,
+    /// Whether the user draws on the screen.
+    draws: Cell<bool>,
     awake: Cell<Option<Awake>>,
     timer: Cell<Option<Timer>>,
     /// The time of day that the menu offers.
@@ -137,6 +141,7 @@ impl Tray {
             icon: Cell::default(),
             recorded: Cell::default(),
             scrolls: Cell::default(),
+            draws: Cell::default(),
             awake: Cell::default(),
             timer: Cell::default(),
             awake_until: Cell::default(),
@@ -217,6 +222,7 @@ impl Tray {
             at,
             is_recording: self.recorded.get().is_some(),
             scrolls: self.scrolls.get(),
+            draws: self.draws.get(),
             awake: self.awake.get(),
             timer: self.timer.get(),
             awake_until: self.awake_until.get(),
@@ -239,6 +245,11 @@ impl Tray {
     /// While a page is captured, the line for captures finishes that. The menu is made when it opens.
     pub fn show_scrolling(&self, scrolls: bool) {
         self.scrolls.set(scrolls);
+    }
+
+    /// The line that starts drawing also ends it.
+    pub fn show_drawing(&self, is_on: bool) {
+        self.draws.set(is_on);
     }
 
     /// The menu shows how long the timer still runs. It is made each time it opens.
@@ -304,6 +315,7 @@ pub struct Request {
     at: (i32, i32),
     is_recording: bool,
     scrolls: bool,
+    draws: bool,
     awake: Option<Awake>,
     timer: Option<Timer>,
     awake_until: Clock,
@@ -386,6 +398,7 @@ impl Request {
                 quick_search,
                 text_snippets,
                 system_monitor,
+                draw_on_screen,
                 file_check,
                 timer,
                 keep_awake,
@@ -405,6 +418,14 @@ impl Request {
             }
             if copy_text {
                 add(menu, "Copy Te&xt from Screen", MF_STRING, Command::CopyText);
+            }
+            if draw_on_screen {
+                let title = if self.draws {
+                    "Stop &Drawing"
+                } else {
+                    "&Draw on Screen"
+                };
+                add(menu, title, MF_STRING, Command::Draw);
             }
             if file_check {
                 add(menu, "Check &a File…", MF_STRING, Command::Check);
@@ -626,6 +647,7 @@ mod tests {
             at: (0, 0),
             is_recording: false,
             scrolls: false,
+            draws: false,
             awake: None,
             timer: None,
             awake_until: Clock::default(),

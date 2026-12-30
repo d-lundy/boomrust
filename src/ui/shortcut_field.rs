@@ -274,6 +274,7 @@ impl ShortcutField {
                     Purpose::Search => "search",
                     Purpose::Snippets => "snippets",
                     Purpose::Monitor => "monitor",
+                    Purpose::Draw => "draw",
                     Purpose::Choose | Purpose::Copy | Purpose::Save => "capture",
                 };
                 let other = if self.outside.has_tray() {
@@ -288,6 +289,7 @@ impl ShortcutField {
                         Purpose::Search => "open the quick search",
                         Purpose::Snippets => "show your text snippets",
                         Purpose::Monitor => "show the system monitor",
+                        Purpose::Draw => "draw on the screen",
                         _ => action,
                     };
                     format!("{verb} from the {} icon", words::TRAY)
@@ -343,6 +345,7 @@ fn describe(purpose: Purpose) -> (&'static str, &'static str) {
         Purpose::Search => "the search shortcut",
         Purpose::Snippets => "the snippets shortcut",
         Purpose::Monitor => "the monitor shortcut",
+        Purpose::Draw => "the draw shortcut",
     };
     (purpose.name(), name)
 }
@@ -524,6 +527,7 @@ impl ShortcutField {
                 "shows the system monitor",
                 "It says what the computer is busy with.",
             ),
+            (Purpose::Draw, "draw", "draws on the screen", "Esc ends it."),
         ]
         .into_iter()
         .filter(|(purpose, ..)| self.purposes.contains(purpose));

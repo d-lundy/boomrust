@@ -168,6 +168,12 @@ fn tools(settings: &Settings) -> Vec<Found> {
             Request::Monitor,
             icons::ACTIVITY,
         ),
+        (
+            Switch::DrawOnScreen,
+            "Draw on Screen",
+            Request::Draw,
+            icons::DRAW,
+        ),
     ];
     all.into_iter()
         .filter(|(tool, ..)| settings.is_on(*tool))

@@ -12,6 +12,7 @@ pub mod convert;
 pub mod design;
 pub mod desktop_entry;
 pub mod document;
+pub mod drawing;
 pub mod files;
 pub mod frame;
 pub mod geometry;

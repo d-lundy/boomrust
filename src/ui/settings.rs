@@ -67,6 +67,7 @@ enum Tab {
     QuickSearch,
     TextSnippets,
     SystemMonitor,
+    DrawOnScreen,
     Recording,
     Screenshots,
     Shortcuts,
@@ -75,13 +76,14 @@ enum Tab {
 }
 
 /// In the order of the list on the side: all tools together, each tool, and what is for several.
-const TABS: [(Tab, &str, &str); 19] = [
+const TABS: [(Tab, &str, &str); 20] = [
     (Tab::Tools, "Tools", icons::TOOLS),
     (Tab::ChangeText, "Change Text", icons::LETTERS),
     (Tab::ClipboardHistory, "Clipboard History", icons::CLIPBOARD),
     (Tab::ColorPicker, "Color Picker", icons::PIPETTE),
     (Tab::ConvertPictures, "Convert Pictures", icons::CONVERT),
     (Tab::CopyText, "Copy Text", icons::SCAN_TEXT),
+    (Tab::DrawOnScreen, "Draw on Screen", icons::DRAW),
     (Tab::FileCheck, "File Check", icons::FILE_CHECK),
     (Tab::KeepAwake, "Keep Awake", icons::COFFEE),
     (Tab::PortFinder, "Port Finder", icons::PORT),
@@ -122,6 +124,7 @@ impl Tab {
             Self::QuickSearch => tools.quick_search,
             Self::TextSnippets => tools.text_snippets,
             Self::SystemMonitor => tools.system_monitor,
+            Self::DrawOnScreen => tools.draw_on_screen,
             Self::ClipboardHistory => tools.clipboard_history,
             Self::FileCheck => tools.file_check,
             Self::Timer => tools.timer,
@@ -875,6 +878,20 @@ impl SettingsWindow {
         )
     }
 
+    /// The buttons on the screen have what can be set.
+    fn draw_on_screen(&self, colors: Colors) -> Div {
+        let start = self.how_to_start("Draw on Screen", "draw");
+        let help = format!(
+            "{start} Then draw with the mouse, over everything. Whoever sees your screen in a call or in a \
+             recording sees it too. Hold Shift for a straight line or a square."
+        );
+        let end = format!(
+            "{} ends it and takes everything away. So do the button Done and whatever you started it with.",
+            symbols("escape")
+        );
+        explain([("draw-help", help), ("draw-end", end)], colors)
+    }
+
     /// Its window has what can be set.
     fn text_snippets(&self, colors: Colors) -> Div {
         let start = self.how_to_start("Text Snippets", "snippets");
@@ -1219,7 +1236,7 @@ impl Render for SettingsWindow {
             Tab::Tools => {
                 sections.push(tools::list(
                     &self.settings,
-                    self.outside.history_problem(),
+                    |tool| self.outside.tool_problem(tool),
                     false,
                     colors,
                     |tool| self.shortcut.read(cx).keys(tool),
@@ -1375,6 +1392,7 @@ impl Render for SettingsWindow {
             Tab::QuickSearch => sections.push(self.quick_search(colors)),
             Tab::TextSnippets => sections.push(self.text_snippets(colors)),
             Tab::SystemMonitor => sections.push(self.system_monitor(colors)),
+            Tab::DrawOnScreen => sections.push(self.draw_on_screen(colors)),
             Tab::ScreenRuler => sections.extend(self.screen_ruler(colors, cx)),
             Tab::CopyText => sections.extend(self.copy_text(colors, cx)),
             Tab::ClipboardHistory => sections.extend(self.clipboard_history(colors, cx)),

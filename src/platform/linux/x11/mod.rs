@@ -18,13 +18,14 @@ use x11rb::{
         shm::{self, ConnectionExt as _},
         xfixes::ConnectionExt as _,
         xproto::{
-            Atom, AtomEnum, ColormapAlloc, ConnectionExt as _, CreateGCAux, CreateWindowAux,
-            EventMask, GetGeometryReply, GrabMode, GrabStatus, ImageFormat, KeyButMask, MapState,
-            Screen, VisualClass, Visualtype, Window, WindowClass,
+            Atom, AtomEnum, ColormapAlloc, ConfigureWindowAux, ConnectionExt as _, CreateGCAux,
+            CreateWindowAux, EventMask, GetGeometryReply, GrabMode, GrabStatus, ImageFormat,
+            InputFocus, KeyButMask, MapState, Screen, VisualClass, Visualtype, Window, WindowClass,
         },
     },
     resource_manager,
     rust_connection::RustConnection,
+    wrapper::ConnectionExt as _,
 };
 
 use super::{
@@ -45,6 +46,7 @@ x11rb::atom_manager! {
         _NET_FRAME_EXTENTS,
         _NET_WM_DESKTOP,
         _NET_WM_NAME,
+        _NET_WM_PID,
         _NET_WM_STATE,
         _NET_WM_STATE_ABOVE,
         _NET_WM_STATE_HIDDEN,
@@ -54,6 +56,7 @@ x11rb::atom_manager! {
         _NET_WM_USER_TIME,
         _NET_WM_WINDOW_TYPE,
         _NET_WM_WINDOW_TYPE_UTILITY,
+        _NET_WORKAREA,
         _MOTIF_WM_HINTS,
         UTF8_STRING,
         WM_DELETE_WINDOW,
@@ -66,6 +69,34 @@ pub struct X11 {
     pub screen: Screen,
     pub atoms: Atoms,
     has_shared_memory: bool,
+}
+
+/// Whether something mixes the windows of the screen, so that they can be clear.
+pub fn can_be_clear() -> bool {
+    let Ok((connection, number)) = x11rb::connect(None) else {
+        return false;
+    };
+    let owner = || {
+        let name = format!("_NET_WM_CM_S{number}");
+        let atom = connection.intern_atom(false, name.as_bytes()).ok()?;
+        let atom = atom.reply().ok()?.atom;
+        let owner = connection.get_selection_owner(atom).ok()?;
+        Some(owner.reply().ok()?.owner)
+    };
+    owner().is_some_and(|owner| owner != NONE)
+}
+
+/// The part that both have.
+fn common(one: PointRect, other: PointRect) -> Option<PointRect> {
+    let (x, y) = (one.x.max(other.x), one.y.max(other.y));
+    let width = (one.x + one.width).min(other.x + other.width) - x;
+    let height = (one.y + one.height).min(other.y + other.height) - y;
+    (width > 0.0 && height > 0.0).then_some(PointRect {
+        x,
+        y,
+        width,
+        height,
+    })
 }
 
 /// The programmer's words for what went wrong mean nothing to the user.
@@ -359,6 +390,66 @@ impl X11 {
         reply
             .and_then(|reply| Some(reply.value32()?.collect()))
             .unwrap_or_default()
+    }
+
+    /// All displays without the panels of the desktop, which tells only one area for all of them.
+    pub fn free_areas(&self) -> Vec<PointRect> {
+        let root = self.screen.root;
+        let current = self.numbers(root, self.atoms._NET_CURRENT_DESKTOP, AtomEnum::CARDINAL);
+        let at = current.first().map_or(0, |at| *at as usize * 4);
+        let all = self.numbers(root, self.atoms._NET_WORKAREA, AtomEnum::CARDINAL);
+        let free = match all.get(at..at + 4) {
+            Some(&[x, y, width, height]) if width > 0 && height > 0 => PointRect {
+                x: x.into(),
+                y: y.into(),
+                width: width.into(),
+                height: height.into(),
+            },
+            _ => self.desktop(),
+        };
+        let displays = self.displays().into_iter();
+        displays
+            // Something is wrong with an area that leaves nothing of a display.
+            .map(|display| common(display.area, free).unwrap_or(display.area))
+            .collect()
+    }
+
+    /// Puts the newest window of this process exactly there, and gives it the keyboard if wanted. No window
+    /// manager does it for a window like this. Returns false while the window can't be seen yet.
+    pub fn cover_with_newest(&self, area: PointRect, has_keyboard: bool) -> bool {
+        let own = std::process::id();
+        let children = self.connection.query_tree(self.screen.root).ok();
+        let Some(tree) = children.and_then(|cookie| cookie.reply().ok()) else {
+            return true;
+        };
+        let is_own = |window: &&Window| {
+            let kind = AtomEnum::CARDINAL;
+            self.numbers(**window, self.atoms._NET_WM_PID, kind) == [own]
+        };
+        // From the bottom to the top.
+        let Some(&window) = tree.children.iter().rev().find(is_own) else {
+            return false;
+        };
+        let look = self.connection.get_window_attributes(window).ok();
+        let look = look.and_then(|cookie| cookie.reply().ok());
+        if look.is_none_or(|look| look.map_state != MapState::VIEWABLE) {
+            return false;
+        }
+        let place = ConfigureWindowAux::new()
+            .x(area.x as i32)
+            .y(area.y as i32)
+            .width(area.width as u32)
+            .height(area.height as u32);
+        let _ = self.connection.configure_window(window, &place);
+        if has_keyboard {
+            let time = x11rb::CURRENT_TIME;
+            let _ = self
+                .connection
+                .set_input_focus(InputFocus::PARENT, window, time);
+        }
+        // Waits for the answer, because the connection ends with this.
+        let _ = self.connection.sync();
+        true
     }
 
     /// Where the visible windows are, from front to back.

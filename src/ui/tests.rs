@@ -425,7 +425,7 @@ fn the_clipboard_history_says_how_much_it_keeps(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_tool_that_can_not_work_here_has_no_switch(cx: &mut TestAppContext) {
     let (_, outside, cx) = open(cx);
-    *outside.history_problem.borrow_mut() = Some("Not possible here");
+    *outside.tool_problem.borrow_mut() = Some((Switch::ClipboardHistory, "Not possible here"));
     click(cx, "Tools");
     let tree = shown(cx);
     assert!(tree.contains("Not possible here"));

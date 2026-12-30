@@ -1160,7 +1160,7 @@ fn fill_of(background: Background) -> gpui::Background {
     }
 }
 
-pub(super) fn solid([r, g, b]: Color) -> gpui::Rgba {
+pub(in crate::ui) fn solid([r, g, b]: Color) -> gpui::Rgba {
     gpui::rgb(u32::from_be_bytes([0, r, g, b]))
 }
 
@@ -1240,7 +1240,7 @@ fn text_choice(
         .child(label)
 }
 
-fn swatch(
+pub(in crate::ui) fn swatch(
     name: &'static str,
     fill: impl Into<gpui::Background>,
     chosen: bool,

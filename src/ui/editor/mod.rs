@@ -2,7 +2,7 @@
 
 mod canvas;
 mod field;
-mod panels;
+pub(super) mod panels;
 #[cfg(test)]
 mod tests;
 

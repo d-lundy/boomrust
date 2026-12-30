@@ -21,7 +21,7 @@ use crate::{
         picture::Picture,
         ports::Open,
         search::Program,
-        settings::SettingsFile,
+        settings::{SettingsFile, Switch},
         shortcut::{Keeper, Shortcut},
         trim::Time,
         vault::{self, Key, Part},
@@ -70,8 +70,8 @@ pub trait Outside {
     fn preview(&self) -> fn(Source, &Key, u64) -> Option<Picture>;
     /// The function that opens a video. It runs on a thread of its own, together with what it returns.
     fn video(&self) -> OpenVideo;
-    /// Why a clipboard history is not possible here.
-    fn history_problem(&self) -> Option<&'static str>;
+    /// Why this tool is not possible here.
+    fn tool_problem(&self, tool: Switch) -> Option<&'static str>;
     /// Why it can't be kept after boomrust quits.
     fn save_history_problem(&self) -> Option<&'static str>;
     /// What the user has to allow for it.
@@ -213,8 +213,12 @@ impl Outside for Computer {
         }
     }
 
-    fn history_problem(&self) -> Option<&'static str> {
-        platform::clipboard_watch::problem()
+    fn tool_problem(&self, tool: Switch) -> Option<&'static str> {
+        match tool {
+            Switch::ClipboardHistory => platform::clipboard_watch::problem(),
+            Switch::DrawOnScreen => platform::drawing::problem(),
+            _ => None,
+        }
     }
 
     fn save_history_problem(&self) -> Option<&'static str> {

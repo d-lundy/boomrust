@@ -18,6 +18,7 @@ fn describe(tool: Switch) -> (&'static str, &'static str) {
         Switch::ColorPicker => ("Copy any color on the screen", icons::PIPETTE),
         Switch::QuickSearch => ("Start programs, or calculate", icons::ROCKET),
         Switch::TextSnippets => ("Copy texts that you need often", icons::SNIPPET),
+        Switch::DrawOnScreen => ("Arrows, lines and numbers over everything", icons::DRAW),
         Switch::SystemMonitor => ("See how busy the computer is", icons::ACTIVITY),
         Switch::ScreenRuler => ("Measure anything on the screen", icons::RULER),
         Switch::CopyText => ("Copy text from the screen", icons::SCAN_TEXT),
@@ -32,19 +33,19 @@ fn describe(tool: Switch) -> (&'static str, &'static str) {
     }
 }
 
-/// With `is_wide`, there are several next to each other. `no_history` says why the clipboard history
-/// can't work here. `keys` are those of a tool, if it has some, and `set` gets the tool and whether it
+/// With `is_wide`, there are several next to each other. `problem` says why a tool can't work
+/// here. `keys` are those of a tool, if it has some, and `set` gets the tool and whether it
 /// should be on.
 pub fn list<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static>(
     settings: &Settings,
-    no_history: Option<&'static str>,
+    problem: impl Fn(Switch) -> Option<&'static str>,
     is_wide: bool,
     colors: Colors,
     keys: impl Fn(Switch) -> Option<String>,
     set: impl Fn(Switch, bool) -> F,
 ) -> Div {
     let row = |tool: Switch| -> AnyElement {
-        let problem = no_history.filter(|_| tool == Switch::ClipboardHistory);
+        let problem = problem(tool);
         let on = settings.is_on(tool) && problem.is_none();
         let (note, shape) = describe(tool);
         let name = tool.tool_name();

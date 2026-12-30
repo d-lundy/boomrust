@@ -59,6 +59,8 @@ pub enum Command {
     Snippets,
     /// Shows what the computer is busy with.
     Monitor,
+    /// Draws on the screen, or ends it.
+    Draw,
     /// Shows what was copied before.
     History,
     /// Shows the last captures.
@@ -110,6 +112,8 @@ struct State {
     recorded: Option<u64>,
     /// Whether a page is being captured while the user scrolls.
     scrolls: bool,
+    /// Whether the user draws on the screen.
+    draws: bool,
     /// While the computer is kept awake.
     awake: Option<Awake>,
     /// While a timer runs.
@@ -227,6 +231,11 @@ fn entries(state: &State) -> Vec<Entry> {
     } else {
         "_Capture"
     };
+    let draw = if state.draws {
+        "Stop _Drawing"
+    } else {
+        "_Draw on Screen"
+    };
     let lengths = [
         (Length::Hour, "_1 Hour"),
         (Length::TwoHours, "_2 Hours"),
@@ -265,6 +274,7 @@ fn entries(state: &State) -> Vec<Entry> {
         quick_search,
         text_snippets,
         system_monitor,
+        draw_on_screen,
         file_check,
         timer: has_timer,
         keep_awake,
@@ -302,6 +312,7 @@ fn entries(state: &State) -> Vec<Entry> {
         Entry::new("Pic_k a Color", Command::PickColor).shown(color_picker),
         Entry::new("Con_vert Pictures…", Command::Convert).shown(convert_pictures),
         Entry::new("Copy Te_xt from Screen", Command::CopyText).shown(copy_text),
+        Entry::new(draw, Command::Draw).shown(draw_on_screen),
         Entry::new("Check _a File…", Command::Check).shown(file_check),
         Entry::menu(awake_title, awake).shown(keep_awake),
         Entry::new("Open _Ports", Command::Ports).shown(port_finder),
@@ -634,6 +645,11 @@ impl Tray {
         });
     }
 
+    /// The line that starts drawing also ends it.
+    pub fn show_drawing(&self, is_on: bool) {
+        self.change(|state| state.draws = is_on);
+    }
+
     /// While a page is captured, the line for captures finishes that.
     pub fn show_scrolling(&self, scrolls: bool) {
         self.change(|state| state.scrolls = scrolls);
@@ -787,6 +803,7 @@ mod tests {
         quick_search: true,
         text_snippets: true,
         system_monitor: true,
+        draw_on_screen: true,
         file_check: true,
         timer: true,
         keep_awake: true,
@@ -810,7 +827,8 @@ mod tests {
             system_monitor,
             file_check,
             timer,
-        ]: [bool; 15]|
+            draw_on_screen,
+        ]: [bool; 16]|
          -> Vec<String> {
             let state = State {
                 tools: Tools {
@@ -828,6 +846,7 @@ mod tests {
                     quick_search,
                     text_snippets,
                     system_monitor,
+                    draw_on_screen,
                     file_check,
                     timer,
                 },
@@ -842,13 +861,13 @@ mod tests {
             shown.map(|entry| entry.title.replace('_', "")).collect()
         };
         assert_eq!(
-            shown([false; 15]),
+            shown([false; 16]),
             ["Tools…", "Settings…", "", "Quit boomrust"]
         );
         assert_eq!(
             shown([
                 false, true, false, false, false, false, false, false, false, false, false, false,
-                false, false, false
+                false, false, false, false
             ]),
             [
                 "Record",
@@ -865,7 +884,7 @@ mod tests {
         assert_eq!(
             shown([
                 false, false, true, true, true, true, true, true, true, true, true, true, true,
-                true, true
+                true, true, true
             ]),
             [
                 "Change Copied Text",
@@ -873,6 +892,7 @@ mod tests {
                 "Pick a Color",
                 "Convert Pictures…",
                 "Copy Text from Screen",
+                "Draw on Screen",
                 "Check a File…",
                 "Keep Awake",
                 "Open Ports",
@@ -894,11 +914,11 @@ mod tests {
         assert!(
             !shown([
                 true, false, false, false, false, false, false, false, false, false, false, false,
-                false, false, false
+                false, false, false, false
             ])
             .contains(&"Record".into())
         );
-        assert_eq!(shown([true; 15]).len(), 27);
+        assert_eq!(shown([true; 16]).len(), 28);
     }
 
     #[test]

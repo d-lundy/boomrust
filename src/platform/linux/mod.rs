@@ -11,6 +11,7 @@ pub mod clipboard_watch;
 pub mod delegate;
 pub mod desktop_keys;
 pub mod dialog;
+pub mod drawing;
 mod events;
 mod gstreamer;
 mod identity;

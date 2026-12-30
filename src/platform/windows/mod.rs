@@ -8,6 +8,7 @@ pub mod clipboard_watch;
 pub mod console;
 pub mod delegate;
 pub mod dialog;
+pub mod drawing;
 #[doc(hidden)]
 pub mod events;
 pub mod first_frame;

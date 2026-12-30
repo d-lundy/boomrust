@@ -408,6 +408,37 @@ fn trim_like_a_person(desktop: &Desktop, program: &Program, video: &Path) {
     println!("ok: the window cuts off the first {from:.1} s and keeps the old video");
 }
 
+/// Draws a line before the recording and one while it runs.
+fn drawing_is_recorded(desktop: &Desktop, program: &Program) {
+    if has_wayland() && !wayland::has_layers() {
+        return;
+    }
+    let _compositor = Compositor::start();
+    start_drawing(desktop, program);
+    desktop.drag((300, 250), (600, 250));
+    wait_until("the line", || is_red(desktop, (450, 250)));
+    begin(desktop, program);
+    wait_until("the recording", || is_running(program.folder.path()));
+    sleep(Duration::from_secs(2));
+    desktop.drag((300, 350), (600, 350));
+    wait_until("the second line", || is_red(desktop, (450, 350)));
+    sleep(Duration::from_secs(2));
+    stop(program);
+    wait_for_end(program);
+    program.run(&["draw"]);
+    wait_for_end_of_drawing(desktop, program);
+    let frames = frames(&take_video(program), SIZE);
+    let is_drawn = |frame: &[u8], y: usize| {
+        let n = ((y - 160) * SIZE.0 + 450 - 240) * 3;
+        let mut parts = frame[n..n + 3].iter().zip(RED);
+        parts.all(|(seen, real)| seen.abs_diff(real) < 12)
+    };
+    let (early, last) = (&frames[frames.len() / 5], &frames[frames.len() - 1]);
+    assert!(is_drawn(early, 250) && !is_drawn(early, 350));
+    assert!(is_drawn(last, 250) && is_drawn(last, 350));
+    println!("ok: a recording shows what is drawn, before it and while it runs");
+}
+
 pub fn test(desktop: &Desktop, program: &mut Program) {
     without_encoder(program);
     if is_kde_5() {
@@ -455,6 +486,7 @@ pub fn test(desktop: &Desktop, program: &mut Program) {
     wait_until("the free screen", || desktop.is_free());
 
     frame::test(desktop, program);
+    drawing_is_recorded(desktop, program);
 
     // At once, before there is much.
     begin(desktop, program);

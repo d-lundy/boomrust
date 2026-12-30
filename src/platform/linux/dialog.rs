@@ -12,7 +12,7 @@ use std::{
 use zbus::Variant;
 
 use super::{
-    MainThread,
+    MainThread, app,
     bus::{self, Answer, Options},
     events, notice, system,
 };
@@ -29,6 +29,8 @@ pub fn is_open() -> bool {
 }
 
 fn while_open<R>(run: impl FnOnce() -> R) -> R {
+    // It would cover the dialog.
+    app::end_drawing();
     OPEN.set(OPEN.get() + 1);
     let result = run();
     OPEN.set(OPEN.get() - 1);

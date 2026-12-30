@@ -34,6 +34,8 @@ pub enum Request {
     Snippets,
     /// Show what the computer is busy with.
     Monitor,
+    /// Starts drawing on the screen, or ends it.
+    Draw,
     /// Show the last captures.
     Recent,
     Settings,
@@ -68,6 +70,7 @@ boomrust convert             save pictures in another format or size
 boomrust search              find a program and start it, or calculate
 boomrust snippets            copy a text that you saved
 boomrust monitor             show what the computer is busy with
+boomrust draw                draw on the screen, or stop drawing
 boomrust check               see if a download is the right file
 boomrust awake               keep the computer awake, or stop it
 boomrust awake 1h            ... for 1 hour, also 2h, 18:00, on and off
@@ -101,6 +104,7 @@ boomrust convert             save pictures in another format or size
 boomrust search              find a program and start it, or calculate
 boomrust snippets            copy a text that you saved
 boomrust monitor             show what the computer is busy with
+boomrust draw                draw on the screen, or stop drawing
 boomrust check               see if a download is the right file
 boomrust awake               keep the computer awake, or stop it
 boomrust awake 1h            ... for 1 hour, also 2h, 18:00, on and off
@@ -131,6 +135,7 @@ pub fn parse(arguments: &[String], folder: &Path) -> Result<Request, String> {
         ["search"] => Ok(Request::Search),
         ["snippets"] => Ok(Request::Snippets),
         ["monitor"] => Ok(Request::Monitor),
+        ["draw"] => Ok(Request::Draw),
         ["recent"] => Ok(Request::Recent),
         ["settings"] => Ok(Request::Settings),
         ["record"] => Ok(Request::Capture(Then::Record)),
@@ -195,6 +200,7 @@ impl Request {
             Self::Search => Some(Switch::QuickSearch),
             Self::Snippets => Some(Switch::TextSnippets),
             Self::Monitor => Some(Switch::SystemMonitor),
+            Self::Draw => Some(Switch::DrawOnScreen),
             Self::Settings => None,
             #[cfg(target_os = "linux")]
             Self::Quit => None,
@@ -222,6 +228,7 @@ impl Request {
             Self::Search => "search".into(),
             Self::Snippets => "snippets".into(),
             Self::Monitor => "monitor".into(),
+            Self::Draw => "draw".into(),
             Self::Recent => "recent".into(),
             Self::Settings => "settings".into(),
             #[cfg(target_os = "linux")]
@@ -248,6 +255,7 @@ impl Request {
             ("search", "") => Self::Search,
             ("snippets", "") => Self::Snippets,
             ("monitor", "") => Self::Monitor,
+            ("draw", "") => Self::Draw,
             ("recent", "") => Self::Recent,
             ("settings", "") => Self::Settings,
             #[cfg(target_os = "linux")]
@@ -305,6 +313,8 @@ mod tests {
         assert_eq!(ask("recent"), Ok(Request::Recent));
         assert_eq!(Request::from_line("recent"), Some(Request::Recent));
         assert_eq!(ask("settings"), Ok(Request::Settings));
+        assert_eq!(ask("draw"), Ok(Request::Draw));
+        assert_eq!(Request::from_line("draw"), Some(Request::Draw));
         assert_eq!(ask("a.png"), Ok(Request::Edit("/here/a.png".into())));
         assert_eq!(ask("/b/a.png"), Ok(Request::Edit("/b/a.png".into())));
         assert_eq!(ask("-- -a.png"), Ok(Request::Edit("/here/-a.png".into())));

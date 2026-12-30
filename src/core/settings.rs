@@ -93,6 +93,7 @@ pub struct Settings {
     pub search_shortcut: Option<Shortcut>,
     pub snippets_shortcut: Option<Shortcut>,
     pub monitor_shortcut: Option<Shortcut>,
+    pub draw_shortcut: Option<Shortcut>,
     /// What the main shortcut does with a selection.
     pub then: Then,
     /// Seconds to wait after a shortcut.
@@ -133,6 +134,7 @@ pub struct Settings {
     pub quick_search: bool,
     pub text_snippets: bool,
     pub system_monitor: bool,
+    pub draw_on_screen: bool,
     pub file_check: bool,
     pub timer: bool,
     pub keep_awake: bool,
@@ -188,6 +190,7 @@ impl Default for Settings {
             search_shortcut: None,
             snippets_shortcut: None,
             monitor_shortcut: None,
+            draw_shortcut: None,
             then: Then::Choose,
             delay: 0,
             highlight_windows: true,
@@ -216,6 +219,7 @@ impl Default for Settings {
             quick_search: false,
             text_snippets: false,
             system_monitor: false,
+            draw_on_screen: false,
             file_check: false,
             timer: false,
             keep_awake: false,
@@ -344,17 +348,19 @@ pub enum Switch {
     QuickSearch,
     TextSnippets,
     SystemMonitor,
+    DrawOnScreen,
 }
 
 impl Switch {
     /// The tools, in the order in which the user sees them: by name, so that none comes first for being
     /// more important.
-    pub const TOOLS: [Self; 15] = [
+    pub const TOOLS: [Self; 16] = [
         Self::ChangeText,
         Self::ClipboardHistory,
         Self::ColorPicker,
         Self::ConvertPictures,
         Self::CopyText,
+        Self::DrawOnScreen,
         Self::FileCheck,
         Self::KeepAwake,
         Self::PortFinder,
@@ -367,7 +373,7 @@ impl Switch {
         Self::Timer,
     ];
 
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 33] = [
         Self::HighlightWindows,
         Self::Magnifier,
         Self::Pointer,
@@ -400,6 +406,7 @@ impl Switch {
         Self::QuickSearch,
         Self::TextSnippets,
         Self::SystemMonitor,
+        Self::DrawOnScreen,
     ];
 
     /// What the user reads. Only the tools have a name.
@@ -420,6 +427,7 @@ impl Switch {
             Self::QuickSearch => "Quick Search",
             Self::TextSnippets => "Text Snippets",
             Self::SystemMonitor => "System Monitor",
+            Self::DrawOnScreen => "Draw on Screen",
             _ => "",
         }
     }
@@ -451,6 +459,7 @@ impl Switch {
             Self::QuickSearch => ("toolbox", "quick_search"),
             Self::TextSnippets => ("toolbox", "text_snippets"),
             Self::SystemMonitor => ("toolbox", "system_monitor"),
+            Self::DrawOnScreen => ("toolbox", "draw_on_screen"),
             Self::FileCheck => ("toolbox", "file_check"),
             Self::Timer => ("toolbox", "timer"),
             Self::KeepAwake => ("toolbox", "keep_awake"),
@@ -484,6 +493,7 @@ pub struct Tools {
     pub quick_search: bool,
     pub text_snippets: bool,
     pub system_monitor: bool,
+    pub draw_on_screen: bool,
 }
 
 impl Tools {
@@ -500,6 +510,7 @@ impl Tools {
             || self.quick_search
             || self.text_snippets
             || self.system_monitor
+            || self.draw_on_screen
     }
 
     /// Whether one is on that looks at the screen.
@@ -531,6 +542,7 @@ pub(super) const SHORTCUT_KEYS: [&str; Purpose::COUNT] = [
     "search_shortcut",
     "snippets_shortcut",
     "monitor_shortcut",
+    "draw_shortcut",
 ];
 
 impl Settings {
@@ -559,6 +571,7 @@ impl Settings {
             Switch::QuickSearch => self.quick_search,
             Switch::TextSnippets => self.text_snippets,
             Switch::SystemMonitor => self.system_monitor,
+            Switch::DrawOnScreen => self.draw_on_screen,
             Switch::FileCheck => self.file_check,
             Switch::Timer => self.timer,
             Switch::KeepAwake => self.keep_awake,
@@ -596,6 +609,7 @@ impl Settings {
             Switch::QuickSearch => &mut self.quick_search,
             Switch::TextSnippets => &mut self.text_snippets,
             Switch::SystemMonitor => &mut self.system_monitor,
+            Switch::DrawOnScreen => &mut self.draw_on_screen,
             Switch::FileCheck => &mut self.file_check,
             Switch::Timer => &mut self.timer,
             Switch::KeepAwake => &mut self.keep_awake,
@@ -648,6 +662,7 @@ impl Settings {
             Purpose::Search => self.search_shortcut,
             Purpose::Snippets => self.snippets_shortcut,
             Purpose::Monitor => self.monitor_shortcut,
+            Purpose::Draw => self.draw_shortcut,
         }
     }
 
@@ -673,7 +688,7 @@ impl Settings {
             | Purpose::Convert
             | Purpose::Search
             | Purpose::Snippets => return None,
-            Purpose::Monitor => return None,
+            Purpose::Monitor | Purpose::Draw => return None,
         })
     }
 
@@ -703,6 +718,7 @@ impl Settings {
             quick_search: self.quick_search,
             text_snippets: self.text_snippets,
             system_monitor: self.system_monitor,
+            draw_on_screen: self.draw_on_screen,
         }
     }
 
@@ -742,6 +758,7 @@ impl Settings {
             Change::Shortcut(Purpose::Search, shortcut) => self.search_shortcut = *shortcut,
             Change::Shortcut(Purpose::Snippets, shortcut) => self.snippets_shortcut = *shortcut,
             Change::Shortcut(Purpose::Monitor, shortcut) => self.monitor_shortcut = *shortcut,
+            Change::Shortcut(Purpose::Draw, shortcut) => self.draw_shortcut = *shortcut,
             Change::Then(then) => self.then = *then,
             Change::Delay(seconds) => self.delay = *seconds,
             Change::Amount(amount, new) => *self.amount_mut(*amount) = *new,
@@ -792,6 +809,7 @@ impl Settings {
             (SHORTCUT_KEYS[11], &mut settings.search_shortcut),
             (SHORTCUT_KEYS[12], &mut settings.snippets_shortcut),
             (SHORTCUT_KEYS[13], &mut settings.monitor_shortcut),
+            (SHORTCUT_KEYS[14], &mut settings.draw_shortcut),
         ] {
             let get = |item: &Item| match item.as_str()? {
                 "" => Some(None),
@@ -1392,6 +1410,7 @@ mod tests {
             (Switch::QuickSearch, Purpose::Search, "search"),
             (Switch::TextSnippets, Purpose::Snippets, "snippets"),
             (Switch::SystemMonitor, Purpose::Monitor, "monitor"),
+            (Switch::DrawOnScreen, Purpose::Draw, "draw"),
         ] {
             let off = format!(
                 "{key}_shortcut = \"ctrl+alt+g\"\n[toolbox]\nscreenshots = false\nrecording = false\n"

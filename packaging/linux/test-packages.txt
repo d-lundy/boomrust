@@ -16,6 +16,7 @@ kwin-wayland
 libglib2.0-bin
 mesa-vulkan-drivers
 openbox
+picom
 pipewire
 pipewire-pulse
 plasma-workspace

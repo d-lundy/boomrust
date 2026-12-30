@@ -18,7 +18,7 @@ use super::{
     MainThread,
     capture::{self, Display, Shot},
     capture_screen::{CaptureScreen, Options, Outcome},
-    clipboard, dialog,
+    clipboard, dialog, drawing,
     events::{self, main_thread},
     keyboard,
     link::{self, WindowLink},
@@ -303,6 +303,9 @@ fn use_tools(settings: &Settings) -> Vec<(Purpose, String)> {
     if !tools.recording {
         stop_recording(false);
     }
+    if !tools.draw_on_screen {
+        end_drawing();
+    }
     refused.unwrap_or_default()
 }
 
@@ -362,6 +365,7 @@ fn answer(request: Request) {
         Request::Search => show_tool("search"),
         Request::Snippets => show_tool("snippets"),
         Request::Monitor => show_tool("monitor"),
+        Request::Draw => draw(),
         Request::Recent => show_history(Source::Recent),
         Request::Trim(path) => trim(path),
         Request::Edit(path) => {
@@ -459,6 +463,7 @@ fn run_command_now(command: Command) {
         Command::Search => show_tool("search"),
         Command::Snippets => show_tool("snippets"),
         Command::Monitor => show_tool("monitor"),
+        Command::Draw => draw(),
         Command::Recent => show_history(Source::Recent),
         Command::Trim => trim(None),
         Command::CopyColor(at) => {
@@ -739,6 +744,7 @@ fn shortcut_pressed(id: i32) {
                     Purpose::Search => show_tool("search"),
                     Purpose::Snippets => show_tool("snippets"),
                     Purpose::Monitor => show_tool("monitor"),
+                    Purpose::Draw => draw(),
                     _ => show_history(Source::Copied),
                 };
             };
@@ -790,6 +796,7 @@ fn trim(path: Option<PathBuf>) {
 }
 
 fn open_window(kind: &'static str) -> Option<WindowLink> {
+    end_drawing();
     let start = kind;
     let (kind, wish) = match kind {
         "tools" => ("settings", ToWindow::ShowTools),
@@ -825,7 +832,12 @@ fn open_window(kind: &'static str) -> Option<WindowLink> {
     }
     match link::open(start, HANDLER) {
         Ok(window) => {
-            with_app(|app| app.windows.push((window.clone(), kind)));
+            with_app(|app| {
+                app.windows.push((window.clone(), kind));
+                if kind == "draw" {
+                    app.tray.show_drawing(true);
+                }
+            });
             if kind == "settings" {
                 window.send(&ToWindow::Update(updates::stage()));
             }
@@ -850,6 +862,7 @@ fn prepare_editor() {
 }
 
 fn open_editor(ready: Option<WindowLink>, picture: Picture) {
+    end_drawing();
     timing::mark("editor requested");
     match ready.map_or_else(|| link::open("editor", HANDLER), Ok) {
         Ok(window) => {
@@ -990,7 +1003,9 @@ fn window_closed(id: u32, well: bool) {
         let Some(at) = app.windows.iter().position(|(window, _)| window.id == id) else {
             return false;
         };
-        app.windows.remove(at);
+        if app.windows.remove(at).1 == "draw" {
+            app.tray.show_drawing(false);
+        }
         // It may have closed while waiting for a key.
         app.shortcuts.resume(id);
         true
@@ -1033,6 +1048,33 @@ fn show_history(source: Source) {
     {
         window.send_history(key, entries);
     }
+}
+
+/// Starts drawing on the screen, or ends it. So the line of the menu, the shortcut and the command are all a way
+/// out, also when the window for drawing doesn't listen to the keyboard.
+fn draw() {
+    if end_drawing() {
+        return;
+    }
+    if let Some(problem) = drawing::problem_now() {
+        return say("You can't draw on the screen here", format!("{problem}."));
+    }
+    show_tool("draw");
+}
+
+/// Takes the drawing away, if there is one. Everything that boomrust shows would be below it, so this comes
+/// before each window and dialog.
+pub fn end_drawing() -> bool {
+    let window = with_app(|app| {
+        let at = app.windows.iter().position(|(_, kind)| *kind == "draw")?;
+        app.tray.show_drawing(false);
+        Some(app.windows.remove(at).0)
+    });
+    let window = window.flatten();
+    if let Some(window) = &window {
+        window.end();
+    }
+    window.is_some()
 }
 
 /// Shows the window of a tool that finds everything it needs itself.

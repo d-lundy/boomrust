@@ -47,10 +47,11 @@ use windows::{
             },
             WindowsAndMessaging::{
                 BM_CLICK, DispatchMessageW, FindWindowExW, GetClassNameW, GetClientRect,
-                GetWindowTextW, IsWindow, IsWindowVisible, MSG, PM_REMOVE, PeekMessageW,
+                GetSystemMetrics, GetWindowTextW, GetWindowThreadProcessId, IsWindow,
+                IsWindowVisible, MSG, PM_REMOVE, PeekMessageW, SM_CXSCREEN, SM_CYSCREEN,
                 SendMessageW, TranslateMessage, WM_CLOSE, WM_DISPLAYCHANGE, WM_KEYDOWN, WM_KEYUP,
                 WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN,
-                WM_SYSKEYDOWN, WM_SYSKEYUP,
+                WM_SYSKEYDOWN, WM_SYSKEYUP, WindowFromPoint,
             },
         },
     },
@@ -58,6 +59,20 @@ use windows::{
 };
 
 const SIZE: (i32, i32) = (1400, 840);
+
+/// The process that gets a click in the middle of the screen.
+fn window_owner() -> u32 {
+    let mut owner = 0;
+    // SAFETY: no memory is involved but the number, which outlives the call.
+    unsafe {
+        let middle = POINT {
+            x: GetSystemMetrics(SM_CXSCREEN) / 2,
+            y: GetSystemMetrics(SM_CYSCREEN) / 2,
+        };
+        GetWindowThreadProcessId(WindowFromPoint(middle), Some(&mut owner));
+    }
+    owner
+}
 
 fn text_now() -> Option<String> {
     match clipboard::copied() {
@@ -115,6 +130,9 @@ pub fn main() {
             Some(&|text| again(|| copy_secret(text))),
         );
         super::tools::port_finder(env!("CARGO_BIN_EXE_boomrust"), text_now);
+        super::tools::draw_on_screen(env!("CARGO_BIN_EXE_boomrust"), |number| {
+            window_owner() == number
+        });
         super::tools::saved_history(
             env!("CARGO_BIN_EXE_boomrust"),
             |text| again(|| clipboard::copy_text(text)),
