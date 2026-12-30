@@ -30,6 +30,7 @@ These need a person at the Mac. Do all of it before a release, and the part that
 - [ ] Share your screen in a call and draw. The others see it. Record an area while you draw: the video shows it.
 - [ ] While you draw, pull out the cable of the second display. The drawing ends, and everything can be clicked.
 - [ ] Turn on Change Text. Copy a few lines from a mail and choose **Change Copied Text** in the menu. Go through the list with the arrow keys: the new text is next to it. Press `Return` and paste it. Give it a shortcut, and do the same with that.
+- [ ] Choose **Compare with another text** there. Copy a changed version of the text in another app and come back: both are next to each other, and the different words are marked. Go through them with the arrow keys.
 - [ ] Leave that window open, copy something else in another app, and come back: it has the new text. Copy a password in your password manager and come back: the window says that there is no text.
 - [ ] Turn on Convert Pictures, and choose **Convert Pictures** in the menu. Drop a few photos from the file manager on the window, also one that is turned by the camera. Choose WebP and 1920, and press **Convert**. The new files are next to the old ones, upright, with the right colors. Choose more with **Add Pictures…**.
 - [ ] Turn on File Check, and choose **Check a File…** in the menu. Drop a file of several gigabytes: the window shows how far it is, and Esc still closes it at once. Paste the sum from its web page: it is the same. Change one letter: it is different.

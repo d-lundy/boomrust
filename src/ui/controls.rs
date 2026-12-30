@@ -9,10 +9,10 @@ use accesskit::{Live, Node};
 use boomdesign::Palette;
 use gpui::{
     AccessibleAction, AnyElement, App, Background, BoxShadow, Canvas, Context, Div, ElementId,
-    FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
-    ObjectFit, Render, RenderImage, Role, SharedString, Stateful, StyleRefinement, Toggled, Window,
-    WindowAppearance, WindowControlArea, canvas, deferred, div, linear_color_stop, linear_gradient,
-    prelude::*, px, rgb, rgba,
+    FocusHandle, FontWeight, HighlightStyle, Hsla, IntoElement, KeyDownEvent, MouseButton,
+    MouseDownEvent, ObjectFit, Render, RenderImage, Role, SharedString, Stateful, StyleRefinement,
+    Toggled, Window, WindowAppearance, WindowControlArea, canvas, deferred, div, linear_color_stop,
+    linear_gradient, prelude::*, px, rgb, rgba,
 };
 
 use crate::core::words;
@@ -127,6 +127,27 @@ impl Colors {
             true => self.selected,
             false => self.control,
         }
+    }
+
+    /// How a part of a text looks that is different, and what is behind its whole line.
+    pub fn difference(&self, color: Hsla) -> (HighlightStyle, Hsla) {
+        let part = match self.is_theme {
+            // It has no lighter kind of a color.
+            true => HighlightStyle {
+                background_color: Some(self.selected),
+                color: Some(self.on_selected),
+                ..HighlightStyle::default()
+            },
+            false => HighlightStyle {
+                background_color: Some(color.opacity(0.28)),
+                ..HighlightStyle::default()
+            },
+        };
+        let line = match self.is_theme {
+            true => self.list,
+            false => color.opacity(0.08),
+        };
+        (part, line)
     }
 
     /// The colors for what lies on `marked`, if `is_marked`. Whatever is marked there once more is the other

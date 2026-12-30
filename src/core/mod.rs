@@ -8,6 +8,7 @@ pub mod checksum;
 pub mod clip;
 pub mod color;
 pub mod command;
+pub mod compare;
 pub mod convert;
 pub mod design;
 pub mod desktop_entry;
