@@ -53,6 +53,8 @@ pub enum Wish {
 /// From the capture screen to the tray.
 #[derive(Clone, Debug, PartialEq)]
 pub enum News {
+    /// It covers the displays now.
+    Open,
     /// Something is selected, so an editor may be needed soon.
     Selected,
     SettingsChanged,
@@ -107,6 +109,7 @@ pub fn parse_place(text: &str) -> Option<(PointRect, f64)> {
 impl News {
     pub fn to_line(&self) -> String {
         match self {
+            Self::Open => "open".into(),
             Self::Selected => "selected".into(),
             Self::SettingsChanged => "settings-changed".into(),
             Self::Color(color) => format!("color {}", color_text(*color)),
@@ -125,6 +128,7 @@ impl News {
 
     pub fn from_line(line: &str) -> Option<Self> {
         Some(match line.split_once(' ').unwrap_or((line, "")) {
+            ("open", "") => Self::Open,
             ("selected", "") => Self::Selected,
             ("settings-changed", "") => Self::SettingsChanged,
             ("color", color) => Self::Color(settings::color(color)?),
@@ -175,6 +179,7 @@ fn select(then: Then) -> Result<(), String> {
     loop {
         stage.open(&mut screens)?;
         timing::mark("window sent");
+        say(&News::Open);
         let (at, outcome) = decide(&mut *stage, &mut screens)?;
         stage.close();
         timing::mark("closed");
@@ -388,6 +393,7 @@ mod tests {
     #[test]
     fn short_news_survive_and_wrong_ones_are_ignored() {
         for news in [
+            News::Open,
             News::Selected,
             News::SettingsChanged,
             News::Color([1, 2, 255]),

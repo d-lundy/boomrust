@@ -84,6 +84,9 @@ pub enum ToWindow {
     History,
     /// The tool of this window was turned off.
     Close,
+    /// Go away for a moment, because something else needs the keyboard, and come back.
+    Rest,
+    Resume,
     /// Why something could not be done with an entry.
     HistoryRefused(String),
 }
@@ -189,6 +192,8 @@ impl ToWindow {
             Self::ShowTools => "show-tools".into(),
             Self::History => "history".into(),
             Self::Close => "close".into(),
+            Self::Rest => "rest".into(),
+            Self::Resume => "resume".into(),
             Self::HistoryRefused(reason) => format!("history-refused {}", escape(reason)),
             Self::ShortcutFailed(purpose, reason) => {
                 format!("shortcut-failed {} {}", purpose.key(), escape(reason))
@@ -213,6 +218,8 @@ impl ToWindow {
             ("show-tools", "") => Self::ShowTools,
             ("history", "") => Self::History,
             ("close", "") => Self::Close,
+            ("rest", "") => Self::Rest,
+            ("resume", "") => Self::Resume,
             ("history-refused", reason) => Self::HistoryRefused(unescape(reason)),
             ("shortcut-failed", rest) => {
                 let (purpose, reason) = split(rest);
@@ -356,6 +363,8 @@ mod tests {
             ToWindow::ShowTools,
             ToWindow::History,
             ToWindow::Close,
+            ToWindow::Rest,
+            ToWindow::Resume,
             ToWindow::HistoryRefused("No\nroom.".into()),
             ToWindow::Open("/a \\n\nb.png".into()),
         ] {

@@ -1,13 +1,14 @@
 //! Drawing over everything on the screen. Each display has a see-through window, and all of them show the
 //! same drawing.
 
-use std::sync::Arc;
+use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use gpui::{
-    App, AsyncApp, Bounds, Context, CursorStyle, Div, Entity, FocusHandle, LineCap, LineJoin,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Path, PathBuilder, PathStyle,
-    Pixels, Role, Stateful, StrokeOptions, WeakEntity, Window, WindowBackgroundAppearance,
-    WindowBounds, WindowKind, WindowOptions, canvas, div, point, prelude::*, px,
+    AnyWindowHandle, App, AsyncApp, Bounds, Context, CursorStyle, Div, Entity, FocusHandle,
+    LineCap, LineJoin, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Path,
+    PathBuilder, PathStyle, Pixels, QuitMode, Role, Stateful, StrokeOptions, WeakEntity, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, canvas, div, point,
+    prelude::*, px,
 };
 
 use super::{
@@ -524,64 +525,89 @@ fn on_a_layer() -> gpui::layer_shell::LayerShellOptions {
     }
 }
 
-/// Opens a window on each display.
+/// Opens a window on each display. It ends when boomrust says so, and also when boomrust is gone.
 pub fn open(cx: &mut App) {
     let board = cx.new(|_| Board::new());
     super::come_to_front(cx);
-    listen_to_menu(cx);
-    let all = windows(cx);
-    cx.spawn(async move |cx| {
-        for (at, mut options) in all.into_iter().enumerate() {
-            // The one with the keyboard. Its keys count for all.
-            options.focus = at == 0;
-            let board = board.clone();
-            #[cfg(windows)]
-            let next = platform::first_frame::NextWindow::hide();
-            let opening = cx.update(|cx| {
-                cx.open_window(options, move |window, cx| {
-                    cx.new(|cx| DrawWindow::new(board, at, window, cx))
-                })
-            });
-            let window = match opening.await {
-                Ok(window) => window,
-                Err(error) => {
-                    eprintln!("The window could not be opened: {error}");
-                    // Some displays with a window and some without would only confuse.
-                    return fail("You can't draw on the screen now", ADVICE, cx);
-                }
-            };
-            #[cfg(windows)]
-            next.show();
-            platform::drawing::settle(platform::main_thread(), at);
-            press_keys(at, window.into(), cx).await;
+    // They may all be gone for a while.
+    cx.set_quit_mode(QuitMode::Explicit);
+    let is_resting = Rc::new(Cell::new(false));
+    let rests = is_resting.clone();
+    cx.on_window_closed(move |cx, _| {
+        if !rests.get() && cx.windows().is_empty() {
+            cx.quit();
         }
     })
     .detach();
+    let places = displays(cx);
+    cx.spawn(async move |cx| {
+        let Some(mut windows) = show_all(&board, cx).await else {
+            return;
+        };
+        #[cfg(debug_assertions)]
+        if let Some(first) = windows.first() {
+            super::press_keys(*first, cx).await;
+        }
+        loop {
+            let news = cx.background_executor().spawn(async { next_news() });
+            match news.await {
+                None | Some(News::Message(ToWindow::Close)) => break,
+                Some(News::Message(ToWindow::Rest)) => {
+                    is_resting.set(true);
+                    for window in windows.drain(..) {
+                        let _ = window.update(cx, |_, window, _| window.remove_window());
+                    }
+                }
+                Some(News::Message(ToWindow::Resume)) if is_resting.get() => {
+                    // What is drawn belongs to the displays from before.
+                    if cx.update(|cx| displays(cx)) != places {
+                        break;
+                    }
+                    let Some(again) = show_all(&board, cx).await else {
+                        return;
+                    };
+                    windows = again;
+                    is_resting.set(false);
+                }
+                Some(_) => {}
+            }
+        }
+        cx.update(|cx| cx.quit());
+    })
+    .detach();
+}
+
+/// `None` if that is not possible, and then the user knows it already.
+async fn show_all(board: &Entity<Board>, cx: &mut AsyncApp) -> Option<Vec<AnyWindowHandle>> {
+    let mut open = Vec::new();
+    for (at, mut options) in cx.update(|cx| windows(cx)).into_iter().enumerate() {
+        // The one with the keyboard. Its keys count for all.
+        options.focus = at == 0;
+        let board = board.clone();
+        #[cfg(windows)]
+        let next = platform::first_frame::NextWindow::hide();
+        let opening = cx.update(|cx| {
+            cx.open_window(options, move |window, cx| {
+                cx.new(|cx| DrawWindow::new(board, at, window, cx))
+            })
+        });
+        match opening.await {
+            Ok(window) => open.push(window.into()),
+            Err(error) => {
+                eprintln!("The window could not be opened: {error}");
+                // Some displays with a window and some without would only confuse.
+                fail("You can't draw on the screen now", ADVICE, cx);
+                return None;
+            }
+        }
+        #[cfg(windows)]
+        next.show();
+        platform::drawing::settle(platform::main_thread(), at);
+    }
+    Some(open)
 }
 
 const ADVICE: &str = "The window for it could not be opened. Try again.";
-
-async fn press_keys(at: usize, window: gpui::AnyWindowHandle, cx: &mut AsyncApp) {
-    #[cfg(debug_assertions)]
-    if at == 0 {
-        super::press_keys(window, cx).await;
-    }
-    #[cfg(not(debug_assertions))]
-    let _ = (at, window, cx);
-}
-
-/// It ends when boomrust says so, and also when boomrust is gone.
-fn listen_to_menu(cx: &mut App) {
-    cx.spawn(async move |cx| {
-        loop {
-            let news = cx.background_executor().spawn(async { next_news() });
-            if matches!(news.await, None | Some(News::Message(ToWindow::Close))) {
-                return cx.update(|cx| cx.quit());
-            }
-        }
-    })
-    .detach();
-}
 
 #[cfg(test)]
 mod tests {

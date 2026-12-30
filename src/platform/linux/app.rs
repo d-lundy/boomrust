@@ -1082,6 +1082,24 @@ pub fn end_drawing() -> bool {
     window.is_some()
 }
 
+/// On Wayland, two that want the keyboard at the same time are a matter of luck: Sway 1.9 leaves it to the older one,
+/// and KDE 6 does not give it back later. So the drawing takes its windows away while the capture screen
+/// covers everything. The frozen picture shows it anyway.
+fn rest_drawing(is_covered: bool) {
+    if !system::has_wayland() {
+        return;
+    }
+    with_app(|app| {
+        if let Some((window, _)) = app.windows.iter().find(|(_, kind)| *kind == "draw") {
+            window.send(&if is_covered {
+                ToWindow::Rest
+            } else {
+                ToWindow::Resume
+            });
+        }
+    });
+}
+
 /// Shows the window of a tool that finds everything it needs itself.
 fn show_tool(kind: &'static str) {
     if with_app(|app| matches!(app.capture, Capture::Selecting(_))) != Some(true) {
@@ -1273,6 +1291,7 @@ fn start_capture_with(then: Then, token: Option<String>) {
             show_waiting();
         },
         closed: |well| {
+            rest_drawing(false);
             selecting_ended(well);
             show_waiting();
         },
@@ -1310,6 +1329,7 @@ fn end_selecting() {
 /// Does what the user wants with the selection.
 fn selected(news: News, picture: Option<Picture>) {
     let (wish, place, scale) = match news {
+        News::Open => return rest_drawing(true),
         News::Selected => return prepare_editor(),
         News::SettingsChanged => return settings_changed(),
         News::Failed(reason) => {

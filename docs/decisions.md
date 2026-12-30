@@ -84,6 +84,9 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **While drawing, no click reaches the apps below.** A switch between drawing and clicking would be one more thing that can be in the
   wrong state. Ending and starting again takes one key each.
 - **Draw on Screen ends before boomrust shows anything else.** A question that is hidden behind the drawing could not be answered.
+- **On Wayland, the drawing takes its windows away while you capture.** Two that want the keyboard at the same time are a matter of luck:
+  on Sway 1.9 `Enter` didn't reach the capture screen, and on KDE 6 `Esc` didn't reach the drawing afterwards. The frozen picture shows the
+  drawing anyway, and it comes back at once.
 - **Drawing has no redo and remembers nothing.** It is for a moment. Pictures that should stay belong in the editor.
 - **Keep Awake asks the system once and sets one timer.** The system lists boomrust as the reason, and ends it when boomrust is gone, also after a crash.
 - **Keep Awake has no shortcut.** It is used a few times a day, and `boomrust awake` can be put on any key in the desktop's settings.
