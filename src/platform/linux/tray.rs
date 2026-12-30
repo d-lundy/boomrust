@@ -921,6 +921,18 @@ mod tests {
         assert_eq!(shown([true; 16]).len(), 28);
     }
 
+    /// Fails if it is not in the menu.
+    fn number_of(state: &State, title: &str) -> i32 {
+        let at = entries(state)
+            .iter()
+            .position(|entry| entry.is_shown && entry.title == title);
+        i32::try_from(at.unwrap()).unwrap() + 1
+    }
+
+    fn entry_of(state: &State, title: &str) -> Entry {
+        find(entries(state), number_of(state, title)).unwrap()
+    }
+
     #[test]
     fn every_line_is_found_by_its_number() {
         let state = State {
@@ -929,23 +941,27 @@ mod tests {
             ..State::default()
         };
         let title = |number| find(entries(&state), number).map(|entry| entry.title.into_owned());
+        let (awake_at, more) = (
+            number_of(&state, "Keep A_wake"),
+            number_of(&state, "Scr_eenshots") * 100,
+        );
         assert_eq!(title(2), Some("Clipboard _History".into()));
-        assert_eq!(title(13), Some("_Record".into()));
-        assert_eq!(title(15), Some("_Capture".into()));
-        assert_eq!(title(2103), Some("Capture After _10 Seconds".into()));
-        assert_eq!(title(2113), Some("Play Sound".into()));
+        assert_eq!(title(more + 3), Some("Capture After _10 Seconds".into()));
+        assert_eq!(title(more + 13), Some("Play Sound".into()));
+        let last = number_of(&state, "_Quit boomrust");
         for wrong in [
             0,
             -1,
-            26,
-            29,
-            701,
-            702,
-            707,
-            1501,
-            1801,
-            2100,
-            2114,
+            // An update, which there is not.
+            last - 2,
+            last + 1,
+            awake_at * 100 + 1,
+            awake_at * 100 + 2,
+            awake_at * 100 + 7,
+            number_of(&state, "_Capture") * 100 + 1,
+            number_of(&state, "Last C_olors") * 100 + 1,
+            more,
+            more + 14,
             i32::MIN,
             i32::MAX,
         ] {
@@ -955,21 +971,19 @@ mod tests {
             recorded: Some(3),
             ..state.clone()
         };
-        assert_eq!(entries(&recording)[12].title, "Stop _Recording");
-        assert!(!entries(&recording)[14].is_usable);
+        number_of(&recording, "Stop _Recording");
+        assert!(!entry_of(&recording, "_Capture").is_usable);
         let scrolling = State {
             scrolls: true,
             ..state.clone()
         };
-        assert!(!entries(&scrolling)[12].is_usable);
-        let finish = &entries(&scrolling)[14];
-        assert!(finish.is_usable && finish.title == "_Finish Scrolling");
+        assert!(!entry_of(&scrolling, "_Record").is_usable);
+        assert!(entry_of(&scrolling, "_Finish Scrolling").is_usable);
         let all = Entry::menu("boomrust", entries(&state));
         let (_, _, lines) = layout(0, &all, -1);
-        assert_eq!(lines.len(), 27);
+        assert_eq!(lines.len(), entries(&state).len() - 1);
         let (_, _, lines) = layout(0, &all, 0);
         assert!(lines.is_empty());
-        assert_eq!(title(7), Some("Keep A_wake".into()));
         let awake = State {
             awake: Some(Awake::new(
                 Length::TwoHours,
@@ -979,12 +993,15 @@ mod tests {
             ..state.clone()
         };
         let entry = |number| find(entries(&awake), number).unwrap();
-        assert_eq!(entry(7).title, "A_wake: 2 h left");
-        assert_eq!(entry(701).command, Some(Command::Awake(Wish::Stop)));
+        assert_eq!(entry(awake_at).title, "A_wake: 2 h left");
+        assert_eq!(
+            entry(awake_at * 100 + 1).command,
+            Some(Command::Awake(Wish::Stop))
+        );
         let one = Command::Awake(Wish::Start(Length::Hour));
-        assert_eq!(entry(703).command, Some(one));
-        assert_eq!(entry(705).command, Some(Command::AwakeUntil));
-        assert_eq!(entry(705).title, "Un_til 18:00");
+        assert_eq!(entry(awake_at * 100 + 3).command, Some(one));
+        assert_eq!(entry(awake_at * 100 + 5).command, Some(Command::AwakeUntil));
+        assert_eq!(entry(awake_at * 100 + 5).title, "Un_til 18:00");
         let menu = Menu {
             state: Arc::new(Mutex::new(awake)),
             run: |_| {},
@@ -997,11 +1014,10 @@ mod tests {
             ..state.clone()
         };
         let command = |number| find(entries(&update), number).and_then(|entry| entry.command);
-        assert_eq!(command(26), Some(Command::Update));
-        assert_eq!(command(28), Some(Command::Quit));
-        let look = |state, number| find(entries(state), number).unwrap().look();
-        for not_usable in [18, 22] {
-            let look = look(&state, not_usable);
+        assert_eq!(command(last - 2), Some(Command::Update));
+        assert_eq!(command(last), Some(Command::Quit));
+        for not_usable in ["Last C_olors", "Show _Last Saved File"] {
+            let look = entry_of(&state, not_usable).look();
             assert_eq!(look.get("enabled"), Some(&OwnedVariant::from(false)));
         }
     }
@@ -1017,14 +1033,14 @@ mod tests {
             ..State::default()
         };
         let entry = |number| find(entries(&state), number);
-        assert_eq!(entry(18).unwrap().title, "Last C_olors");
+        let colors = number_of(&state, "Last C_olors") * 100;
         let command = |number| entry(number).and_then(|entry| entry.command);
-        assert_eq!(command(1802), Some(Command::CopyColor(1)));
-        assert_eq!(command(1804), Some(Command::CopyContrast));
-        assert_eq!(command(1805), None);
-        let look = entry(1801).unwrap().look();
+        assert_eq!(command(colors + 2), Some(Command::CopyColor(1)));
+        assert_eq!(command(colors + 4), Some(Command::CopyContrast));
+        assert_eq!(command(colors + 5), None);
+        let look = entry(colors + 1).unwrap().look();
         let picture = Vec::<u8>::try_from(look["icon-data"].try_clone().unwrap()).unwrap();
         assert!(picture.starts_with(b"\x89PNG"));
-        assert!(!entry(1804).unwrap().look().contains_key("icon-data"));
+        assert!(!entry(colors + 4).unwrap().look().contains_key("icon-data"));
     }
 }
