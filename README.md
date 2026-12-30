@@ -34,6 +34,7 @@
 - [Color Picker](docs/guide.md#color-picker): click anywhere to copy the color
 - [Screen Ruler](docs/guide.md#screen-ruler): measure anything in pixels
 - [Copy Text](docs/guide.md#copy-text): take the text or the QR code out of a picture or a video
+- [Draw on Screen](docs/guide.md#draw-on-screen): point at things in a call or a recording
 
 **Text, clipboard and pictures**
 
