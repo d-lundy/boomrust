@@ -49,6 +49,8 @@ pub enum Command {
     Ports,
     /// Compares a file with its SHA-256.
     Check,
+    /// Gives files new names.
+    Rename,
     /// Starts a timer, or stops it.
     Timer(timer::Wish),
     /// Saves pictures in another format or size.
@@ -276,6 +278,7 @@ fn entries(state: &State) -> Vec<Entry> {
         system_monitor,
         draw_on_screen,
         file_check,
+        rename_files,
         timer: has_timer,
         keep_awake,
     } = state.tools;
@@ -317,6 +320,7 @@ fn entries(state: &State) -> Vec<Entry> {
         Entry::menu(awake_title, awake).shown(keep_awake),
         Entry::new("Open _Ports", Command::Ports).shown(port_finder),
         Entry::new("Q_uick Search", Command::Search).shown(quick_search),
+        Entry::new("Rename _Files…", Command::Rename).shown(rename_files),
         Entry::new("Text S_nippets", Command::Snippets).shown(text_snippets),
         Entry::new("System Mon_itor", Command::Monitor).shown(system_monitor),
         Entry::menu(timer_title, timer).shown(has_timer),
@@ -805,6 +809,7 @@ mod tests {
         system_monitor: true,
         draw_on_screen: true,
         file_check: true,
+        rename_files: true,
         timer: true,
         keep_awake: true,
     };
@@ -828,7 +833,8 @@ mod tests {
             file_check,
             timer,
             draw_on_screen,
-        ]: [bool; 16]|
+            rename_files,
+        ]: [bool; 17]|
          -> Vec<String> {
             let state = State {
                 tools: Tools {
@@ -848,6 +854,7 @@ mod tests {
                     system_monitor,
                     draw_on_screen,
                     file_check,
+                    rename_files,
                     timer,
                 },
                 ..State::default()
@@ -861,13 +868,13 @@ mod tests {
             shown.map(|entry| entry.title.replace('_', "")).collect()
         };
         assert_eq!(
-            shown([false; 16]),
+            shown([false; 17]),
             ["Tools…", "Settings…", "", "Quit boomrust"]
         );
         assert_eq!(
             shown([
                 false, true, false, false, false, false, false, false, false, false, false, false,
-                false, false, false, false
+                false, false, false, false, false
             ]),
             [
                 "Record",
@@ -884,7 +891,7 @@ mod tests {
         assert_eq!(
             shown([
                 false, false, true, true, true, true, true, true, true, true, true, true, true,
-                true, true, true
+                true, true, true, true
             ]),
             [
                 "Change Copied Text",
@@ -897,6 +904,7 @@ mod tests {
                 "Keep Awake",
                 "Open Ports",
                 "Quick Search",
+                "Rename Files…",
                 "Text Snippets",
                 "System Monitor",
                 "Timer",
@@ -914,11 +922,11 @@ mod tests {
         assert!(
             !shown([
                 true, false, false, false, false, false, false, false, false, false, false, false,
-                false, false, false, false
+                false, false, false, false, false
             ])
             .contains(&"Record".into())
         );
-        assert_eq!(shown([true; 16]).len(), 28);
+        assert_eq!(shown([true; 17]).len(), 29);
     }
 
     /// Fails if it is not in the menu.

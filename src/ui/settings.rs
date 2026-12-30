@@ -59,6 +59,7 @@ enum Tab {
     ColorPicker,
     CopyText,
     FileCheck,
+    RenameFiles,
     Timer,
     KeepAwake,
     PortFinder,
@@ -76,7 +77,7 @@ enum Tab {
 }
 
 /// In the order of the list on the side: all tools together, each tool, and what is for several.
-const TABS: [(Tab, &str, &str); 20] = [
+const TABS: [(Tab, &str, &str); 21] = [
     (Tab::Tools, "Tools", icons::TOOLS),
     (Tab::ChangeText, "Change Text", icons::LETTERS),
     (Tab::ClipboardHistory, "Clipboard History", icons::CLIPBOARD),
@@ -88,6 +89,7 @@ const TABS: [(Tab, &str, &str); 20] = [
     (Tab::KeepAwake, "Keep Awake", icons::COFFEE),
     (Tab::PortFinder, "Port Finder", icons::PORT),
     (Tab::QuickSearch, "Quick Search", icons::ROCKET),
+    (Tab::RenameFiles, "Rename Files", icons::RENAME),
     (Tab::TextSnippets, "Text Snippets", icons::SNIPPET),
     (Tab::SystemMonitor, "System Monitor", icons::ACTIVITY),
     (Tab::Timer, "Timer", icons::TIMER),
@@ -127,6 +129,7 @@ impl Tab {
             Self::DrawOnScreen => tools.draw_on_screen,
             Self::ClipboardHistory => tools.clipboard_history,
             Self::FileCheck => tools.file_check,
+            Self::RenameFiles => tools.rename_files,
             Self::Timer => tools.timer,
             Self::KeepAwake => tools.keep_awake,
             Self::Shortcuts => tools.have_shortcuts(),
@@ -1045,6 +1048,25 @@ impl SettingsWindow {
     }
 
     /// It has nothing to set.
+    fn rename_files(&self, colors: Colors) -> Div {
+        let start = if self.outside.has_tray() {
+            format!("Choose Rename Files in the {}.", words::TRAY_MENU)
+        } else {
+            "Use the command “boomrust rename”.".into()
+        };
+        let help = format!(
+            "{start} Drop files on the window and choose what to change. You see the old and the new names next \
+             to each other."
+        );
+        let safe = "Nothing changes before you press Rename, no file is ever replaced, and Undo gives the old \
+                    names back until you close the window.";
+        explain(
+            [("rename-help", help), ("rename-safe", safe.into())],
+            colors,
+        )
+    }
+
+    /// It has nothing to set.
     fn file_check(&self, colors: Colors) -> Div {
         let start = if self.outside.has_tray() {
             format!("Choose Check a File in the {}.", words::TRAY_MENU)
@@ -1397,6 +1419,7 @@ impl Render for SettingsWindow {
             Tab::CopyText => sections.extend(self.copy_text(colors, cx)),
             Tab::ClipboardHistory => sections.extend(self.clipboard_history(colors, cx)),
             Tab::FileCheck => sections.push(self.file_check(colors)),
+            Tab::RenameFiles => sections.push(self.rename_files(colors)),
             Tab::Timer => sections.extend(self.timer(colors, cx)),
             Tab::KeepAwake => sections.extend(self.keep_awake(colors, cx)),
             Tab::General => {

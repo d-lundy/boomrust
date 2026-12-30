@@ -37,6 +37,8 @@ pub mod programs;
 mod recognize;
 pub mod recorder;
 mod recording_frame;
+#[path = "../unix/rename.rs"]
+pub mod rename;
 #[path = "../unix/requests.rs"]
 pub mod requests;
 mod screencast;

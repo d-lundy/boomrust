@@ -31,6 +31,7 @@ pub mod ports;
 pub mod qr;
 pub mod reading;
 pub mod recording;
+pub mod rename;
 pub mod render;
 pub mod request;
 pub mod ruler;

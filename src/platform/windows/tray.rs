@@ -64,6 +64,8 @@ pub enum Command {
     Ports,
     /// Compares a file with its SHA-256.
     Check,
+    /// Gives files new names.
+    Rename,
     /// Starts a timer, or stops it.
     Timer(timer::Wish),
     /// Saves pictures in another format or size.
@@ -400,6 +402,7 @@ impl Request {
                 system_monitor,
                 draw_on_screen,
                 file_check,
+                rename_files,
                 timer,
                 keep_awake,
             } = self.tools;
@@ -456,6 +459,9 @@ impl Request {
             }
             if quick_search {
                 add(menu, "Q&uick Search", MF_STRING, Command::Search);
+            }
+            if rename_files {
+                add(menu, "Rename &Files…", MF_STRING, Command::Rename);
             }
             if text_snippets {
                 add(menu, "Text S&nippets", MF_STRING, Command::Snippets);

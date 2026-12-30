@@ -33,6 +33,8 @@ mod recognize;
 pub mod recorder;
 #[doc(hidden)]
 pub mod recording_frame;
+#[path = "../unix/rename.rs"]
+pub mod rename;
 #[path = "../unix/requests.rs"]
 pub mod requests;
 #[doc(hidden)]

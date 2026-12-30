@@ -5,7 +5,7 @@ shows how to use it, [AGENTS.md](AGENTS.md) how to work on it, and [docs/design.
 
 ## Goal
 
-A small toolbox for everyday use on macOS, Windows and Linux. It has sixteen tools, and each can be turned on and off:
+A small toolbox for everyday use on macOS, Windows and Linux. It has seventeen tools, and each can be turned on and off:
 
 - **Screenshots:** capture a part of the screen, draw on it, copy, save or pin it.
 - **Recording:** record a part of the screen as a video.
@@ -16,6 +16,7 @@ A small toolbox for everyday use on macOS, Windows and Linux. It has sixteen too
 - **Change Text:** tidy up copied text: letters, lines, JSON and more.
 - **Convert Pictures:** save pictures as PNG, JPEG or WebP, also smaller.
 - **File Check:** see whether a downloaded file is complete and unchanged, by its SHA-256.
+- **Rename Files:** give many files new names at once.
 - **Port Finder:** see which program has a port open, and end it.
 - **Quick Search:** find a program and start it, or calculate.
 - **Text Snippets:** save texts that are needed often, and copy them.
@@ -58,7 +59,7 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 ### Menu bar or taskbar
 
 - One copy runs at a time. Starting boomrust again does not add a second icon.
-- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, measure the screen, copy text, draw on the screen, change copied text, convert pictures, check a file, show the open ports, open the quick search, show the text snippets, show the system monitor, show and clear what was copied, start and stop a timer, keep the computer awake, open an image, edit the image on the clipboard, turn common
+- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, measure the screen, copy text, draw on the screen, change copied text, convert pictures, check a file, rename files, show the open ports, open the quick search, show the text snippets, show the system monitor, show and clear what was copied, start and stop a timer, keep the computer awake, open an image, edit the image on the clipboard, turn common
   options on and off, open Tools and Settings, and quit. What there is only for screenshots is in a menu of its own,
   **Screenshots**. It has only what the tools that are on can do. It can show the last saved file in Finder or Explorer, also after a restart.
 - On Linux, some desktops have no place for the icon. There, opening boomrust again shows Settings, and the command line
@@ -207,6 +208,22 @@ A selection or an edited picture can stay on top of all windows. It can be moved
   Small and capital letters are the same. If it is an MD5, SHA-1 or SHA-512, the window says so.
 - It says whether both are the same as soon as it knows both. A different one is an error, also for screen readers.
 - The file is only read. No size limit, and little memory: 256 KB are read at a time.
+
+### Rename files
+
+- It is off at first. The menu or the command line opens its window. It has no shortcut.
+- Files are dropped on the window or chosen in a dialog, up to 5,000. Folders are left out, and the window says so. A link gets a new
+  name itself, not the file that it leads to.
+- One rule at a time: replace a text, add a text before or after the name, count, or change the letters to small, capital or a
+  capital at the beginning of each word. The ending, such as `.jpg`, always stays.
+- The old and the new names are next to each other. Nothing on the disk changes before the button is pressed, and what is shown is
+  what happens: if something in the folder has changed since then, nothing is renamed and the window says so.
+- Two files with the same new name, a name that another file has, and a name that the system does not allow stop everything before
+  the first file. On a Mac and on Windows, small and capital letters count as the same.
+- boomrust never replaces a file here, not even one that appears at the same moment. Only names change, never the folder.
+- If one file can't be renamed, all get their old names back. Where that is not possible either, the window says which files have
+  which name now.
+- Undo gives the old names back, several steps, until the window closes. The window does not close between two files.
 
 ### Port finder
 

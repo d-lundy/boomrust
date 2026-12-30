@@ -20,6 +20,7 @@ mod ports;
 #[cfg(any(target_os = "linux", test))]
 mod question;
 mod quick;
+mod rename;
 mod scene;
 mod search_field;
 mod settings;
@@ -54,6 +55,7 @@ use self::{
     outside::{Computer, Shared},
     ports::PortsWindow,
     quick::QuickSearch,
+    rename::RenameWindow,
     settings::SettingsWindow,
     snippets::SnippetsWindow,
     trim::TrimWindow,
@@ -158,6 +160,19 @@ pub fn run(kind: &str) {
                     |view, news, cx| {
                         if let News::Message(message) = news {
                             view.hear(&message, cx);
+                        }
+                    },
+                ),
+                "rename" => open_panel(
+                    "Rename Files",
+                    size(px(rename::WIDTH), px(rename::HEIGHT)),
+                    cx,
+                    RenameWindow::new,
+                    |view, news, cx| {
+                        if let News::Message(ToWindow::Close) = news
+                            && view.may_close()
+                        {
+                            cx.quit();
                         }
                     },
                 ),

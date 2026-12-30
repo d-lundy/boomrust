@@ -51,6 +51,8 @@ pub enum Command {
     Ports,
     /// Compares a file with its SHA-256.
     Check,
+    /// Gives files new names.
+    Rename,
     /// Starts a timer, or stops it.
     Timer(timer::Wish),
     /// Saves pictures in another format or size.
@@ -109,6 +111,7 @@ pub struct Tray {
     change_text: MenuItem,
     ports: MenuItem,
     check: MenuItem,
+    rename: MenuItem,
     convert: MenuItem,
     search: MenuItem,
     snippets: MenuItem,
@@ -197,6 +200,7 @@ impl Tray {
         let change_text = item("Change Copied Text");
         let ports = item("Open Ports");
         let check = item("Check a File…");
+        let rename = item("Rename Files…");
         let convert = item("Convert Pictures…");
         let search = item("Quick Search");
         let snippets = item("Text Snippets");
@@ -232,6 +236,7 @@ impl Tray {
             (change_text.id().clone(), Command::ChangeText),
             (ports.id().clone(), Command::Ports),
             (check.id().clone(), Command::Check),
+            (rename.id().clone(), Command::Rename),
             (convert.id().clone(), Command::Convert),
             (search.id().clone(), Command::Search),
             (snippets.id().clone(), Command::Snippets),
@@ -330,6 +335,7 @@ impl Tray {
             change_text,
             ports,
             check,
+            rename,
             convert,
             search,
             snippets,
@@ -455,6 +461,7 @@ impl Tray {
             (tools.keep_awake, &self.keep_awake.menu),
             (tools.port_finder, &self.ports),
             (tools.quick_search, &self.search),
+            (tools.rename_files, &self.rename),
             (tools.text_snippets, &self.snippets),
             (tools.system_monitor, &self.monitor),
             (tools.timer, &self.timer.menu),
