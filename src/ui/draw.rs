@@ -587,9 +587,10 @@ async fn show_all(board: &Entity<Board>, cx: &mut AsyncApp) -> Option<Vec<AnyWin
         #[cfg(windows)]
         let next = platform::first_frame::NextWindow::hide();
         let opening = cx.update(|cx| {
-            cx.open_window(options, move |window, cx| {
-                cx.new(|cx| DrawWindow::new(board, at, window, cx))
-            })
+            let build = move |window: &mut Window, cx: &mut App| {
+                cx.new(|cx| DrawWindow::new(board, at, window, cx)).into()
+            };
+            super::open_window(options, Box::new(build), cx)
         });
         match opening.await {
             Ok(window) => open.push(window.into()),

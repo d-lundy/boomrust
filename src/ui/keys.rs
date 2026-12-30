@@ -1,81 +1,88 @@
 //! Every command and its keys, in one list. The key bindings and the panel that shows them
 //! both come from here.
 
-use gpui::{Action, App, KeyBinding, SharedString, actions};
+use gpui::{Action, App, KeyBinding, SharedString};
 
 use super::editor::Tool;
 use crate::core::{document::Order, drawing, geometry::Turn, text_edit::Move, words};
 
+/// GPUI's own macro also makes them known by name, for programs whose keys are in a file. That is 6 KB
+/// that boomrust never uses.
+macro_rules! actions {
+    ($($name:ident),* $(,)?) => {$(
+        #[derive(Clone, Debug, Default, PartialEq, Action)]
+        #[action(namespace = boomrust, no_json, no_register)]
+        pub struct $name;
+    )*};
+}
+
 actions!(
-    boomrust,
-    [
-        CloseWindow,
-        NextControl,
-        PreviousControl,
-        Undo,
-        Redo,
-        CopyPicture,
-        CopyText,
-        PasteImage,
-        AddImage,
-        PickColor,
-        PinPicture,
-        ResetPicture,
-        Save,
-        SaveAs,
-        Delete,
-        Duplicate,
-        NextItem,
-        PreviousItem,
-        ZoomIn,
-        ZoomOut,
-        Fit,
-        ActualSize,
-        Larger,
-        Smaller,
-        ShowKeys,
-        Cancel,
-        Confirm,
-        Backspace,
-        DeleteForward,
-        NewLine,
-        SelectAll,
-        CopyLetters,
-        CutLetters,
-        PasteLetters,
-        MarkNext,
-        MarkPrevious,
-        CopyMarked,
-        CopyPlain,
-        PinMarked,
-        RemoveMarked,
-        ShowCode,
-        EditMarked,
-        NewSnippet,
-        GoBack,
-    ]
+    CloseWindow,
+    NextControl,
+    PreviousControl,
+    Undo,
+    Redo,
+    CopyPicture,
+    CopyText,
+    PasteImage,
+    AddImage,
+    PickColor,
+    PinPicture,
+    ResetPicture,
+    Save,
+    SaveAs,
+    Delete,
+    Duplicate,
+    NextItem,
+    PreviousItem,
+    ZoomIn,
+    ZoomOut,
+    Fit,
+    ActualSize,
+    Larger,
+    Smaller,
+    ShowKeys,
+    Cancel,
+    Confirm,
+    Backspace,
+    DeleteForward,
+    NewLine,
+    SelectAll,
+    CopyLetters,
+    CutLetters,
+    PasteLetters,
+    MarkNext,
+    MarkPrevious,
+    CopyMarked,
+    CopyPlain,
+    PinMarked,
+    RemoveMarked,
+    ShowCode,
+    EditMarked,
+    NewSnippet,
+    GoBack,
 );
 
 #[derive(Clone, Copy, Debug, PartialEq, Action)]
-#[action(namespace = boomrust, no_json)]
+#[action(namespace = boomrust, no_json, no_register)]
 pub struct Pick(pub Tool);
 
 /// Draws on the screen with this.
 #[derive(Clone, Copy, Debug, PartialEq, Action)]
-#[action(namespace = boomrust, no_json)]
+#[action(namespace = boomrust, no_json, no_register)]
 pub struct DrawWith(pub drawing::Tool);
 
 #[derive(Clone, Copy, Debug, PartialEq, Action)]
-#[action(namespace = boomrust, no_json)]
+#[action(namespace = boomrust, no_json, no_register)]
 pub struct TurnPicture(pub Turn);
 
 #[derive(Clone, Copy, Debug, PartialEq, Action)]
-#[action(namespace = boomrust, no_json)]
+#[action(namespace = boomrust, no_json, no_register)]
 pub struct Reorder(pub Order);
 
 /// Moves the selected item or the crop area, or its bottom right corner.
 #[derive(Clone, Copy, Debug, PartialEq, Action)]
-#[action(namespace = boomrust, no_json)]
+#[action(namespace = boomrust, no_json, no_register)]
 pub struct Nudge {
     pub x: i8,
     pub y: i8,
@@ -84,7 +91,7 @@ pub struct Nudge {
 
 /// Moves the text cursor.
 #[derive(Clone, Copy, Debug, PartialEq, Action)]
-#[action(namespace = boomrust, no_json)]
+#[action(namespace = boomrust, no_json, no_register)]
 pub struct Go(pub Move, pub bool);
 
 /// Where keys work: in every window, in the editor, on its picture, and while typing text.
