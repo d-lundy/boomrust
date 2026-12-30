@@ -28,6 +28,7 @@ fn describe(tool: Switch) -> (&'static str, &'static str) {
         Switch::ClipboardHistory => ("Find what you copied before", icons::CLIPBOARD),
         Switch::FileCheck => ("Check a download's SHA-256", icons::FILE_CHECK),
         Switch::RenameFiles => ("Give many files new names", icons::RENAME),
+        Switch::PasswordMaker => ("Make one that nobody guesses", icons::KEY),
         Switch::Timer => ("Say when the time is up", icons::TIMER),
         Switch::KeepAwake => ("Keep the computer from sleeping", icons::COFFEE),
         _ => ("Capture a part of the screen", icons::CAPTURE),

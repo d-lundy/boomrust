@@ -15,6 +15,7 @@ mod monitor;
 mod motion;
 mod outside;
 mod page;
+mod password;
 mod permission_field;
 mod ports;
 #[cfg(any(target_os = "linux", test))]
@@ -53,6 +54,7 @@ use self::{
     history::HistoryWindow,
     monitor::MonitorWindow,
     outside::{Computer, Shared},
+    password::PasswordWindow,
     ports::PortsWindow,
     quick::QuickSearch,
     rename::RenameWindow,
@@ -160,6 +162,17 @@ pub fn run(kind: &str) {
                     |view, news, cx| {
                         if let News::Message(message) = news {
                             view.hear(&message, cx);
+                        }
+                    },
+                ),
+                "password" => open_panel(
+                    "Make a Password",
+                    size(px(password::WIDTH), px(password::HEIGHT)),
+                    cx,
+                    |window, cx| PasswordWindow::new(outside, window, cx),
+                    |_, news, cx| {
+                        if let News::Message(ToWindow::Close) = news {
+                            cx.quit();
                         }
                     },
                 ),

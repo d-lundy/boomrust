@@ -136,6 +136,7 @@ pub struct Settings {
     pub system_monitor: bool,
     pub draw_on_screen: bool,
     pub file_check: bool,
+    pub password_maker: bool,
     pub rename_files: bool,
     pub timer: bool,
     pub keep_awake: bool,
@@ -222,6 +223,7 @@ impl Default for Settings {
             system_monitor: false,
             draw_on_screen: false,
             file_check: false,
+            password_maker: false,
             rename_files: false,
             timer: false,
             keep_awake: false,
@@ -339,6 +341,7 @@ pub enum Switch {
     ColorPicker,
     CopyText,
     FileCheck,
+    PasswordMaker,
     RenameFiles,
     Timer,
     KeepAwake,
@@ -357,7 +360,7 @@ pub enum Switch {
 impl Switch {
     /// The tools, in the order in which the user sees them: by name, so that none comes first for being
     /// more important.
-    pub const TOOLS: [Self; 17] = [
+    pub const TOOLS: [Self; 18] = [
         Self::ChangeText,
         Self::ClipboardHistory,
         Self::ColorPicker,
@@ -366,6 +369,7 @@ impl Switch {
         Self::DrawOnScreen,
         Self::FileCheck,
         Self::KeepAwake,
+        Self::PasswordMaker,
         Self::PortFinder,
         Self::QuickSearch,
         Self::RenameFiles,
@@ -377,7 +381,7 @@ impl Switch {
         Self::Timer,
     ];
 
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 35] = [
         Self::HighlightWindows,
         Self::Magnifier,
         Self::Pointer,
@@ -394,6 +398,7 @@ impl Switch {
         Self::ColorPicker,
         Self::CopyText,
         Self::FileCheck,
+        Self::PasswordMaker,
         Self::RenameFiles,
         Self::Timer,
         Self::KeepAwake,
@@ -422,6 +427,7 @@ impl Switch {
             Self::ColorPicker => "Color Picker",
             Self::CopyText => "Copy Text",
             Self::FileCheck => "File Check",
+            Self::PasswordMaker => "Password Maker",
             Self::RenameFiles => "Rename Files",
             Self::Timer => "Timer",
             Self::KeepAwake => "Keep Awake",
@@ -467,6 +473,7 @@ impl Switch {
             Self::SystemMonitor => ("toolbox", "system_monitor"),
             Self::DrawOnScreen => ("toolbox", "draw_on_screen"),
             Self::FileCheck => ("toolbox", "file_check"),
+            Self::PasswordMaker => ("toolbox", "password_maker"),
             Self::RenameFiles => ("toolbox", "rename_files"),
             Self::Timer => ("toolbox", "timer"),
             Self::KeepAwake => ("toolbox", "keep_awake"),
@@ -490,6 +497,7 @@ pub struct Tools {
     pub color_picker: bool,
     pub copy_text: bool,
     pub file_check: bool,
+    pub password_maker: bool,
     pub rename_files: bool,
     pub timer: bool,
     pub keep_awake: bool,
@@ -510,6 +518,7 @@ impl Tools {
             || self.keep_awake
             || self.file_check
             || self.rename_files
+            || self.password_maker
             || self.timer
     }
 
@@ -585,6 +594,7 @@ impl Settings {
             Switch::SystemMonitor => self.system_monitor,
             Switch::DrawOnScreen => self.draw_on_screen,
             Switch::FileCheck => self.file_check,
+            Switch::PasswordMaker => self.password_maker,
             Switch::RenameFiles => self.rename_files,
             Switch::Timer => self.timer,
             Switch::KeepAwake => self.keep_awake,
@@ -624,6 +634,7 @@ impl Settings {
             Switch::SystemMonitor => &mut self.system_monitor,
             Switch::DrawOnScreen => &mut self.draw_on_screen,
             Switch::FileCheck => &mut self.file_check,
+            Switch::PasswordMaker => &mut self.password_maker,
             Switch::RenameFiles => &mut self.rename_files,
             Switch::Timer => &mut self.timer,
             Switch::KeepAwake => &mut self.keep_awake,
@@ -722,6 +733,7 @@ impl Settings {
             color_picker: self.color_picker,
             copy_text: self.copy_text,
             file_check: self.file_check,
+            password_maker: self.password_maker,
             rename_files: self.rename_files,
             timer: self.timer,
             keep_awake: self.keep_awake,

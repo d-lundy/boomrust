@@ -140,6 +140,12 @@ fn tools(settings: &Settings) -> Vec<Found> {
             icons::RENAME,
         ),
         (
+            Switch::PasswordMaker,
+            "Make a Password",
+            Request::Password,
+            icons::KEY,
+        ),
+        (
             Switch::KeepAwake,
             "Keep Awake",
             Request::Awake(awake::Wish::Toggle),

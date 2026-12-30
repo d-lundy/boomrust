@@ -121,7 +121,10 @@ pub fn main() {
             env!("CARGO_BIN_EXE_boomrust"),
             |text| again(|| clipboard::copy_text(text)),
             |picture| again(|| clipboard::copy_picture(picture)),
-            Some(&|text| again(|| copy_secret(text))),
+            Some(&|text| {
+                again(|| copy_secret(text));
+                again(|| clipboard::copy_secret(text));
+            }),
         );
         super::tools::change_text(
             env!("CARGO_BIN_EXE_boomrust"),

@@ -52,6 +52,8 @@ pub trait Outside {
     fn pin(&self, picture: &Picture) -> Result<(), String>;
     fn paste_picture(&self) -> Result<Picture, String>;
     fn copy_text(&self, text: &str) -> Result<(), String>;
+    /// The same for a password. Clipboard histories leave it out.
+    fn copy_secret(&self, text: &str) -> Result<(), String>;
     /// Reads the text on the clipboard. Not if it is a secret, or too long.
     fn copied_text(&self) -> ReadText;
     fn open_ports(&self) -> Result<Vec<Open>, String>;
@@ -159,6 +161,10 @@ impl Outside for Computer {
 
     fn copy_text(&self, text: &str) -> Result<(), String> {
         platform::clipboard::copy_text(text)
+    }
+
+    fn copy_secret(&self, text: &str) -> Result<(), String> {
+        platform::clipboard::copy_secret(text)
     }
 
     fn copied_text(&self) -> ReadText {

@@ -12,6 +12,8 @@ pub enum Request {
     Check,
     /// Shows the window that gives files new names.
     Rename,
+    /// Shows the window that makes a password.
+    Password,
     /// Keep the computer awake, or no longer.
     Awake(Wish),
     /// Start a timer, or stop it.
@@ -74,6 +76,7 @@ boomrust snippets            copy a text that you saved
 boomrust monitor             show what the computer is busy with
 boomrust draw                draw on the screen, or stop drawing
 boomrust rename              give many files new names
+boomrust password            make a password
 boomrust check               see if a download is the right file
 boomrust awake               keep the computer awake, or stop it
 boomrust awake 1h            ... for 1 hour, also 2h, 18:00, on and off
@@ -109,6 +112,7 @@ boomrust snippets            copy a text that you saved
 boomrust monitor             show what the computer is busy with
 boomrust draw                draw on the screen, or stop drawing
 boomrust rename              give many files new names
+boomrust password            make a password
 boomrust check               see if a download is the right file
 boomrust awake               keep the computer awake, or stop it
 boomrust awake 1h            ... for 1 hour, also 2h, 18:00, on and off
@@ -136,6 +140,7 @@ pub fn parse(arguments: &[String], folder: &Path) -> Result<Request, String> {
         ["ports"] => Ok(Request::Ports),
         ["check"] => Ok(Request::Check),
         ["rename"] => Ok(Request::Rename),
+        ["password"] => Ok(Request::Password),
         ["convert"] => Ok(Request::Convert),
         ["search"] => Ok(Request::Search),
         ["snippets"] => Ok(Request::Snippets),
@@ -194,6 +199,7 @@ impl Request {
             Self::Trim(_) => Some(Switch::Recording),
             Self::Check => Some(Switch::FileCheck),
             Self::Rename => Some(Switch::RenameFiles),
+            Self::Password => Some(Switch::PasswordMaker),
             Self::Awake(_) => Some(Switch::KeepAwake),
             Self::Timer(_) => Some(Switch::Timer),
             Self::Edit(_) | Self::Open | Self::Recent => Some(Switch::Screenshots),
@@ -231,6 +237,7 @@ impl Request {
             Self::Ports => "ports".into(),
             Self::Check => "check".into(),
             Self::Rename => "rename".into(),
+            Self::Password => "password".into(),
             Self::Convert => "convert".into(),
             Self::Search => "search".into(),
             Self::Snippets => "snippets".into(),
@@ -259,6 +266,7 @@ impl Request {
             ("ports", "") => Self::Ports,
             ("check", "") => Self::Check,
             ("rename", "") => Self::Rename,
+            ("password", "") => Self::Password,
             ("convert", "") => Self::Convert,
             ("search", "") => Self::Search,
             ("snippets", "") => Self::Snippets,
@@ -315,6 +323,8 @@ mod tests {
         assert_eq!(Request::from_line("check"), Some(Request::Check));
         assert_eq!(ask("rename"), Ok(Request::Rename));
         assert_eq!(Request::from_line("rename"), Some(Request::Rename));
+        assert_eq!(ask("password"), Ok(Request::Password));
+        assert_eq!(Request::from_line("password"), Some(Request::Password));
         assert_eq!(
             ask("timer 10 min"),
             Ok(Request::from_line("timer 10m").unwrap())

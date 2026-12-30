@@ -15,6 +15,7 @@ tool's page in Settings. The [command line](#command-line) can open all of them.
 | [Copy Text](#copy-text) | | [Timer](#timer) |
 | [Draw on Screen](#draw-on-screen) | | [File Check](#file-check) |
 | | | [Rename Files](#rename-files) |
+| | | [Password Maker](#password-maker) |
 
 ## Screenshots
 
@@ -225,6 +226,21 @@ You see the old and the new names next to each other, and nothing changes before
 - No file is ever replaced. If a name is taken or not possible, the line says so, and nothing is renamed until that is solved.
 - **Undo** gives the old names back, until you close the window.
 
+## Password Maker
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/password-dark.webp">
+  <img src="images/password-light.webp" width="420" alt="A new password, and under it its length and four switches">
+</picture>
+
+Choose **Make a Password** in the menu, choose how long it should be and what should be in it, and press `Return`. It is on the
+clipboard then, and you can paste it.
+
+- boomrust doesn't keep it. Save it in your password manager, or wherever you need it.
+- It is marked as a secret on the clipboard, so clipboard histories leave it out. It stays on the clipboard until you copy something
+  else.
+- If a web page wants a digit or a symbol and there is none, press **New One**.
+
 ## Quick Search
 
 <picture>
@@ -312,6 +328,7 @@ boomrust draw              # draw on the screen, or stop it
 boomrust trim video.mp4    # cut the beginning and the end off a video
 boomrust check             # see if a download is the right file
 boomrust rename            # give many files new names
+boomrust password          # make a password
 boomrust color             # click a color to copy it
 boomrust measure           # click or drag to copy a size
 boomrust text              # select an area to copy its text

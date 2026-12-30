@@ -1440,7 +1440,13 @@ fn clipboard_history(desktop: &Desktop) {
     let picture = |picture: &Picture| {
         copy("picture", &files::encode(picture, Format::Png, 0).unwrap());
     };
-    super::tools::clipboard_history(&program(), text, picture, None);
+    let secret = |text: &str| copy("secret", text.as_bytes());
+    super::tools::clipboard_history(&program(), text, picture, Some(&secret));
+    // It can still be pasted.
+    secret("a password");
+    wait_until("the password", || {
+        clipboard::text().as_deref() == Some("a password")
+    });
     match boomrust::platform::key_store::problem() {
         None => {
             make_wallet(desktop);
