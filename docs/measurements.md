@@ -72,6 +72,22 @@ The Mac app and its disk image were packaged on a Mac without the certificate, a
 a Mac, 3 starts each. A timer that runs uses no processor time that could be told apart from none, except for
 9 ms when it starts. The window of File Check needs 25 to 33 MB. How fast windows open was not measured, because the display was asleep.
 
+With drawing on the screen, renaming, the comparison of copied texts, dates in Quick Search, passwords and moving windows (2026-12-30):
+
+| | Before | Now |
+| --- | --- | --- |
+| Windows x64 app, installer | 8,746 and 4,852 KB | 8,953 and 4,922 KB |
+| Windows ARM64 app, installer | not measured | 8,087 and 4,742 KB |
+| Linux program, `.deb`, `.tar.gz` | not measured, 6,235 and 7,950 KB | 17,765, 6,373 and 8,125 KB |
+| Mac, only the program | 5,949 KB | 6,100 KB |
+| Mac app, disk image | not measured, 2,956 KB | 6,352 and 3,027 KB |
+| Memory, tray only, with no tool on | 11.9 to 12.1 MB | 11.4 to 11.7 MB |
+| Memory, tray only, with all tools on | 11.6 to 12.0 MB | 11.5 to 12.0 MB |
+| Processor time at rest, in 4 s | 0.5 to 0.6 ms | 0.5 to 0.7 ms |
+
+The packages are from GitHub. Memory and time are from a Mac, 3 starts each. The Windows x64 app is 47 KB below its limit, so the next
+tool needs more room first.
+
 The color picker changed neither speed nor memory: the capture screen opened in 71 and 70 ms instead of 72 and 72 ms (2 rounds of 12), and the menu bar process needed 14.7 MB before, after, and with all tools on (averages of 6 starts each). The picker itself opens as fast as the capture screen: 63 ms from the command to the window, against 59 ms (medians of 6, without the time that macOS then needs to show it).
 
 Copy Text changed neither speed nor memory: the capture screen opened in 73 ms before and after (12 captures each), and the menu bar process needed 14.8 MB before, 14.7 MB after, and 14.6 MB with all tools on (4 starts each). Reading takes a process of its own, 0.1 s for an empty area and 0.2 to 0.6 s for a window full of text, with 160 to 180 MB for that moment. The first text after an update takes about 13 s, because macOS prepares its engine once for each version of a program. On Windows and Linux, the QR reader makes the program about 200 KB larger. Macs have one built in.
@@ -351,14 +367,6 @@ The number of open files and threads stays the same. `BOOMRUST_SOAK=300 scripts/
 - GNOME's question about pictures of the screen. The tests answer it beforehand.
 - Paste into other programs, input methods, screen readers, and logging out and in.
 - Fedora, Arch and others. The `.tar.gz` was not installed either, but it holds the same files as the `.deb`.
-
-With drawing on the screen (trial build of 2026-12-30)
-
-| Size | Before | Now |
-| --- | --- | --- |
-| Windows x64 app, installer | 8,746 and 4,852 KB | 8,845 and 4,874 KB |
-| `.deb`, `.tar.gz` | 6,235 and 7,950 KB | 6,266 and 7,989 KB |
-| Mac disk image | 2,956 KB | 2,981 KB |
 
 # Why GPUI does not draw the capture screen
 
