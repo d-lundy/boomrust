@@ -34,19 +34,10 @@ version = 2
 # Known vulnerabilities always fail. Unmaintained libraries fail only if boomrust itself uses
 # them. docs/decisions.md lists those that come with GPUI.
 unmaintained = "workspace"
-# GPUI 0.3.0 needs zbus 5 for its windows on Linux, and there is no version 5 with the fix. Remove this,
-# also in .cargo/audit.toml, as soon as GPUI uses zbus 6.9 or later. What boomrust itself uses has the fix,
-# and `deny` below keeps it that way.
-ignore = [
-    { id = "RUSTSEC-2026-0724", reason = "no fixed zbus 5, and only the windows of GPUI use it" },
-]
 
 [bans]
 multiple-versions = "allow"
 wildcards = "deny"
-deny = [
-    { crate = "zbus:>=6, <6.9", reason = "RUSTSEC-2026-0724" },
-]
 
 [sources]
 unknown-registry = "deny"

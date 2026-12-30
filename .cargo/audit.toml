@@ -1,3 +1,0 @@
-# Rules for `cargo audit`. The same exception is in deny.toml, which says why.
-[advisories]
-ignore = ["RUSTSEC-2026-0724"]
