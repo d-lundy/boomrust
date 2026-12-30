@@ -153,6 +153,18 @@ text, and `Shift+Return` goes on with it, for another change.
 - **JSON:** format or shorten. Numbers and the order stay exactly as they are.
 - **Encodings:** Base64 and links, both ways.
 - **QR code:** show the text to your phone, or copy the code as a picture.
+- **Compare with another text:** see what is different between two texts.
+
+### Compare two texts
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/compare-dark.webp">
+  <img src="images/compare-light.webp" width="420" alt="Two versions of a recipe next to each other, with the different words marked">
+</picture>
+
+Copy the first text, open Change Text and choose **Compare with another text**. Then copy the second one and come back to the
+window. The arrow keys go to the next or the last difference, and `Esc` goes back to the list. If you have changed the first text in
+the window before, for example sorted its lines, it is compared like that.
 
 ## Text Snippets
 

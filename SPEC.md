@@ -183,7 +183,10 @@ A selection or an edited picture can stay on top of all windows. It can be moved
   new text, and `Shift+Return` goes on with it. **Start Over** goes back to what was copied. boomrust never pastes by itself.
 - Changes: upper and lower case, capitalize words or sentences, remove spaces at the edges, empty lines or repeated lines,
   sort, reverse and join lines, format and shorten JSON, and encode and decode Base64 and links.
-- The last line of the list shows the text as a QR code, up to 2,953 bytes, and copies it as a picture.
+- One line of the list shows the text as a QR code, up to 2,953 bytes, and copies it as a picture.
+- The last line compares two texts. The user copies the second one while the window is open, and both are next to each other then,
+  line by line, with the different words marked. The arrow keys go from one difference to the next, and `Esc` goes back to the list.
+  It compares up to 200,000 lines. The first text is only in the memory of this window, and goes with it.
 - JSON keeps its numbers, texts and order letter by letter. If something is wrong with it, the window says in which line.
 - What can't be changed stays as it is, and the window says why.
 - It takes text up to 1 MB. What a program marks as secret is left alone, because the new text would not have that mark.

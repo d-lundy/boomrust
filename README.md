@@ -39,7 +39,7 @@
 **Text, clipboard and pictures**
 
 - [Clipboard History](docs/guide.md#clipboard-history): find and copy again what you copied before
-- [Change Text](docs/guide.md#change-text): sort lines, change letters, format JSON and more
+- [Change Text](docs/guide.md#change-text): sort lines, format JSON, compare two texts and more
 - [Text Snippets](docs/guide.md#text-snippets): keep texts that you need often
 - [Convert Pictures](docs/guide.md#convert-pictures): save pictures as PNG, JPEG or WebP, also smaller
 

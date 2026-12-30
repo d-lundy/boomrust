@@ -61,6 +61,8 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **Copies that a program marks as secret or as passing are left out.** Password managers use these marks. Files are left out too, because the history would keep only their names.
 - **Change Text reads JSON itself.** A library would read numbers and write them again, so `1.50` could become `1.5`, and very large numbers would change. A test compares what counts as JSON with `serde_json`, which is only used there.
 - **Change Text shows the new text before it copies it.** So a wrong choice costs nothing, and the names of the changes can stay short.
+- **Comparing two texts is a part of Change Text.** Both come from the clipboard, so it needs no fields to paste into. The text that was in the window before is the first one, which is also right for somebody who copies the second one without knowing that.
+- **The comparison is our own code,** about 100 lines after a published algorithm, instead of a library. It stops after 2,000 different lines, because time and memory grow with their square, and the window says then that most of the texts is different.
 - **Change Text and Text Snippets read the clipboard on another thread.** The program that copied can hang. On Wayland it can also be the window itself, after copying from its search field, and it can't answer while it waits. Not on a Mac, where macOS has the text already.
 - **Converting never replaces a file.** So nothing can be lost, and there is no question to answer.
 - **WebP is written without loss.** The library for smaller WebP files is written in C, and JPEG is there for small photos.
