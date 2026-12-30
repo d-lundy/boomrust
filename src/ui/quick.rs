@@ -637,8 +637,8 @@ mod tests {
                 .unwrap();
         }
         let found = tools(&outside.settings_file().load().settings);
-        // Without this one and the timer, and with the settings.
-        assert_eq!(found.len(), Switch::TOOLS.len() - 1);
+        // Without this one, the timer and the one for the window in front, and with the settings.
+        assert_eq!(found.len(), Switch::TOOLS.len() - 2);
     }
 
     #[gpui::test]

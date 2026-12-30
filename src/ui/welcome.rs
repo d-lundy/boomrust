@@ -9,7 +9,7 @@ use super::{
     frame,
     outside::Shared,
     page::Page,
-    permission_field::PermissionField,
+    permission_field::{Kind, PermissionField},
     settings::{UPDATES, UPDATES_NOTE},
     shortcut_field::ShortcutField,
     tools,
@@ -27,6 +27,7 @@ use crate::{
 pub struct Welcome {
     shortcut: Entity<ShortcutField>,
     pub permission: Entity<PermissionField>,
+    moving: Entity<PermissionField>,
     problem: Option<String>,
     has_tray: bool,
     /// Why the clipboard history can't work here.
@@ -58,11 +59,14 @@ impl Welcome {
         let field = cx.new(|cx| ShortcutField::new(outside.clone(), true, window, cx));
         // Which button stands out follows it.
         cx.observe(&field, |_, _, cx| cx.notify()).detach();
-        let permission = cx.new(|cx| PermissionField::new(outside.clone(), window, cx));
+        let mut ask = |kind| cx.new(|cx| PermissionField::new(outside.clone(), kind, window, cx));
+        let (permission, moving) = (ask(Kind::SeeScreen), ask(Kind::MoveWindows));
         cx.observe(&permission, |_, _, cx| cx.notify()).detach();
+        cx.observe(&moving, |_, _, cx| cx.notify()).detach();
         Self {
             shortcut: field,
             permission,
+            moving,
             problem: problem.map(|reason| format!("Settings could not be saved: {reason}")),
             has_tray,
             settings,
@@ -237,6 +241,9 @@ impl Render for Welcome {
         sections.push(list.pt(px(20.0)));
         if needs_permission || tools.use_screen() && permission::is_needed() {
             sections.push(step("Let boomrust see the screen", self.permission.clone()));
+        }
+        if tools.snap_windows && self.moving.read(cx).needs_help() {
+            sections.push(step("Let boomrust move windows", self.moving.clone()));
         }
         if tools.screenshots {
             sections.push(step(

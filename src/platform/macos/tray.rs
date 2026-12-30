@@ -475,7 +475,7 @@ impl Tray {
             (tools.recording, &self.record),
             (tools.screen_ruler, &self.measure),
             (tools.screenshots, &self.capture),
-            (tools.any(), &after_tools),
+            (tools.have_lines(), &after_tools),
             // What else they can do.
             (tools.clipboard_history, &self.clear_history),
             (tools.color_picker, &self.last_colors),

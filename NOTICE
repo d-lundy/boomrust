@@ -262,6 +262,7 @@ objc2 v0.5.3 | MIT | https://github.com/madsmtm/objc2
 objc2 v0.6.5 | MIT | https://github.com/madsmtm/objc2
 objc2-app-kit v0.2.2 | MIT | https://github.com/madsmtm/objc2
 objc2-app-kit v0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2
+objc2-application-services v0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2
 objc2-cloud-kit v0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2
 objc2-core-audio v0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2
 objc2-core-audio-types v0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2
@@ -3352,6 +3353,7 @@ objc2 v0.5.3: Steven Sheldon, Mads Marquart <mads@marquart.dk>
 objc2 v0.6.5: Mads Marquart <mads@marquart.dk>
 objc2-app-kit v0.2.2: none named
 objc2-app-kit v0.3.2: none named
+objc2-application-services v0.3.2: none named
 objc2-cloud-kit v0.3.2: none named
 objc2-core-audio v0.3.2: none named
 objc2-core-audio-types v0.3.2: none named

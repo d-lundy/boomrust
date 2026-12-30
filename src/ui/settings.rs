@@ -16,7 +16,7 @@ use super::{
     keys::symbols,
     outside::Shared,
     page::Page,
-    permission_field::PermissionField,
+    permission_field::{Kind, PermissionField},
     scene::scene,
     shortcut_field::ShortcutField,
     tools,
@@ -33,7 +33,7 @@ use crate::core::{
     update::{Stage, Wish},
     words,
 };
-use crate::platform::{self, permission};
+use crate::platform::{self, front_window, permission};
 
 const HIGHLIGHT: &str = "Highlight windows";
 /// Where the key of a saved clipboard history is.
@@ -70,6 +70,7 @@ enum Tab {
     TextSnippets,
     SystemMonitor,
     DrawOnScreen,
+    SnapWindows,
     Recording,
     Screenshots,
     Shortcuts,
@@ -78,7 +79,7 @@ enum Tab {
 }
 
 /// In the order of the list on the side: all tools together, each tool, and what is for several.
-const TABS: [(Tab, &str, &str); 22] = [
+const TABS: [(Tab, &str, &str); 23] = [
     (Tab::Tools, "Tools", icons::TOOLS),
     (Tab::ChangeText, "Change Text", icons::LETTERS),
     (Tab::ClipboardHistory, "Clipboard History", icons::CLIPBOARD),
@@ -91,13 +92,14 @@ const TABS: [(Tab, &str, &str); 22] = [
     (Tab::PasswordMaker, "Password Maker", icons::KEY),
     (Tab::PortFinder, "Port Finder", icons::PORT),
     (Tab::QuickSearch, "Quick Search", icons::ROCKET),
-    (Tab::RenameFiles, "Rename Files", icons::RENAME),
-    (Tab::TextSnippets, "Text Snippets", icons::SNIPPET),
-    (Tab::SystemMonitor, "System Monitor", icons::ACTIVITY),
-    (Tab::Timer, "Timer", icons::TIMER),
     (Tab::Recording, "Recording", icons::RECORD),
+    (Tab::RenameFiles, "Rename Files", icons::RENAME),
     (Tab::ScreenRuler, "Screen Ruler", icons::RULER),
     (Tab::Screenshots, "Screenshots", icons::CAPTURE),
+    (Tab::SnapWindows, "Snap Windows", icons::SNAP),
+    (Tab::SystemMonitor, "System Monitor", icons::ACTIVITY),
+    (Tab::TextSnippets, "Text Snippets", icons::SNIPPET),
+    (Tab::Timer, "Timer", icons::TIMER),
     (Tab::Shortcuts, "Shortcuts", icons::KEYBOARD),
     (Tab::Saving, "Saving", icons::SAVE),
     (Tab::General, "General", icons::SLIDERS),
@@ -129,6 +131,7 @@ impl Tab {
             Self::TextSnippets => tools.text_snippets,
             Self::SystemMonitor => tools.system_monitor,
             Self::DrawOnScreen => tools.draw_on_screen,
+            Self::SnapWindows => tools.snap_windows,
             Self::ClipboardHistory => tools.clipboard_history,
             Self::FileCheck => tools.file_check,
             Self::RenameFiles => tools.rename_files,
@@ -153,6 +156,7 @@ pub struct SettingsWindow {
     moved: Option<String>,
     pub(super) shortcut: Entity<ShortcutField>,
     permission: Entity<PermissionField>,
+    moving: Entity<PermissionField>,
     pub(super) page: Page,
 }
 
@@ -166,10 +170,12 @@ impl SettingsWindow {
     ) -> Self {
         let loaded = outside.settings_file().load();
         let shortcut = cx.new(|cx| ShortcutField::new(outside.clone(), false, window, cx));
-        let permission = cx.new(|cx| PermissionField::new(outside.clone(), window, cx));
+        let mut ask = |kind| cx.new(|cx| PermissionField::new(outside.clone(), kind, window, cx));
+        let (permission, moving) = (ask(Kind::SeeScreen), ask(Kind::MoveWindows));
         // The list on the side marks what needs help.
         cx.observe(&shortcut, |_, _, cx| cx.notify()).detach();
         cx.observe(&permission, |_, _, cx| cx.notify()).detach();
+        cx.observe(&moving, |_, _, cx| cx.notify()).detach();
         // A shortcut that can't work needs the user. Everything else starts with all tools.
         let tab = if !shows_tools && shortcut.read(cx).needs_help() {
             Tab::Shortcuts
@@ -185,6 +191,7 @@ impl SettingsWindow {
             update: Stage::Quiet,
             shortcut,
             permission,
+            moving,
             outside,
             page: Page::new(window, cx),
         }
@@ -241,6 +248,7 @@ impl SettingsWindow {
             let chosen = self.tab == tab;
             let needs_help = match tab {
                 Tab::Shortcuts => self.shortcut.read(cx).needs_help(),
+                Tab::SnapWindows => self.moving.read(cx).needs_help(),
                 Tab::General => tools.use_screen() && self.permission.read(cx).needs_help(),
                 _ => false,
             };
@@ -308,6 +316,10 @@ impl SettingsWindow {
                 // A bad value in the file stays bad until the user changes that one.
                 self.problem = self.outside.settings_file().load().problem;
                 self.follow_tools(cx);
+                // What it needs from the user is there, and why.
+                if *change == Change::Switch(Switch::SnapWindows, true) {
+                    self.open(Tab::SnapWindows, cx);
+                }
             }
             Err(reason) => {
                 self.problem = Some(format!("This setting could not be saved: {reason}"));
@@ -1050,6 +1062,44 @@ impl SettingsWindow {
         sections
     }
 
+    fn snap_windows(&self, colors: Colors, cx: &mut Context<Self>) -> Vec<Div> {
+        let has_keys = self.settings.snap_shortcuts.iter().any(Option::is_some);
+        let start = if has_keys {
+            "Press your keys, and the window in front moves. It can"
+        } else {
+            "Choose your own keys for the places that you need. There are none at first. The window in front can"
+        };
+        let help = format!(
+            "{start} go to a half or a quarter of the screen, fill it or go to its middle. The same keys \
+             again take it to the next display."
+        );
+        let back = "“Put the window back” takes it to where it was. Full-screen windows stay where they are, and \
+                    a window that has only one size keeps it.";
+        // Only one button at a time should stand out.
+        let is_next = !has_keys && !self.moving.read(cx).needs_help();
+        let button = if is_next { main_button } else { button };
+        let keys = button("snap-keys", "Choose Keys", colors)
+            .on_click(cx.listener(|this, _, _, cx| this.open(Tab::Shortcuts, cx)));
+        let mut sections = Vec::new();
+        if front_window::needs_permission() {
+            sections.push(
+                div()
+                    .pb(px(24.0))
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.0))
+                    .child(heading("Accessibility permission"))
+                    .child(self.moving.clone()),
+            );
+        }
+        sections.push(explain(
+            [("snap-help", help), ("snap-back", back.into())],
+            colors,
+        ));
+        sections.push(div().flex().child(keys));
+        sections
+    }
+
     /// Its window has what can be set.
     fn password_maker(&self, colors: Colors) -> Div {
         let start = if self.outside.has_tray() {
@@ -1441,6 +1491,7 @@ impl Render for SettingsWindow {
             Tab::TextSnippets => sections.push(self.text_snippets(colors)),
             Tab::SystemMonitor => sections.push(self.system_monitor(colors)),
             Tab::DrawOnScreen => sections.push(self.draw_on_screen(colors)),
+            Tab::SnapWindows => sections.extend(self.snap_windows(colors, cx)),
             Tab::ScreenRuler => sections.extend(self.screen_ruler(colors, cx)),
             Tab::CopyText => sections.extend(self.copy_text(colors, cx)),
             Tab::ClipboardHistory => sections.extend(self.clipboard_history(colors, cx)),

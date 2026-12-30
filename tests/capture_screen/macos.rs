@@ -18,21 +18,25 @@ use boomrust::{
         awake::REASON,
         capture::Shot,
         capture_screen::{CaptureScreen, Options, Outcome},
-        clipboard, permission,
+        clipboard, front_window,
+        permission::{self, Permission},
         pin::{Pin, Wish},
     },
 };
 use objc2::{MainThreadMarker, MainThreadOnly, rc::Retained};
 use objc2_app_kit::{
-    NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSEvent, NSEventModifierFlags,
-    NSEventType, NSPasteboard, NSScreen, NSView, NSWindow,
+    NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSEvent,
+    NSEventMask, NSEventModifierFlags, NSEventType, NSPasteboard, NSScreen, NSView, NSWindow,
+    NSWindowStyleMask,
 };
 use objc2_core_foundation::{CFDictionary, CFNumber, CFString, CFType};
 use objc2_core_graphics::{
     CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGImageAlphaInfo,
     CGWindowListCopyWindowInfo, CGWindowListOption, kCGColorSpaceSRGB, kCGWindowOwnerPID,
 };
-use objc2_foundation::{NSDate, NSPoint, NSRect, NSRunLoop, NSSize, NSString};
+use objc2_foundation::{
+    NSDate, NSDefaultRunLoopMode, NSPoint, NSRect, NSRunLoop, NSSize, NSString,
+};
 
 const SIZE: (f64, f64) = (700.0, 420.0);
 const SCALE: f64 = 2.0;
@@ -97,6 +101,7 @@ pub fn main() {
         super::tools::draw_on_screen(env!("CARGO_BIN_EXE_boomrust"), |number| {
             window_owner(mtm) == Some(number)
         });
+        snap_windows(mtm);
     }
     super::tools::saved_history(
         env!("CARGO_BIN_EXE_boomrust"),
@@ -121,6 +126,69 @@ pub fn main() {
             has("PreventUserIdleDisplaySleep"),
         )
     });
+}
+
+/// Moves a plain window of this test, which answers like that of another program.
+fn snap_windows(mtm: MainThreadMarker) {
+    if front_window::permission() != Permission::Granted {
+        return println!("skipped: moving windows, because macOS does not allow it here");
+    }
+    let frame = NSRect::new(NSPoint::new(200.0, 200.0), NSSize::new(500.0, 300.0));
+    let style = NSWindowStyleMask::Titled | NSWindowStyleMask::Resizable;
+    // SAFETY: the window is not released when it closes, because `window` still owns it.
+    let window = unsafe {
+        let window = NSWindow::initWithContentRect_styleMask_backing_defer(
+            NSWindow::alloc(mtm),
+            frame,
+            style,
+            NSBackingStoreType::Buffered,
+            false,
+        );
+        window.setReleasedWhenClosed(false);
+        window
+    };
+    let app = NSApplication::sharedApplication(mtm);
+    let answer = || {
+        let soon = NSDate::dateWithTimeIntervalSinceNow(0.01);
+        // SAFETY: the name never changes.
+        let mode = unsafe { NSDefaultRunLoopMode };
+        let event = app.nextEventMatchingMask_untilDate_inMode_dequeue(
+            NSEventMask::Any,
+            Some(&soon),
+            mode,
+            true,
+        );
+        if let Some(event) = event {
+            app.sendEvent(&event);
+        }
+    };
+    app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+    window.makeKeyAndOrderFront(None);
+    let start = std::time::Instant::now();
+    while !app.isActive() || !window.isKeyWindow() {
+        #[expect(
+            deprecated,
+            reason = "the new way only works if the other program agrees"
+        )]
+        app.activateIgnoringOtherApps(true);
+        answer();
+        assert!(
+            start.elapsed().as_secs() < 20,
+            "the window does not get to the front"
+        );
+    }
+    let screen = NSScreen::screens(mtm).firstObject().unwrap();
+    let from_top = |frame: NSRect| PointRect {
+        x: frame.origin.x,
+        y: screen.frame().size.height - frame.origin.y - frame.size.height,
+        width: frame.size.width,
+        height: frame.size.height,
+    };
+    let free = from_top(screen.visibleFrame());
+    let now = || from_top(window.frame());
+    super::tools::snap_windows(env!("CARGO_BIN_EXE_boomrust"), free, now, answer);
+    window.close();
+    app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
 }
 
 /// The process that gets a click in the middle of the screen.

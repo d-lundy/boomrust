@@ -1,4 +1,4 @@
-//! Shows whether boomrust may see the screen, and offers the next step.
+//! Shows whether boomrust may see the screen or move windows, and offers the next step.
 
 use std::time::Duration;
 
@@ -17,8 +17,16 @@ const ASK: &str = if cfg!(target_os = "linux") {
     "Open System Settings"
 };
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    SeeScreen,
+    /// Only on macOS.
+    MoveWindows,
+}
+
 pub struct PermissionField {
     outside: Shared,
+    kind: Kind,
     /// `None` until the first check is done.
     state: Option<Permission>,
     /// Looks for the answer of the user for a while.
@@ -26,7 +34,7 @@ pub struct PermissionField {
 }
 
 impl PermissionField {
-    pub fn new(outside: Shared, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(outside: Shared, kind: Kind, window: &mut Window, cx: &mut Context<Self>) -> Self {
         // The user comes back to this window after changing the permission.
         cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
@@ -36,6 +44,7 @@ impl PermissionField {
         .detach();
         let this = Self {
             outside,
+            kind,
             state: None,
             waiting: None,
         };
@@ -60,7 +69,10 @@ impl PermissionField {
     }
 
     fn check(&self, cx: &mut Context<Self>) {
-        let check = self.outside.permission();
+        let check = match self.kind {
+            Kind::SeeScreen => self.outside.permission(),
+            Kind::MoveWindows => self.outside.permission_to_move(),
+        };
         let state = cx.background_executor().spawn(async move { check() });
         cx.spawn(async move |this, cx| {
             let state = state.await;
@@ -91,6 +103,15 @@ impl Render for PermissionField {
         let colors = Colors::of(window);
         let text = match self.state {
             None => "Checking…",
+            Some(Permission::Granted) if self.kind == Kind::MoveWindows => {
+                "macOS lets boomrust move windows."
+            }
+            Some(_) if self.kind == Kind::MoveWindows => {
+                "To move the windows of other apps, boomrust needs the Accessibility permission of macOS. It lets an \
+                 app control other apps. boomrust uses it only to move and resize the window in front, \
+                 and only when you press your keys. No other tool uses it. Turn on boomrust in the \
+                 list, then come back here."
+            }
             Some(Permission::Granted) => "boomrust can see your screen.",
             Some(Permission::NeedsRestart) => {
                 "The permission is there. boomrust has to restart to use it."
@@ -126,14 +147,23 @@ impl Render for PermissionField {
             )
             .when(self.state == Some(Permission::Missing), |field| {
                 field.child(
-                    main_button("open-permission", ASK, colors).on_click(cx.listener(
-                        |this, _, _, cx| {
-                            this.outside.request_permission();
-                            if cfg!(target_os = "linux") {
-                                this.wait_for_answer(cx);
-                            }
+                    main_button(
+                        "open-permission",
+                        match self.kind {
+                            Kind::SeeScreen => ASK,
+                            Kind::MoveWindows => "Ask macOS",
                         },
-                    )),
+                        colors,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        match this.kind {
+                            Kind::SeeScreen => this.outside.request_permission(),
+                            Kind::MoveWindows => this.outside.request_permission_to_move(),
+                        }
+                        if cfg!(target_os = "linux") {
+                            this.wait_for_answer(cx);
+                        }
+                    })),
                 )
             })
             .when(self.state == Some(Permission::NeedsRestart), |field| {

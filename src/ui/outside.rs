@@ -119,6 +119,9 @@ pub trait Outside {
     /// background.
     fn permission(&self) -> fn() -> Permission;
     fn request_permission(&self);
+    /// Whether boomrust may move the windows of others.
+    fn permission_to_move(&self) -> fn() -> Permission;
+    fn request_permission_to_move(&self);
     /// Whether this boomrust can look for a newer version.
     fn has_updates(&self) -> bool;
     fn starts_at_login(&self) -> bool;
@@ -223,6 +226,7 @@ impl Outside for Computer {
         match tool {
             Switch::ClipboardHistory => platform::clipboard_watch::problem(),
             Switch::DrawOnScreen => platform::drawing::problem(),
+            Switch::SnapWindows => platform::front_window::problem(),
             _ => None,
         }
     }
@@ -371,6 +375,14 @@ impl Outside for Computer {
 
     fn request_permission(&self) {
         platform::permission::request();
+    }
+
+    fn permission_to_move(&self) -> fn() -> Permission {
+        platform::front_window::permission
+    }
+
+    fn request_permission_to_move(&self) {
+        platform::front_window::ask();
     }
 
     fn has_updates(&self) -> bool {

@@ -2,7 +2,7 @@
 
 use std::{fmt, str::FromStr};
 
-use super::{settings::Switch, words};
+use super::{settings::Switch, snap::Place, words};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Shortcut {
@@ -46,10 +46,22 @@ pub enum Purpose {
     Monitor,
     /// Draw over everything.
     Draw,
+    /// Move the window in front. One for each `Place`, in the same order.
+    SnapLeft,
+    SnapRight,
+    SnapTop,
+    SnapBottom,
+    SnapTopLeft,
+    SnapTopRight,
+    SnapBottomLeft,
+    SnapBottomRight,
+    SnapFull,
+    SnapCenter,
+    SnapBack,
 }
 
 impl Purpose {
-    pub const COUNT: usize = 15;
+    pub const COUNT: usize = 26;
     pub const ALL: [Self; Self::COUNT] = [
         Self::Choose,
         Self::Copy,
@@ -66,7 +78,24 @@ impl Purpose {
         Self::Snippets,
         Self::Monitor,
         Self::Draw,
+        Self::SnapLeft,
+        Self::SnapRight,
+        Self::SnapTop,
+        Self::SnapBottom,
+        Self::SnapTopLeft,
+        Self::SnapTopRight,
+        Self::SnapBottomLeft,
+        Self::SnapBottomRight,
+        Self::SnapFull,
+        Self::SnapCenter,
+        Self::SnapBack,
     ];
+
+    /// Where it moves the window in front, if it does that.
+    pub fn place(self) -> Option<Place> {
+        let at = (self as usize).checked_sub(Self::SnapLeft as usize)?;
+        Place::ALL.get(at).copied()
+    }
 
     /// What the user reads.
     pub fn name(self) -> &'static str {
@@ -86,6 +115,17 @@ impl Purpose {
             Self::Snippets => "Text snippets",
             Self::Monitor => "System monitor",
             Self::Draw => "Draw on screen",
+            Self::SnapLeft => "Snap to the left half",
+            Self::SnapRight => "Snap to the right half",
+            Self::SnapTop => "Snap to the top half",
+            Self::SnapBottom => "Snap to the bottom half",
+            Self::SnapTopLeft => "Snap to the top left",
+            Self::SnapTopRight => "Snap to the top right",
+            Self::SnapBottomLeft => "Snap to the bottom left",
+            Self::SnapBottomRight => "Snap to the bottom right",
+            Self::SnapFull => "Fill the screen",
+            Self::SnapCenter => "Center the window",
+            Self::SnapBack => "Put the window back",
         }
     }
 
@@ -110,6 +150,7 @@ impl Purpose {
             Self::Monitor => Switch::SystemMonitor,
             Self::Draw => Switch::DrawOnScreen,
             Self::Choose | Self::Copy | Self::Save => Switch::Screenshots,
+            _ => Switch::SnapWindows,
         }
     }
 
@@ -130,6 +171,17 @@ impl Purpose {
             Self::Snippets => "snippets",
             Self::Monitor => "monitor",
             Self::Draw => "draw",
+            Self::SnapLeft => "snap-left",
+            Self::SnapRight => "snap-right",
+            Self::SnapTop => "snap-top",
+            Self::SnapBottom => "snap-bottom",
+            Self::SnapTopLeft => "snap-top-left",
+            Self::SnapTopRight => "snap-top-right",
+            Self::SnapBottomLeft => "snap-bottom-left",
+            Self::SnapBottomRight => "snap-bottom-right",
+            Self::SnapFull => "snap-full",
+            Self::SnapCenter => "snap-center",
+            Self::SnapBack => "snap-back",
         }
     }
 

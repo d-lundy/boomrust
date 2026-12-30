@@ -20,9 +20,9 @@ use boomrust::{
     platform::{
         MainThread,
         awake::REASON,
-        capture::{Display, Shot},
+        capture::{self, Display, Shot},
         capture_screen::{CaptureScreen, Options, Outcome},
-        clipboard, main_thread,
+        clipboard, dialog, front_window, main_thread,
         paint::Canvas,
         pin::{Pin, Wish},
     },
@@ -46,12 +46,13 @@ use windows::{
                 VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB,
             },
             WindowsAndMessaging::{
-                BM_CLICK, DispatchMessageW, FindWindowExW, GetClassNameW, GetClientRect,
-                GetSystemMetrics, GetWindowTextW, GetWindowThreadProcessId, IsWindow,
-                IsWindowVisible, MSG, PM_REMOVE, PeekMessageW, SM_CXSCREEN, SM_CYSCREEN,
-                SendMessageW, TranslateMessage, WM_CLOSE, WM_DISPLAYCHANGE, WM_KEYDOWN, WM_KEYUP,
-                WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN,
-                WM_SYSKEYDOWN, WM_SYSKEYUP, WindowFromPoint,
+                BM_CLICK, CreateWindowExW, DestroyWindow, DispatchMessageW, FindWindowExW,
+                GetClassNameW, GetClientRect, GetForegroundWindow, GetSystemMetrics,
+                GetWindowTextW, GetWindowThreadProcessId, IsWindow, IsWindowVisible, MSG,
+                PM_REMOVE, PeekMessageW, SM_CXSCREEN, SM_CYSCREEN, SendMessageW, TranslateMessage,
+                WINDOW_EX_STYLE, WM_CLOSE, WM_DISPLAYCHANGE, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN,
+                WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN, WM_SYSKEYDOWN,
+                WM_SYSKEYUP, WS_OVERLAPPEDWINDOW, WS_VISIBLE, WindowFromPoint,
             },
         },
     },
@@ -136,6 +137,7 @@ pub fn main() {
         super::tools::draw_on_screen(env!("CARGO_BIN_EXE_boomrust"), |number| {
             window_owner() == number
         });
+        snap_windows(mt);
         super::tools::saved_history(
             env!("CARGO_BIN_EXE_boomrust"),
             |text| again(|| clipboard::copy_text(text)),
@@ -520,6 +522,57 @@ const TESTS: [(&str, Test); 16] = [
     }),
     ("every button works and has a name", every_button_works),
 ];
+
+/// Moves a plain window of this test, which answers like that of another program.
+fn snap_windows(_: MainThread) {
+    let style = WS_OVERLAPPEDWINDOW | WS_VISIBLE;
+    // SAFETY: this class is part of Windows, and the texts never change.
+    let window = unsafe {
+        let (class, title) = (w!("STATIC"), w!("Snap me"));
+        let kind = WINDOW_EX_STYLE::default();
+        CreateWindowExW(
+            kind, class, title, style, 200, 150, 500, 300, None, None, None, None,
+        )
+    }
+    .unwrap();
+    let answer = || {
+        let mut message = MSG::default();
+        // SAFETY: Windows fills one message, and gets the same one back.
+        unsafe {
+            while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                DispatchMessageW(&message);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    let start = Instant::now();
+    loop {
+        // SAFETY: plain values.
+        let front = unsafe { GetForegroundWindow() };
+        if front == window {
+            break;
+        }
+        // The computers of GitHub can start with the search of Windows open. It lets nothing in front of it, and
+        // `Esc` does not close it. This test runs only there, so it may end that program.
+        if text(front) == "Search" {
+            let end = std::process::Command::new("taskkill")
+                .args(["/f", "/im", "SearchHost.exe"])
+                .output();
+            println!("ended the search of Windows: {end:?}");
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        // Not the first window of this test that Windows finds, which can be another one.
+        dialog::come_forward(window);
+        answer();
+        let is_late = start.elapsed().as_secs() >= 20;
+        assert!(!is_late, "\"{}\" stays in front", text(front));
+    }
+    let free = capture::displays()[0].free;
+    let frame = || front_window::seen(window).unwrap();
+    super::tools::snap_windows(env!("CARGO_BIN_EXE_boomrust"), free, frame, answer);
+    // SAFETY: the window belongs to this thread.
+    unsafe { DestroyWindow(window) }.unwrap();
+}
 
 fn a_pinned_picture_listens(mt: MainThread) {
     thread_local! {

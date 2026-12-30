@@ -14,6 +14,7 @@ use super::{
     history::Limits,
     moving::{self, Moved},
     shortcut::{Purpose, Shortcut, Then},
+    snap::Place,
     snippets::SnippetFile,
     style::{Dash, HIGHLIGHT, Heads, MOST_CORNERS, OPACITIES, Part, Style},
 };
@@ -94,6 +95,8 @@ pub struct Settings {
     pub snippets_shortcut: Option<Shortcut>,
     pub monitor_shortcut: Option<Shortcut>,
     pub draw_shortcut: Option<Shortcut>,
+    /// One for each `Place`.
+    pub snap_shortcuts: [Option<Shortcut>; Place::COUNT],
     /// What the main shortcut does with a selection.
     pub then: Then,
     /// Seconds to wait after a shortcut.
@@ -135,6 +138,7 @@ pub struct Settings {
     pub text_snippets: bool,
     pub system_monitor: bool,
     pub draw_on_screen: bool,
+    pub snap_windows: bool,
     pub file_check: bool,
     pub password_maker: bool,
     pub rename_files: bool,
@@ -193,6 +197,7 @@ impl Default for Settings {
             snippets_shortcut: None,
             monitor_shortcut: None,
             draw_shortcut: None,
+            snap_shortcuts: [None; Place::COUNT],
             then: Then::Choose,
             delay: 0,
             highlight_windows: true,
@@ -222,6 +227,7 @@ impl Default for Settings {
             text_snippets: false,
             system_monitor: false,
             draw_on_screen: false,
+            snap_windows: false,
             file_check: false,
             password_maker: false,
             rename_files: false,
@@ -355,12 +361,13 @@ pub enum Switch {
     TextSnippets,
     SystemMonitor,
     DrawOnScreen,
+    SnapWindows,
 }
 
 impl Switch {
     /// The tools, in the order in which the user sees them: by name, so that none comes first for being
     /// more important.
-    pub const TOOLS: [Self; 18] = [
+    pub const TOOLS: [Self; 19] = [
         Self::ChangeText,
         Self::ClipboardHistory,
         Self::ColorPicker,
@@ -372,16 +379,17 @@ impl Switch {
         Self::PasswordMaker,
         Self::PortFinder,
         Self::QuickSearch,
-        Self::RenameFiles,
         Self::Recording,
+        Self::RenameFiles,
         Self::ScreenRuler,
         Self::Screenshots,
-        Self::TextSnippets,
+        Self::SnapWindows,
         Self::SystemMonitor,
+        Self::TextSnippets,
         Self::Timer,
     ];
 
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 36] = [
         Self::HighlightWindows,
         Self::Magnifier,
         Self::Pointer,
@@ -417,6 +425,7 @@ impl Switch {
         Self::TextSnippets,
         Self::SystemMonitor,
         Self::DrawOnScreen,
+        Self::SnapWindows,
     ];
 
     /// What the user reads. Only the tools have a name.
@@ -440,6 +449,7 @@ impl Switch {
             Self::TextSnippets => "Text Snippets",
             Self::SystemMonitor => "System Monitor",
             Self::DrawOnScreen => "Draw on Screen",
+            Self::SnapWindows => "Snap Windows",
             _ => "",
         }
     }
@@ -472,6 +482,7 @@ impl Switch {
             Self::TextSnippets => ("toolbox", "text_snippets"),
             Self::SystemMonitor => ("toolbox", "system_monitor"),
             Self::DrawOnScreen => ("toolbox", "draw_on_screen"),
+            Self::SnapWindows => ("toolbox", "snap_windows"),
             Self::FileCheck => ("toolbox", "file_check"),
             Self::PasswordMaker => ("toolbox", "password_maker"),
             Self::RenameFiles => ("toolbox", "rename_files"),
@@ -510,6 +521,7 @@ pub struct Tools {
     pub text_snippets: bool,
     pub system_monitor: bool,
     pub draw_on_screen: bool,
+    pub snap_windows: bool,
 }
 
 impl Tools {
@@ -522,6 +534,15 @@ impl Tools {
             || self.timer
     }
 
+    /// Whether one is on that has a line in the menu.
+    pub fn have_lines(self) -> bool {
+        Self {
+            snap_windows: false,
+            ..self
+        }
+        .any()
+    }
+
     pub fn have_shortcuts(self) -> bool {
         self.use_screen()
             || self.clipboard_history
@@ -532,6 +553,7 @@ impl Tools {
             || self.text_snippets
             || self.system_monitor
             || self.draw_on_screen
+            || self.snap_windows
     }
 
     /// Whether one is on that looks at the screen.
@@ -564,6 +586,17 @@ pub(super) const SHORTCUT_KEYS: [&str; Purpose::COUNT] = [
     "snippets_shortcut",
     "monitor_shortcut",
     "draw_shortcut",
+    "snap_left_shortcut",
+    "snap_right_shortcut",
+    "snap_top_shortcut",
+    "snap_bottom_shortcut",
+    "snap_top_left_shortcut",
+    "snap_top_right_shortcut",
+    "snap_bottom_left_shortcut",
+    "snap_bottom_right_shortcut",
+    "snap_full_shortcut",
+    "snap_center_shortcut",
+    "snap_back_shortcut",
 ];
 
 impl Settings {
@@ -593,6 +626,7 @@ impl Settings {
             Switch::TextSnippets => self.text_snippets,
             Switch::SystemMonitor => self.system_monitor,
             Switch::DrawOnScreen => self.draw_on_screen,
+            Switch::SnapWindows => self.snap_windows,
             Switch::FileCheck => self.file_check,
             Switch::PasswordMaker => self.password_maker,
             Switch::RenameFiles => self.rename_files,
@@ -633,6 +667,7 @@ impl Settings {
             Switch::TextSnippets => &mut self.text_snippets,
             Switch::SystemMonitor => &mut self.system_monitor,
             Switch::DrawOnScreen => &mut self.draw_on_screen,
+            Switch::SnapWindows => &mut self.snap_windows,
             Switch::FileCheck => &mut self.file_check,
             Switch::PasswordMaker => &mut self.password_maker,
             Switch::RenameFiles => &mut self.rename_files,
@@ -688,6 +723,9 @@ impl Settings {
             Purpose::Snippets => self.snippets_shortcut,
             Purpose::Monitor => self.monitor_shortcut,
             Purpose::Draw => self.draw_shortcut,
+            _ => purpose
+                .place()
+                .and_then(|place| self.snap_shortcuts[place as usize]),
         }
     }
 
@@ -707,13 +745,7 @@ impl Settings {
             Purpose::Color => Then::Color,
             Purpose::Text => Then::Text,
             Purpose::Ruler => Then::Measure,
-            Purpose::History
-            | Purpose::Change
-            | Purpose::Ports
-            | Purpose::Convert
-            | Purpose::Search
-            | Purpose::Snippets => return None,
-            Purpose::Monitor | Purpose::Draw => return None,
+            _ => return None,
         })
     }
 
@@ -746,6 +778,7 @@ impl Settings {
             text_snippets: self.text_snippets,
             system_monitor: self.system_monitor,
             draw_on_screen: self.draw_on_screen,
+            snap_windows: self.snap_windows,
         }
     }
 
@@ -786,6 +819,11 @@ impl Settings {
             Change::Shortcut(Purpose::Snippets, shortcut) => self.snippets_shortcut = *shortcut,
             Change::Shortcut(Purpose::Monitor, shortcut) => self.monitor_shortcut = *shortcut,
             Change::Shortcut(Purpose::Draw, shortcut) => self.draw_shortcut = *shortcut,
+            Change::Shortcut(purpose, shortcut) => {
+                if let Some(place) = purpose.place() {
+                    self.snap_shortcuts[place as usize] = *shortcut;
+                }
+            }
             Change::Then(then) => self.then = *then,
             Change::Delay(seconds) => self.delay = *seconds,
             Change::Amount(amount, new) => *self.amount_mut(*amount) = *new,
@@ -837,7 +875,14 @@ impl Settings {
             (SHORTCUT_KEYS[12], &mut settings.snippets_shortcut),
             (SHORTCUT_KEYS[13], &mut settings.monitor_shortcut),
             (SHORTCUT_KEYS[14], &mut settings.draw_shortcut),
-        ] {
+        ]
+        .into_iter()
+        .chain(
+            SHORTCUT_KEYS[15..]
+                .iter()
+                .copied()
+                .zip(&mut settings.snap_shortcuts),
+        ) {
             let get = |item: &Item| match item.as_str()? {
                 "" => Some(None),
                 shortcut => shortcut.parse().ok().map(Some),
@@ -1438,6 +1483,8 @@ mod tests {
             (Switch::TextSnippets, Purpose::Snippets, "snippets"),
             (Switch::SystemMonitor, Purpose::Monitor, "monitor"),
             (Switch::DrawOnScreen, Purpose::Draw, "draw"),
+            (Switch::SnapWindows, Purpose::SnapLeft, "snap_left"),
+            (Switch::SnapWindows, Purpose::SnapBack, "snap_back"),
         ] {
             let off = format!(
                 "{key}_shortcut = \"ctrl+alt+g\"\n[toolbox]\nscreenshots = false\nrecording = false\n"

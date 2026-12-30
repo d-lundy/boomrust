@@ -14,7 +14,7 @@ tool's page in Settings. The [command line](#command-line) can open all of them.
 | [Screen Ruler](#screen-ruler) | [Convert Pictures](#convert-pictures) | [Keep Awake](#keep-awake) |
 | [Copy Text](#copy-text) | | [Timer](#timer) |
 | [Draw on Screen](#draw-on-screen) | | [File Check](#file-check) |
-| | | [Rename Files](#rename-files) |
+| [Snap Windows](#snap-windows) | | [Rename Files](#rename-files) |
 | | | [Password Maker](#password-maker) |
 
 ## Screenshots
@@ -123,6 +123,26 @@ While you draw, clicks don't reach the apps below. **Done** ends it as well, and
 `boomrust draw`, or the menu, where the line is now **Stop Drawing**. The drawing is not saved.
 
 It doesn't work on GNOME with Wayland, which lets no program draw over the others.
+
+## Snap Windows
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/snap-dark.webp">
+  <img src="images/snap-light.webp" width="640" alt="The page of Snap Windows in Settings">
+</picture>
+
+Put the window in front where you want it: in one half or quarter of the screen, over all of it, or in the middle. Turn the tool on,
+choose **Choose Keys**, and set keys for the places that you need. There are none at first. A good start is `Ctrl+Alt+Left` and
+`Ctrl+Alt+Right`, if nothing else uses them.
+
+Press the same keys again, and the window goes to the next display. **Put the window back** takes it to where it was.
+
+**On a Mac, this needs the Accessibility permission.** It lets an app control other apps. boomrust uses it only to move and resize
+the window in front, and only when you press your keys or use the command. No other tool uses it. macOS asks when you press **Ask macOS**
+on the tool's page. You can take the permission away in System Settings at any time, and everything else goes on working.
+
+Full-screen windows stay where they are, and a window that has only one size keeps it. On Windows, a program that runs as administrator
+can't be moved. On Linux, it works on X11 only: Wayland lets no program move the windows of others.
 
 ## Clipboard History
 
@@ -325,6 +345,7 @@ boomrust capture --copy    # capture and copy at once; also --save
 boomrust recent            # find a recent capture, if they are kept
 boomrust record            # choose an area and record it
 boomrust draw              # draw on the screen, or stop it
+boomrust snap left         # move the window in front, "back" puts it back
 boomrust trim video.mp4    # cut the beginning and the end off a video
 boomrust check             # see if a download is the right file
 boomrust rename            # give many files new names

@@ -22,9 +22,10 @@ use windows::{
         Graphics::{
             Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute},
             Gdi::{
-                BitBlt, DISPLAY_DEVICEW, DeleteObject, EnumDisplayDevicesW, GdiFlush, GetDC,
-                GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY,
-                MONITORINFO, MONITORINFOEXW, MonitorFromPoint, ReleaseDC, SRCCOPY,
+                BitBlt, DISPLAY_DEVICEW, DeleteObject, EnumDisplayDevicesW, EnumDisplayMonitors,
+                GdiFlush, GetDC, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST,
+                MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MONITORINFOEXW, MonitorFromPoint, ReleaseDC,
+                SRCCOPY,
             },
         },
         UI::{
@@ -208,6 +209,19 @@ pub fn display_of(monitor: HMONITOR) -> Option<Display> {
         free: from_rect(info.rcWork),
         scale: f64::from(dpi) / 96.0,
     })
+}
+
+pub fn displays() -> Vec<Display> {
+    unsafe extern "system" fn add(monitor: HMONITOR, _: HDC, _: *mut RECT, list: LPARAM) -> BOOL {
+        // SAFETY: `list` is the vector below, and nothing else uses it during the call.
+        let list = unsafe { &mut *(list.0 as *mut Vec<Display>) };
+        list.extend(display_of(monitor));
+        true.into()
+    }
+    let mut list: Vec<Display> = Vec::new();
+    // SAFETY: the vector lives longer than the call.
+    let _ = unsafe { EnumDisplayMonitors(None, None, Some(add), LPARAM(&raw mut list as isize)) };
+    list
 }
 
 /// The display at a point, or the one that is closest.

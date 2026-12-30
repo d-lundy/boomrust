@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{awake::Wish, settings::Switch, shortcut::Then, timer};
+use super::{awake::Wish, settings::Switch, shortcut::Then, snap::Place, timer};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Request {
@@ -40,6 +40,8 @@ pub enum Request {
     Monitor,
     /// Starts drawing on the screen, or ends it.
     Draw,
+    /// Moves the window in front.
+    Snap(Place),
     /// Show the last captures.
     Recent,
     Settings,
@@ -75,6 +77,8 @@ boomrust search              find a program and start it, or calculate
 boomrust snippets            copy a text that you saved
 boomrust monitor             show what the computer is busy with
 boomrust draw                draw on the screen, or stop drawing
+boomrust snap left           move the window in front to the left half, also right, top,
+                             bottom, top-left ..., full, center and back
 boomrust rename              give many files new names
 boomrust password            make a password
 boomrust check               see if a download is the right file
@@ -111,6 +115,8 @@ boomrust search              find a program and start it, or calculate
 boomrust snippets            copy a text that you saved
 boomrust monitor             show what the computer is busy with
 boomrust draw                draw on the screen, or stop drawing
+boomrust snap left           move the window in front to the left half, also right, top,
+                             bottom, top-left ..., full, center and back
 boomrust rename              give many files new names
 boomrust password            make a password
 boomrust check               see if a download is the right file
@@ -146,6 +152,10 @@ pub fn parse(arguments: &[String], folder: &Path) -> Result<Request, String> {
         ["snippets"] => Ok(Request::Snippets),
         ["monitor"] => Ok(Request::Monitor),
         ["draw"] => Ok(Request::Draw),
+        ["snap"] => Err("\"snap\" needs a place, for example left.".into()),
+        ["snap", place] => Place::from_key(place)
+            .map(Request::Snap)
+            .ok_or_else(|| format!("\"snap\" does not know {place}.")),
         ["recent"] => Ok(Request::Recent),
         ["settings"] => Ok(Request::Settings),
         ["record"] => Ok(Request::Capture(Then::Record)),
@@ -213,6 +223,7 @@ impl Request {
             Self::Snippets => Some(Switch::TextSnippets),
             Self::Monitor => Some(Switch::SystemMonitor),
             Self::Draw => Some(Switch::DrawOnScreen),
+            Self::Snap(_) => Some(Switch::SnapWindows),
             Self::Settings => None,
             #[cfg(target_os = "linux")]
             Self::Quit => None,
@@ -243,6 +254,7 @@ impl Request {
             Self::Snippets => "snippets".into(),
             Self::Monitor => "monitor".into(),
             Self::Draw => "draw".into(),
+            Self::Snap(place) => format!("snap {}", place.key()),
             Self::Recent => "recent".into(),
             Self::Settings => "settings".into(),
             #[cfg(target_os = "linux")]
@@ -272,6 +284,7 @@ impl Request {
             ("snippets", "") => Self::Snippets,
             ("monitor", "") => Self::Monitor,
             ("draw", "") => Self::Draw,
+            ("snap", place) => Self::Snap(Place::from_key(place)?),
             ("recent", "") => Self::Recent,
             ("settings", "") => Self::Settings,
             #[cfg(target_os = "linux")]
