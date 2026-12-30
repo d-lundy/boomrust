@@ -16,6 +16,7 @@ use super::{
 use crate::core::{
     awake,
     calculator::calculate,
+    dates,
     message::{FromWindow, ToWindow},
     request::Request,
     search::{self, Program},
@@ -38,6 +39,7 @@ const OWN: &str = "boomrust";
 #[derive(Clone, Debug, PartialEq)]
 enum Found {
     Result(String),
+    Date(dates::Answer),
     Tool(&'static str, Request, &'static str),
     Program(Program),
     Timer(Span, String),
@@ -51,6 +53,7 @@ impl Found {
     fn name(&self) -> &str {
         match self {
             Self::Result(text) => text,
+            Self::Date(answer) => &answer.text,
             Self::Tool(name, ..) => name,
             Self::Program(program) => &program.name,
             Self::Timer(_, name) => name,
@@ -59,7 +62,7 @@ impl Found {
 
     fn icon(&self) -> &'static str {
         match self {
-            Self::Result(_) => icons::EQUALS,
+            Self::Result(_) | Self::Date(_) => icons::EQUALS,
             Self::Tool(.., icon) => icon,
             Self::Program(_) => icons::PROGRAM,
             Self::Timer(..) => icons::TIMER,
@@ -69,7 +72,7 @@ impl Found {
     /// What the button does with it.
     fn action(&self) -> &'static str {
         match self {
-            Self::Result(_) => "Copy",
+            Self::Result(_) | Self::Date(_) => "Copy",
             Self::Timer(..) => "Start",
             _ => "Open",
         }
@@ -79,6 +82,10 @@ impl Found {
     fn description(&self) -> String {
         match self {
             Self::Result(text) => format!("The result is {text}"),
+            Self::Date(answer) => match &answer.note {
+                Some(note) => format!("The result is {}, {note}", answer.text),
+                None => format!("The result is {}", answer.text),
+            },
             Self::Tool(name, ..) => format!("{name}, {OWN}"),
             Self::Program(program) => program.name.clone(),
             Self::Timer(_, name) => format!("{name}, {OWN}"),
@@ -278,7 +285,8 @@ impl QuickSearch {
         // It keeps the order of equally good ones, so tools come first and programs are by name.
         found.sort_by_key(|(rank, _)| *rank);
         let result = calculate(&typed).or_else(|| units::convert(&typed));
-        let result = result.map(Found::Result);
+        let date = || dates::answer(&typed, self.outside.local_time()).map(Found::Date);
+        let result = result.map(Found::Result).or_else(date);
         let found = found.into_iter().map(|(_, found)| found);
         let timers = timers.into_iter().map(Found::timer);
         let shown = result.into_iter().chain(timers).chain(found);
@@ -310,6 +318,7 @@ impl QuickSearch {
         };
         let result = match found {
             Found::Result(text) => self.outside.copy_text(text),
+            Found::Date(answer) => self.outside.copy_text(&answer.text),
             Found::Program(program) => self.outside.start_program(program),
             Found::Timer(span, _) => {
                 let start = Request::Timer(timer::Wish::Start(*span));
@@ -325,7 +334,7 @@ impl QuickSearch {
             Ok(()) => window.remove_window(),
             Err(reason) => {
                 let what = match found {
-                    Found::Result(_) => "The result could not be copied.".into(),
+                    Found::Result(_) | Found::Date(_) => "The result could not be copied.".into(),
                     _ => format!("{} could not be opened.", found.name()),
                 };
                 self.problem = Some(format!("{what} {reason}"));
@@ -348,12 +357,18 @@ impl QuickSearch {
         } else {
             colors.quiet
         };
-        let own = matches!(found, Found::Tool(..) | Found::Timer(..)).then(|| {
+        let note = match found {
+            Found::Tool(..) | Found::Timer(..) => Some(OWN.to_owned()),
+            // Which day was meant.
+            Found::Date(answer) => answer.note.clone(),
+            _ => None,
+        };
+        let note = note.map(|note| {
             div()
                 .flex_none()
                 .text_size(px(SMALL))
                 .text_color(colors.quiet)
-                .child(OWN)
+                .child(note)
         });
         div()
             .id(("found", position))
@@ -382,7 +397,7 @@ impl QuickSearch {
                     .min_w_0()
                     .child(div().truncate().child(found.name().to_owned())),
             )
-            .children(own)
+            .children(note)
             .into_any_element()
     }
 
@@ -530,6 +545,23 @@ mod tests {
     fn sees(cx: &mut VisualTestContext, text: &str) -> bool {
         let name: &'static str = crate::ui::controls::text_name(text).leak();
         cx.debug_bounds(name).is_some()
+    }
+
+    #[gpui::test]
+    fn a_date_is_calculated_and_copied(cx: &mut TestAppContext) {
+        let (view, outside, cx) = open(cx);
+        // It is 2 January 2026 here.
+        cx.simulate_input("days until 24 dec");
+        view.update(cx, |view, _| {
+            assert_eq!(view.shown.len(), 1);
+            assert_eq!(
+                view.shown[0].description(),
+                "The result is 356 days, Thursday, 24 December 2026"
+            );
+        });
+        keys(cx, "enter");
+        assert_eq!(*outside.copied_text.borrow(), ["356 days"]);
+        assert!(cx.windows().is_empty());
     }
 
     #[gpui::test]

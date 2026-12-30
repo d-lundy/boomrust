@@ -252,6 +252,9 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 - It calculates with `+ - * / ^ %` and brackets, and `Return` copies the result. The decimal sign is a point.
 - It turns one unit into another: `5 km in miles`, `72 f in c`, `3 GB in MB`. It knows length, area, volume, weight, speed, time,
   data, temperature, energy and pressure. There are no currencies, because their rates would come from the internet.
+- It calculates with dates: `days until 24 dec`, `weeks since 1 may`, `today + 90 days`, `2 weeks before 24 dec`, `24 dec - today`. The
+  month is a name, or the date is written as `2026-12-24`, because nobody can say what `3/4` means. Without a year, it is the next
+  such day, or with `since` the last one, and the result says which day that is. There are no hours and no time zones.
 - It looks for programs when the window opens and when it comes to the front, and only then.
 - Nothing that is typed or opened is kept.
 - On Linux, it follows the desktop's own rules for which programs a list should show. Programs for the terminal are left out.
