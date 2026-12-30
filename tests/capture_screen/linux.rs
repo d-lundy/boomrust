@@ -26,7 +26,7 @@ use boomrust::{
     platform::{
         APP_ID,
         canvas::Canvas,
-        clipboard, desktop_keys, permission, ports,
+        clipboard, desktop_keys, drawing, permission, ports,
         wayland::{self, Wayland},
         x11::{Board, X11},
     },
@@ -1497,6 +1497,123 @@ fn clipboard_history(desktop: &Desktop) {
     println!("ok: old copies are found and copied again");
 }
 
+/// Makes see-through windows possible on X11, as most of its desktops do.
+struct Compositor(Option<Child>);
+
+impl Compositor {
+    fn start() -> Self {
+        if has_wayland() {
+            return Self(None);
+        }
+        assert!(drawing::problem_now().is_some(), "it is not there yet");
+        let mut command = Command::new("picom");
+        let command = command.args(["--config", "/dev/null", "--backend", "xrender"]);
+        let compositor = Self(Some(command.spawn().unwrap()));
+        wait_until("the compositor", || drawing::problem_now().is_none());
+        compositor
+    }
+}
+
+impl Drop for Compositor {
+    fn drop(&mut self) {
+        if let Some(compositor) = &mut self.0 {
+            let _ = compositor.kill();
+            let _ = compositor.wait();
+        }
+    }
+}
+
+/// The first color for drawing.
+const RED: [u8; 3] = boomrust::core::drawing::COLORS[0].1;
+
+fn is_red(desktop: &Desktop, (x, y): (u32, u32)) -> bool {
+    let now = desktop.now();
+    let [_, r, g, b] = now.pixels[(y * desktop.size.0 + x) as usize].to_be_bytes();
+    [r, g, b] == RED
+}
+
+fn start_drawing(desktop: &Desktop, program: &Program) {
+    program.run(&["draw"]);
+    wait_until("the window for drawing", || {
+        program.helper("--window draw").is_some() && !desktop.is_free()
+    });
+    sleep(Duration::from_secs(1));
+}
+
+fn wait_for_end_of_drawing(desktop: &Desktop, program: &Program) {
+    wait_until("the end of drawing", || {
+        program.helper("--window draw").is_none()
+    });
+    wait_until("the free screen", || desktop.is_free());
+}
+
+/// Draws over everything, captures that, and leaves with the keyboard and with the command.
+fn draw_on_screen(desktop: &Desktop, program: &Program) {
+    if has_wayland() && !wayland::has_layers() {
+        assert!(drawing::problem_now().is_some());
+        println!("ok: where no window can be above the others, drawing says so");
+        return;
+    }
+    let _compositor = Compositor::start();
+    start_drawing(desktop, program);
+    desktop.drag((100, 150), (420, 150));
+    wait_until("the line", || is_red(desktop, (260, 150)));
+    desktop.keys(&[L]);
+    desktop.drag((100, 250), (420, 250));
+    wait_until("the second line", || is_red(desktop, (260, 250)));
+    desktop.keep("5-draw");
+    let id = program.helper("--window draw").unwrap();
+    tell_memory("window for drawing", id);
+    let work = || {
+        let text = std::fs::read_to_string(format!("/proc/{id}/stat")).unwrap();
+        let numbers = text.rsplit(')').next().unwrap().split_whitespace();
+        let times = numbers.skip(11).take(2);
+        times.map(|time| time.parse::<u64>().unwrap()).sum::<u64>()
+    };
+    sleep(Duration::from_secs(1));
+    let before = work();
+    sleep(Duration::from_secs(3));
+    let used = work() - before;
+    // In hundredths of a second.
+    println!("  {used} of 300 while nothing is drawn");
+    assert!(used <= 3, "it works while nothing is drawn");
+
+    // Captures show the drawing, and it stays.
+    program.run(&["capture"]);
+    wait_until("the capture screen", || {
+        program.helper("--select").is_some()
+    });
+    sleep(Duration::from_secs(2));
+    desktop.drag((90, 120), (430, 280));
+    sleep(Duration::from_millis(100));
+    desktop.keys(&[ENTER]);
+    wait_until("the end of the capture", || {
+        program.helper("--select").is_none()
+    });
+    wait_until("the copy", || copied().size() == (341, 161));
+    let picture = copied();
+    let at = |x: usize, y: usize| picture.rgba().as_chunks::<4>().0[y * 341 + x];
+    assert_eq!(at(170, 30)[..3], RED);
+    assert_eq!(at(170, 130)[..3], RED);
+    sleep(Duration::from_secs(1));
+    assert!(is_red(desktop, (260, 150)));
+    desktop.keys(&[ESCAPE]);
+    wait_for_end_of_drawing(desktop, program);
+
+    start_drawing(desktop, program);
+    program.run(&["draw"]);
+    wait_for_end_of_drawing(desktop, program);
+
+    // A window that doesn't answer any more goes too.
+    start_drawing(desktop, program);
+    let id = program.helper("--window draw").unwrap().to_string();
+    let status = Command::new("kill").args(["-STOP", &id]).status();
+    assert!(status.unwrap().success());
+    program.run(&["draw"]);
+    wait_for_end_of_drawing(desktop, program);
+    println!("ok: drawing is above everything, is in captures, and always ends");
+}
+
 fn tray(program: &mut Program) {
     use zbus::connection::Builder;
     let (sender, names) = mpsc::channel();
@@ -1625,6 +1742,7 @@ pub fn main() {
     quick_search(&desktop, &program);
     text_snippets(&desktop, &program);
     system_monitor(&desktop, &program);
+    draw_on_screen(&desktop, &program);
     pin(&desktop, &program);
     measure(&desktop, &program);
     if let Some(captures) = std::env::var("BOOMRUST_SOAK")

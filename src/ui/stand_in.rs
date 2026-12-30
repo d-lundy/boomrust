@@ -19,7 +19,7 @@ use crate::{
         picture::Picture,
         ports::Open,
         search::Program,
-        settings::SettingsFile,
+        settings::{SettingsFile, Switch},
         shortcut::{Keeper, Shortcut},
         vault::Key,
     },
@@ -42,7 +42,7 @@ pub struct StandIn {
     pub started: RefCell<Vec<String>>,
     /// The last text was copied with this.
     pub look: RefCell<Option<Look>>,
-    pub history_problem: RefCell<Option<&'static str>>,
+    pub tool_problem: RefCell<Option<(Switch, &'static str)>>,
     pub save_history_problem: RefCell<Option<&'static str>>,
     /// What the user picks in the save dialog.
     pub save_as: RefCell<Option<PathBuf>>,
@@ -76,7 +76,7 @@ impl StandIn {
             ended: RefCell::default(),
             started: RefCell::default(),
             look: RefCell::default(),
-            history_problem: RefCell::default(),
+            tool_problem: RefCell::default(),
             save_history_problem: RefCell::default(),
             save_as: RefCell::default(),
             asked_in: RefCell::default(),
@@ -208,8 +208,11 @@ impl Outside for StandIn {
         }
     }
 
-    fn history_problem(&self) -> Option<&'static str> {
-        *self.history_problem.borrow()
+    fn tool_problem(&self, tool: Switch) -> Option<&'static str> {
+        let problem = *self.tool_problem.borrow();
+        problem
+            .filter(|(other, _)| *other == tool)
+            .map(|(_, reason)| reason)
     }
 
     fn save_history_problem(&self) -> Option<&'static str> {

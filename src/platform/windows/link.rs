@@ -4,9 +4,10 @@
 
 use std::{
     io::{BufReader, BufWriter, Write},
-    process::{Child, ChildStdin, Command, Stdio},
+    process::{Child, ChildStdin, ChildStdout, Command, Stdio},
     sync::{Arc, Mutex},
     thread,
+    time::Duration,
 };
 
 use windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
@@ -25,6 +26,7 @@ use crate::core::{
 pub struct WindowLink {
     pub id: u32,
     input: Arc<Mutex<ChildStdin>>,
+    child: Arc<Mutex<Child>>,
     /// The newest clipboard history, until it is sent.
     history: Arc<Mutex<Option<History>>>,
 }
@@ -66,6 +68,24 @@ impl WindowLink {
     }
 }
 
+/// How long a window may take to close.
+const PATIENCE: Duration = Duration::from_millis(1500);
+
+impl WindowLink {
+    /// Closes the window, whatever it is doing.
+    pub fn end(&self) {
+        self.send(&ToWindow::Close);
+        let child = self.child.clone();
+        thread::spawn(move || {
+            thread::sleep(PATIENCE);
+            // If someone else has it, they are waiting for its end already.
+            if let Ok(mut child) = child.try_lock() {
+                let _ = child.kill();
+            }
+        });
+    }
+}
+
 /// Windows lets only the program in front put another window there.
 pub fn let_come_forward(process: u32) {
     // SAFETY: a plain value.
@@ -101,18 +121,20 @@ pub fn open(kind: &str, handler: Handler) -> Result<WindowLink, String> {
     let id = child.id();
     let_come_forward(id);
     let input = child.stdin.take().expect("the input is a pipe");
+    let output = child.stdout.take().expect("the output is a pipe");
+    let child = Arc::new(Mutex::new(child));
     let link = WindowLink {
         id,
+        child: child.clone(),
         input: Arc::new(Mutex::new(input)),
         history: Arc::default(),
     };
-    thread::spawn(move || listen(child, handler));
+    thread::spawn(move || listen(id, output, &child, handler));
     Ok(link)
 }
 
-fn listen(mut child: Child, handler: Handler) {
-    let id = child.id();
-    let mut output = BufReader::new(child.stdout.take().expect("the output is a pipe"));
+fn listen(id: u32, output: ChildStdout, child: &Mutex<Child>, handler: Handler) {
+    let mut output = BufReader::new(output);
     while let Some(line) = message::read_line(&mut output) {
         let news = FromWindow::from_line(&line);
         if news == Some(FromWindow::Pin) {
@@ -126,6 +148,7 @@ fn listen(mut child: Child, handler: Handler) {
         }
     }
     drop(output);
-    let well = child.wait().is_ok_and(|status| status.success());
+    let ended = child.lock().map(|mut child| child.wait());
+    let well = matches!(ended, Ok(Ok(status)) if status.success());
     run_soon(move || (handler.closed)(id, well));
 }

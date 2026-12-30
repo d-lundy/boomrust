@@ -4,7 +4,7 @@
 use gpui::{Action, App, KeyBinding, SharedString, actions};
 
 use super::editor::Tool;
-use crate::core::{document::Order, geometry::Turn, text_edit::Move, words};
+use crate::core::{document::Order, drawing, geometry::Turn, text_edit::Move, words};
 
 actions!(
     boomrust,
@@ -60,6 +60,11 @@ actions!(
 #[action(namespace = boomrust, no_json)]
 pub struct Pick(pub Tool);
 
+/// Draws on the screen with this.
+#[derive(Clone, Copy, Debug, PartialEq, Action)]
+#[action(namespace = boomrust, no_json)]
+pub struct DrawWith(pub drawing::Tool);
+
 #[derive(Clone, Copy, Debug, PartialEq, Action)]
 #[action(namespace = boomrust, no_json)]
 pub struct TurnPicture(pub Turn);
@@ -106,6 +111,8 @@ pub const MONITOR: &str = "Monitor";
 /// The window with saved texts, and a field with several lines. That one is also `TYPING`.
 pub const SNIPPETS: &str = "Snippets";
 pub const TEXT_BOX: &str = "Typing TextBox";
+/// Drawing on the screen.
+pub const DRAW: &str = "Draw";
 /// The window that trims a video, and one of its two handles.
 pub const TRIM: &str = "Trim";
 pub const HANDLE: &str = "Handle";
@@ -308,6 +315,24 @@ pub fn bind(cx: &mut App) {
         "cmd-e" => EditMarked,
     }
 
+    bindings.push(KeyBinding::new("escape", CloseWindow, Some(DRAW)));
+    bindings.push(KeyBinding::new(native("cmd-z"), Undo, Some(DRAW)));
+    for key in ["backspace", "delete"] {
+        bindings.push(KeyBinding::new(key, Delete, Some(DRAW)));
+    }
+    bindings.push(KeyBinding::new("]", Larger, Some(DRAW)));
+    bindings.push(KeyBinding::new("[", Smaller, Some(DRAW)));
+    // The same keys as in the editor.
+    for (key, tool) in [
+        ("p", drawing::Tool::Pen),
+        ("a", drawing::Tool::Arrow),
+        ("l", drawing::Tool::Line),
+        ("r", drawing::Tool::Box),
+        ("n", drawing::Tool::Number),
+    ] {
+        bindings.push(KeyBinding::new(key, DrawWith(tool), Some(DRAW)));
+    }
+
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(TRIM)));
     bindings.push(KeyBinding::new(native("cmd-s"), Save, Some(TRIM)));
     for (key, x, resize) in [
@@ -414,8 +439,9 @@ pub fn symbols(key: &str) -> SharedString {
     words::keys(control, is_held("alt"), is_held("shift"), command, &last).into()
 }
 
-/// The keys of the window with what was copied, for tooltips.
-const HISTORY_HINTS: [(&str, &str); 5] = [
+/// The keys of other windows, for tooltips: what was copied, and drawing.
+const HINTS: [(&str, &str); 6] = [
+    (super::draw::CLEAR, "backspace"),
     ("Edit", "cmd-e"),
     ("Show as QR Code", "cmd-k"),
     ("Pin", "cmd-p"),
@@ -430,8 +456,8 @@ pub fn hint(name: &'static str) -> SharedString {
         .flat_map(|(_, commands)| *commands)
         .find(|command| command.name == name)
         .map(|command| command.keys[0]);
-    let of_history = || HISTORY_HINTS.iter().find(|(other, _)| *other == name);
-    match command.or_else(|| of_history().map(|(_, key)| *key)) {
+    let of_others = || HINTS.iter().find(|(other, _)| *other == name);
+    match command.or_else(|| of_others().map(|(_, key)| *key)) {
         Some(key) => format!("{name}  {}", symbols(key)).into(),
         None => name.into(),
     }

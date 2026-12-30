@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/images/icon.png" width="112" alt="">
   <h1>boomrust</h1>
-  <p><b>Fifteen small tools for your screen, your clipboard and your computer, in one fast app for macOS, Windows and Linux.</b></p>
+  <p><b>Sixteen small tools for your screen, your clipboard and your computer, in one fast app for macOS, Windows and Linux.</b></p>
   <p>
     <a href="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-2563eb" alt="GPL 3.0 license"></a>
@@ -34,6 +34,7 @@
 - [Color Picker](docs/guide.md#color-picker): click anywhere to copy the color
 - [Screen Ruler](docs/guide.md#screen-ruler): measure anything in pixels
 - [Copy Text](docs/guide.md#copy-text): take the text or the QR code out of a picture or a video
+- [Draw on Screen](docs/guide.md#draw-on-screen): point at things in a call or a recording
 
 **Text, clipboard and pictures**
 

@@ -78,6 +78,16 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **There is one timer, without a window.** Several would need a list and names. The menu, quick search and the command line start one faster than a window opens.
 - **The timer lets the computer sleep.** Keeping it awake is a tool of its own, and doing it without a word would empty batteries. The message then says how late it is.
 - **The first window has three columns of tools.** With two, fifteen tools and the steps below them did not fit on a laptop.
+- **Everything that starts Draw on Screen also ends it.** A screen that can't be clicked any more would be the worst that can happen, so
+  no way out may depend on one other thing: Esc needs the keyboard, Done the mouse, and the menu neither. If the window
+  hangs, boomrust ends its process.
+- **While drawing, no click reaches the apps below.** A switch between drawing and clicking would be one more thing that can be in the
+  wrong state. Ending and starting again takes one key each.
+- **Draw on Screen ends before boomrust shows anything else.** A question that is hidden behind the drawing could not be answered.
+- **On Wayland, the drawing takes its windows away while you capture.** Two that want the keyboard at the same time are a matter of luck:
+  on Sway 1.9 `Enter` didn't reach the capture screen, and on KDE 6 `Esc` didn't reach the drawing afterwards. The frozen picture shows the
+  drawing anyway, and it comes back at once.
+- **Drawing has no redo and remembers nothing.** It is for a moment. Pictures that should stay belong in the editor.
 - **Keep Awake asks the system once and sets one timer.** The system lists boomrust as the reason, and ends it when boomrust is gone, also after a crash.
 - **Keep Awake has no shortcut.** It is used a few times a day, and `boomrust awake` can be put on any key in the desktop's settings.
 - **The end of Keep Awake is a time of day.** Timers stand still while a computer sleeps, so an hour could take until the next morning. On Windows, a waitable timer with a time of day does that. Microsoft does not say whether the timers of windows count sleep.

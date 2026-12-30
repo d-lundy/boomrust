@@ -30,7 +30,6 @@ pub struct Welcome {
     problem: Option<String>,
     has_tray: bool,
     /// Why the clipboard history can't work here.
-    no_history: Option<&'static str>,
     settings: Settings,
     /// Whether this boomrust can look for updates.
     has_updates: bool,
@@ -55,7 +54,6 @@ impl Welcome {
         let file = outside.settings_file();
         let problem = file.create().err();
         let has_tray = outside.has_tray();
-        let no_history = outside.history_problem();
         let settings = file.load().settings;
         let field = cx.new(|cx| ShortcutField::new(outside.clone(), true, window, cx));
         // Which button stands out follows it.
@@ -67,7 +65,6 @@ impl Welcome {
             permission,
             problem: problem.map(|reason| format!("Settings could not be saved: {reason}")),
             has_tray,
-            no_history,
             settings,
             has_updates: outside.has_updates(),
             outside,
@@ -230,7 +227,7 @@ impl Render for Welcome {
         );
         let list = tools::list(
             &self.settings,
-            self.no_history,
+            |tool| self.outside.tool_problem(tool),
             true,
             colors,
             // There is no room for them, and Settings shows them.

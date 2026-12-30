@@ -5,13 +5,14 @@ shows how to use it, [AGENTS.md](AGENTS.md) how to work on it, and [docs/design.
 
 ## Goal
 
-A small toolbox for everyday use on macOS, Windows and Linux. It has fifteen tools, and each can be turned on and off:
+A small toolbox for everyday use on macOS, Windows and Linux. It has sixteen tools, and each can be turned on and off:
 
 - **Screenshots:** capture a part of the screen, draw on it, copy, save or pin it.
 - **Recording:** record a part of the screen as a video.
 - **Color Picker:** click anywhere on the screen to copy its color.
 - **Screen Ruler:** measure anything on the screen in pixels.
 - **Copy Text:** copy the text or the QR code in a part of the screen.
+- **Draw on Screen:** draw over everything, for a call or a recording.
 - **Change Text:** tidy up copied text: letters, lines, JSON and more.
 - **Convert Pictures:** save pictures as PNG, JPEG or WebP, also smaller.
 - **File Check:** see whether a downloaded file is complete and unchanged, by its SHA-256.
@@ -57,7 +58,7 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 ### Menu bar or taskbar
 
 - One copy runs at a time. Starting boomrust again does not add a second icon.
-- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, measure the screen, copy text, change copied text, convert pictures, check a file, show the open ports, open the quick search, show the text snippets, show the system monitor, show and clear what was copied, start and stop a timer, keep the computer awake, open an image, edit the image on the clipboard, turn common
+- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, measure the screen, copy text, draw on the screen, change copied text, convert pictures, check a file, show the open ports, open the quick search, show the text snippets, show the system monitor, show and clear what was copied, start and stop a timer, keep the computer awake, open an image, edit the image on the clipboard, turn common
   options on and off, open Tools and Settings, and quit. What there is only for screenshots is in a menu of its own,
   **Screenshots**. It has only what the tools that are on can do. It can show the last saved file in Finder or Explorer, also after a restart.
 - On Linux, some desktops have no place for the icon. There, opening boomrust again shows Settings, and the command line
@@ -159,6 +160,20 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 - It also works while a recording runs. The editor can copy the text of a picture, too, also with this tool off.
 - Text is read with the system's own engine. boomrust downloads nothing. Linux has no engine of its own, so boomrust uses
   Tesseract there if it is installed, and else says how to install it. QR codes need no engine.
+
+### Draw on screen
+
+- It is off at first. The menu, a shortcut of its own or the command line starts it, and each of them ends it too.
+- A see-through window covers each display, and all of them show the same drawing. On a Mac the menu bar stays free, on Windows the
+  taskbar and on Linux the panels.
+- There are a pen, arrows, lines, rectangles and numbers that count up, in six colors and three widths. The last one can be taken back,
+  and all of it can be cleared.
+- Esc and a button on each display end it. A window that doesn't answer is ended after 1.5 seconds. It also ends with boomrust itself,
+  when the displays change, and before boomrust opens any other window or message.
+- Captures and recordings show what is drawn. Nothing of it is kept.
+- While nothing is drawn, it needs no processor time.
+- Where the desktop can't put a window above all others (GNOME on Wayland) or has no see-through windows (X11 without a compositor),
+  Settings says so.
 
 ### Change text
 

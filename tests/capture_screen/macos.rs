@@ -25,11 +25,12 @@ use boomrust::{
 use objc2::{MainThreadMarker, MainThreadOnly, rc::Retained};
 use objc2_app_kit::{
     NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSEvent, NSEventModifierFlags,
-    NSEventType, NSPasteboard, NSView, NSWindow,
+    NSEventType, NSPasteboard, NSScreen, NSView, NSWindow,
 };
+use objc2_core_foundation::{CFDictionary, CFNumber, CFString, CFType};
 use objc2_core_graphics::{
     CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGImageAlphaInfo,
-    kCGColorSpaceSRGB,
+    CGWindowListCopyWindowInfo, CGWindowListOption, kCGColorSpaceSRGB, kCGWindowOwnerPID,
 };
 use objc2_foundation::{NSDate, NSPoint, NSRect, NSRunLoop, NSSize, NSString};
 
@@ -91,6 +92,12 @@ pub fn main() {
         Some(&copy_secret),
     );
     super::tools::port_finder(env!("CARGO_BIN_EXE_boomrust"), text_now);
+    // It would cover the screen of a user.
+    if std::env::var_os("CI").is_some() {
+        super::tools::draw_on_screen(env!("CARGO_BIN_EXE_boomrust"), |number| {
+            window_owner(mtm) == Some(number)
+        });
+    }
     super::tools::saved_history(
         env!("CARGO_BIN_EXE_boomrust"),
         |text| clipboard::copy_text(text).unwrap(),
@@ -114,6 +121,23 @@ pub fn main() {
             has("PreventUserIdleDisplaySleep"),
         )
     });
+}
+
+/// The process that gets a click in the middle of the screen.
+fn window_owner(mtm: MainThreadMarker) -> Option<u32> {
+    let screen = NSScreen::mainScreen(mtm)?.frame().size;
+    let middle = NSPoint::new(screen.width / 2.0, screen.height / 2.0);
+    let window = NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(middle, 0, mtm);
+    let list = CGWindowListCopyWindowInfo(
+        CGWindowListOption::OptionIncludingWindow,
+        window.try_into().ok()?,
+    )?;
+    // SAFETY: it is a list of dictionaries that have texts as keys.
+    let list = unsafe { list.cast_unchecked::<CFDictionary<CFString, CFType>>() };
+    // SAFETY: the name of a key, which never changes.
+    let owner = list.get(0)?.get(unsafe { kCGWindowOwnerPID })?;
+    let owner = owner.downcast_ref::<CFNumber>()?.as_i64()?;
+    owner.try_into().ok()
 }
 
 fn text_now() -> Option<String> {

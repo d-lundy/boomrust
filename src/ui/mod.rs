@@ -4,6 +4,7 @@ mod change;
 mod check;
 mod controls;
 mod convert;
+mod draw;
 mod drop;
 mod editor;
 mod frame;
@@ -206,6 +207,7 @@ pub fn run(kind: &str) {
                         }
                     },
                 ),
+                "draw" => draw::open(cx),
                 "ports" => open_panel(
                     "Open Ports",
                     size(px(ports::WIDTH), px(ports::HEIGHT)),

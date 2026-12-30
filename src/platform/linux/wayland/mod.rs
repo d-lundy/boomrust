@@ -222,6 +222,11 @@ pub fn needs_portal() -> bool {
     })
 }
 
+/// Whether a program can put something above all windows here.
+pub fn has_layers() -> bool {
+    Wayland::connect().is_ok_and(|wayland| wayland.has("zwlr_layer_shell_v1"))
+}
+
 /// How an X11 window has to be so that it fits into this desktop.
 pub struct ForX11 {
     /// Where the desktop starts.

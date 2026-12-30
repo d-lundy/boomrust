@@ -61,6 +61,8 @@ pub enum Command {
     Snippets,
     /// Shows what the computer is busy with.
     Monitor,
+    /// Draws on the screen, or ends it.
+    Draw,
     /// Shows what was copied before.
     History,
     /// Shows the last captures.
@@ -85,6 +87,9 @@ pub enum Command {
     Switch(Switch),
 }
 
+const DRAW: &str = "Draw on Screen";
+const STOP_DRAWING: &str = "Stop Drawing";
+
 /// What people change often enough to have it here too.
 const SWITCHES: [(Switch, &str); 5] = [
     (Switch::HighlightWindows, "Highlight Windows"),
@@ -108,6 +113,7 @@ pub struct Tray {
     search: MenuItem,
     snippets: MenuItem,
     monitor: MenuItem,
+    draw: MenuItem,
     measure: MenuItem,
     history: MenuItem,
     recent: MenuItem,
@@ -195,6 +201,7 @@ impl Tray {
         let search = item("Quick Search");
         let snippets = item("Text Snippets");
         let monitor = item("System Monitor");
+        let draw = item(DRAW);
         let measure = item("Measure the Screen");
         let history = item("Clipboard History");
         let recent = item("Recent Captures");
@@ -229,6 +236,7 @@ impl Tray {
             (search.id().clone(), Command::Search),
             (snippets.id().clone(), Command::Snippets),
             (monitor.id().clone(), Command::Monitor),
+            (draw.id().clone(), Command::Draw),
             (measure.id().clone(), Command::Measure),
             (history.id().clone(), Command::History),
             (trim.id().clone(), Command::Trim),
@@ -326,6 +334,7 @@ impl Tray {
             search,
             snippets,
             monitor,
+            draw,
             measure,
             history,
             recent,
@@ -364,6 +373,11 @@ impl Tray {
         for delay in &self.delays {
             delay.set_enabled(!is_recording);
         }
+    }
+
+    /// The line that starts drawing also ends it.
+    pub fn show_drawing(&self, is_on: bool) {
+        self.draw.set_text(if is_on { STOP_DRAWING } else { DRAW });
     }
 
     /// While a page is captured, the line for captures finishes that.
@@ -436,6 +450,7 @@ impl Tray {
             (tools.color_picker, &self.pick_color),
             (tools.convert_pictures, &self.convert),
             (tools.copy_text, &self.copy_text),
+            (tools.draw_on_screen, &self.draw),
             (tools.file_check, &self.check),
             (tools.keep_awake, &self.keep_awake.menu),
             (tools.port_finder, &self.ports),

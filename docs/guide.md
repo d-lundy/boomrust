@@ -13,7 +13,7 @@ tool's page in Settings. The [command line](#command-line) can open all of them.
 | [Color Picker](#color-picker) | [Text Snippets](#text-snippets) | [Port Finder](#port-finder) |
 | [Screen Ruler](#screen-ruler) | [Convert Pictures](#convert-pictures) | [Keep Awake](#keep-awake) |
 | [Copy Text](#copy-text) | | [Timer](#timer) |
-| | | [File Check](#file-check) |
+| [Draw on Screen](#draw-on-screen) | | [File Check](#file-check) |
 
 ## Screenshots
 
@@ -97,6 +97,30 @@ something to measure that.
 
 Drag over a video, a picture or a window that lets you select nothing, and its text is copied. If there is a QR code, you get what
 it says. On Linux, this [needs Tesseract](install.md#linux).
+
+## Draw on Screen
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/draw-dark.webp">
+  <img src="images/draw-light.webp" width="640" alt="Numbers, an arrow and a circle drawn over two windows, and the buttons for drawing">
+</picture>
+
+Point at things in a call or a recording. Choose **Draw on Screen** in the menu and draw with the mouse, over everything and on
+every display. Whoever sees your screen sees the drawing too, and so do boomrust's own pictures and recordings.
+
+| Do this | Keys |
+| --- | --- |
+| Pen, arrow, line, rectangle, number | `P`, `A`, `L`, `R`, `N` |
+| Keep a line straight or a rectangle square | hold `Shift` |
+| Thinner or thicker | `[` and `]` |
+| Take back the last one | `Cmd+Z`, or `Ctrl+Z` on Windows and Linux |
+| Clear everything | `Backspace` |
+| End | `Esc` |
+
+While you draw, clicks don't reach the apps below. **Done** ends it as well, and so does whatever you started it with: the shortcut,
+`boomrust draw`, or the menu, where the line is now **Stop Drawing**. The drawing is not saved.
+
+It doesn't work on GNOME with Wayland, which lets no program draw over the others.
 
 ## Clipboard History
 
@@ -232,6 +256,7 @@ boomrust picture.png       # edit a picture
 boomrust capture --copy    # capture and copy at once; also --save
 boomrust recent            # find a recent capture, if they are kept
 boomrust record            # choose an area and record it
+boomrust draw              # draw on the screen, or stop it
 boomrust trim video.mp4    # cut the beginning and the end off a video
 boomrust check             # see if a download is the right file
 boomrust color             # click a color to copy it

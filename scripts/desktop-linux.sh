@@ -18,7 +18,8 @@ mkdir -p "$BOOMRUST_SHOTS"
 work=$(mktemp -d)
 unset WAYLAND_DISPLAY DISPLAY
 # BOOMRUST_SOAK=<number> makes that many captures more and prints the memory.
-limit=$((400 + ${BOOMRUST_SOAK:-0} * 4))
+# It takes about 330 seconds, and twice as long on a slow computer.
+limit=$((700 + ${BOOMRUST_SOAK:-0} * 4))
 
 # Shows what the desktop said, and ends it.
 finish() {

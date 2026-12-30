@@ -352,6 +352,14 @@ The number of open files and threads stays the same. `BOOMRUST_SOAK=300 scripts/
 - Paste into other programs, input methods, screen readers, and logging out and in.
 - Fedora, Arch and others. The `.tar.gz` was not installed either, but it holds the same files as the `.deb`.
 
+With drawing on the screen (trial build of 2026-12-30)
+
+| Size | Before | Now |
+| --- | --- | --- |
+| Windows x64 app, installer | 8,746 and 4,852 KB | 8,845 and 4,874 KB |
+| `.deb`, `.tar.gz` | 6,235 and 7,950 KB | 6,266 and 7,989 KB |
+| Mac disk image | 2,956 KB | 2,981 KB |
+
 # Why GPUI does not draw the capture screen
 
 Measured on 2026-12-23 with the first test builds.

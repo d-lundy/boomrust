@@ -27,6 +27,7 @@ const RULER: &str = "cmd+ctrl+alt+shift+f12";
 const SEARCH: &str = "cmd+ctrl+alt+shift+f11";
 const SNIPPETS: &str = "cmd+ctrl+alt+shift+f10";
 const MONITOR: &str = "cmd+ctrl+alt+shift+f9";
+const DRAW: &str = "cmd+ctrl+alt+shift+f8";
 
 struct Running(Child);
 
@@ -38,7 +39,7 @@ impl Drop for Running {
 }
 
 /// All but Keep Awake, which has no shortcut and never listens. The first ones need the screen.
-const WITH_SHORTCUTS: [Switch; 12] = [
+const WITH_SHORTCUTS: [Switch; 13] = [
     Switch::Screenshots,
     Switch::Recording,
     Switch::ColorPicker,
@@ -51,6 +52,7 @@ const WITH_SHORTCUTS: [Switch; 12] = [
     Switch::QuickSearch,
     Switch::TextSnippets,
     Switch::SystemMonitor,
+    Switch::DrawOnScreen,
 ];
 const NEED_SCREEN: usize = 5;
 
@@ -127,6 +129,7 @@ pub fn check(program: &str, each: usize, listeners: usize) {
         (Purpose::Search, SEARCH),
         (Purpose::Snippets, SNIPPETS),
         (Purpose::Monitor, MONITOR),
+        (Purpose::Draw, DRAW),
     ] {
         let keys = keys.parse::<Shortcut>().unwrap();
         file.save(&Change::Shortcut(purpose, Some(keys))).unwrap();
@@ -277,6 +280,39 @@ pub fn change_text(
         assert_eq!(text_now(), None, "a secret stays one");
     }
     println!("ok: copied text is changed");
+}
+
+/// Covers the screen for drawing, and leaves in each way that needs no mouse. `is_covered` says whether a
+/// click in the middle of the screen would go to the process with this number.
+#[cfg(not(target_os = "linux"))]
+pub fn draw_on_screen(program: &str, is_covered: impl Fn(u32) -> bool) {
+    let start = |keys: &str| {
+        let folder = tempfile::tempdir().unwrap();
+        let mut command = Command::new(program);
+        command
+            .args(["--window", "draw"])
+            .env("BOOMRUST_DATA", folder.path())
+            .env("BOOMRUST_KEYS", keys)
+            .stdin(Stdio::piped());
+        (Running(command.spawn().unwrap()), folder)
+    };
+    let wait_for_end = |mut window: Running| {
+        wait_until("the end of drawing", || {
+            window.0.try_wait().unwrap().is_some()
+        });
+        assert!(window.0.wait().unwrap().success());
+    };
+    let (mut window, _folder) = start("a l");
+    let number = window.0.id();
+    // Also where nothing is drawn, a click must not go to what is below.
+    wait_until("the window for drawing", || is_covered(number));
+    // The end of boomrust closes this.
+    drop(window.0.stdin.take());
+    wait_for_end(window);
+    assert!(!is_covered(number));
+    let (window, _folder) = start("a escape");
+    wait_for_end(window);
+    println!("ok: drawing covers the screen until Esc or the end of boomrust");
 }
 
 /// Finds a port of this test in the real window, which presses its keys itself, and copies the address.
