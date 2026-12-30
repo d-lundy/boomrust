@@ -194,6 +194,12 @@ icons! {
     FILE_CHECK: r#"<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/>"#
         r#"<path d="M14 2v5a1 1 0 0 0 1 1h5"/>"#
         r#"<path d="m9 15 2 2 4-4"/>"#;
+    /// `text-cursor-input`
+    RENAME: r#"<path d="M12 20h-1a2 2 0 0 1-2-2 2 2 0 0 1-2 2H6"/>"#
+        r#"<path d="M13 8h7a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-7"/>"#
+        r#"<path d="M5 16H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h1"/>"#
+        r#"<path d="M6 4h1a2 2 0 0 1 2 2 2 2 0 0 1 2-2h1"/>"#
+        r#"<path d="M9 6v12"/>"#;
     /// `ethernet-port`
     PORT: r#"<path d="m15 20 3-3h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2l3 3z"/>"#
         r#"<path d="M6 8v1"/>"#

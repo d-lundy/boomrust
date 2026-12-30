@@ -136,6 +136,7 @@ pub struct Settings {
     pub system_monitor: bool,
     pub draw_on_screen: bool,
     pub file_check: bool,
+    pub rename_files: bool,
     pub timer: bool,
     pub keep_awake: bool,
     /// Lets the display turn off while the computer is kept awake.
@@ -221,6 +222,7 @@ impl Default for Settings {
             system_monitor: false,
             draw_on_screen: false,
             file_check: false,
+            rename_files: false,
             timer: false,
             keep_awake: false,
             display_sleeps: false,
@@ -337,6 +339,7 @@ pub enum Switch {
     ColorPicker,
     CopyText,
     FileCheck,
+    RenameFiles,
     Timer,
     KeepAwake,
     ClipboardHistory,
@@ -354,7 +357,7 @@ pub enum Switch {
 impl Switch {
     /// The tools, in the order in which the user sees them: by name, so that none comes first for being
     /// more important.
-    pub const TOOLS: [Self; 16] = [
+    pub const TOOLS: [Self; 17] = [
         Self::ChangeText,
         Self::ClipboardHistory,
         Self::ColorPicker,
@@ -365,6 +368,7 @@ impl Switch {
         Self::KeepAwake,
         Self::PortFinder,
         Self::QuickSearch,
+        Self::RenameFiles,
         Self::Recording,
         Self::ScreenRuler,
         Self::Screenshots,
@@ -373,7 +377,7 @@ impl Switch {
         Self::Timer,
     ];
 
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 34] = [
         Self::HighlightWindows,
         Self::Magnifier,
         Self::Pointer,
@@ -390,6 +394,7 @@ impl Switch {
         Self::ColorPicker,
         Self::CopyText,
         Self::FileCheck,
+        Self::RenameFiles,
         Self::Timer,
         Self::KeepAwake,
         Self::DisplaySleeps,
@@ -417,6 +422,7 @@ impl Switch {
             Self::ColorPicker => "Color Picker",
             Self::CopyText => "Copy Text",
             Self::FileCheck => "File Check",
+            Self::RenameFiles => "Rename Files",
             Self::Timer => "Timer",
             Self::KeepAwake => "Keep Awake",
             Self::ClipboardHistory => "Clipboard History",
@@ -461,6 +467,7 @@ impl Switch {
             Self::SystemMonitor => ("toolbox", "system_monitor"),
             Self::DrawOnScreen => ("toolbox", "draw_on_screen"),
             Self::FileCheck => ("toolbox", "file_check"),
+            Self::RenameFiles => ("toolbox", "rename_files"),
             Self::Timer => ("toolbox", "timer"),
             Self::KeepAwake => ("toolbox", "keep_awake"),
             Self::DisplaySleeps => ("awake", "display_sleeps"),
@@ -483,6 +490,7 @@ pub struct Tools {
     pub color_picker: bool,
     pub copy_text: bool,
     pub file_check: bool,
+    pub rename_files: bool,
     pub timer: bool,
     pub keep_awake: bool,
     pub clipboard_history: bool,
@@ -498,7 +506,11 @@ pub struct Tools {
 
 impl Tools {
     pub fn any(self) -> bool {
-        self.have_shortcuts() || self.keep_awake || self.file_check || self.timer
+        self.have_shortcuts()
+            || self.keep_awake
+            || self.file_check
+            || self.rename_files
+            || self.timer
     }
 
     pub fn have_shortcuts(self) -> bool {
@@ -573,6 +585,7 @@ impl Settings {
             Switch::SystemMonitor => self.system_monitor,
             Switch::DrawOnScreen => self.draw_on_screen,
             Switch::FileCheck => self.file_check,
+            Switch::RenameFiles => self.rename_files,
             Switch::Timer => self.timer,
             Switch::KeepAwake => self.keep_awake,
             Switch::DisplaySleeps => self.display_sleeps,
@@ -611,6 +624,7 @@ impl Settings {
             Switch::SystemMonitor => &mut self.system_monitor,
             Switch::DrawOnScreen => &mut self.draw_on_screen,
             Switch::FileCheck => &mut self.file_check,
+            Switch::RenameFiles => &mut self.rename_files,
             Switch::Timer => &mut self.timer,
             Switch::KeepAwake => &mut self.keep_awake,
             Switch::DisplaySleeps => &mut self.display_sleeps,
@@ -708,6 +722,7 @@ impl Settings {
             color_picker: self.color_picker,
             copy_text: self.copy_text,
             file_check: self.file_check,
+            rename_files: self.rename_files,
             timer: self.timer,
             keep_awake: self.keep_awake,
             clipboard_history: self.clipboard_history,

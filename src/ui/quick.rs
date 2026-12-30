@@ -127,6 +127,12 @@ fn tools(settings: &Settings) -> Vec<Found> {
             icons::FILE_CHECK,
         ),
         (
+            Switch::RenameFiles,
+            "Rename Files",
+            Request::Rename,
+            icons::RENAME,
+        ),
+        (
             Switch::KeepAwake,
             "Keep Awake",
             Request::Awake(awake::Wish::Toggle),

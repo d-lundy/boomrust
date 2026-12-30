@@ -14,6 +14,7 @@ tool's page in Settings. The [command line](#command-line) can open all of them.
 | [Screen Ruler](#screen-ruler) | [Convert Pictures](#convert-pictures) | [Keep Awake](#keep-awake) |
 | [Copy Text](#copy-text) | | [Timer](#timer) |
 | [Draw on Screen](#draw-on-screen) | | [File Check](#file-check) |
+| | | [Rename Files](#rename-files) |
 
 ## Screenshots
 
@@ -190,6 +191,28 @@ download on the window, and paste that number. boomrust says whether your file i
 - You can paste a whole line or a list for several files. boomrust finds the right number by the file's name.
 - It is only as safe as the page with the number.
 
+## Rename Files
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/rename-dark.webp">
+  <img src="images/rename-light.webp" width="420" alt="Seven files with their old and new names next to each other">
+</picture>
+
+Choose **Rename Files…** in the menu, drop files on the window, and choose what to change:
+
+| Choice | What it does |
+| --- | --- |
+| Replace Text | Replaces one text with another. With nothing to replace it with, the text goes away |
+| Add Text | Adds a text before or after each name |
+| Number | Counts the files, such as `Lake trip 1`. With no new name, the number is before the old one |
+| Letters | Small letters, capitals, or a capital at the beginning of each word |
+
+You see the old and the new names next to each other, and nothing changes before you press **Rename**.
+
+- Endings such as `.jpg` stay, and so does the folder.
+- No file is ever replaced. If a name is taken or not possible, the line says so, and nothing is renamed until that is solved.
+- **Undo** gives the old names back, until you close the window.
+
 ## Quick Search
 
 <picture>
@@ -259,6 +282,7 @@ boomrust record            # choose an area and record it
 boomrust draw              # draw on the screen, or stop it
 boomrust trim video.mp4    # cut the beginning and the end off a video
 boomrust check             # see if a download is the right file
+boomrust rename            # give many files new names
 boomrust color             # click a color to copy it
 boomrust measure           # click or drag to copy a size
 boomrust text              # select an area to copy its text

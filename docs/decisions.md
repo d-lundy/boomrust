@@ -71,6 +71,10 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **An update waits while there are recent captures, or a clipboard history that is not saved,** because the restart would lose them.
 - **File Check knows only SHA-256.** Files with the same MD5 or SHA-1 can be made on purpose, so these prove little, and nearly every page with a SHA-512 has a SHA-256 too. The code was already there, for updates.
 - **File Check has no shortcut and doesn't look at the clipboard by itself.** It is used now and then, and a number that was copied for something else would look like an error.
+- **Rename Files changes one thing at a time.** Several rules at once are hard to follow, and after one rename the window stays open for the next. There are no regular expressions, because boomrust has no library for them and most people don't know them.
+- **Rename Files renames all files or none.** The system itself refuses a name that is taken, in one step with renaming, so no other program can get in between. Disks that can't do that, mostly in the network, are asked first. If one file fails, the others go back.
+- **Rename Files keeps the endings.** A wrong one stops a file from opening, and nearly nobody wants to change many of them.
+- **Rename Files has no shortcut,** for the same reason as File Check, and Undo lasts only as long as its window. A list of old names on the disk would soon be wrong.
 - **A file with settings never has a command.** It runs in a shell after each capture, so a file from somebody else could run anything. It can also have a password in it. boomrust doesn't write it, and ignores it when it reads.
 - **The clipboard history stays out of that file, also whether it is on.** Turning it off deletes what is kept, and turning it on keeps private things. Both should be done on purpose.
 - **Loading replaces the settings, but only adds snippets.** Nobody can say which of two settings is right, but both snippets can stay.

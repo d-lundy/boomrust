@@ -31,6 +31,7 @@ mod recognize;
 pub mod recorder;
 #[doc(hidden)]
 pub mod recording_frame;
+pub mod rename;
 pub mod requests;
 #[doc(hidden)]
 pub mod scrolled_area;

@@ -102,6 +102,7 @@ pub const CHANGE: &str = "Change";
 pub const PORTS: &str = "Ports";
 /// The window that checks a file.
 pub const CHECK: &str = "Check";
+pub const RENAME: &str = "Rename";
 /// The window that converts pictures.
 pub const CONVERT: &str = "Convert";
 /// The quick search.
@@ -283,6 +284,8 @@ pub fn bind(cx: &mut App) {
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(CONVERT)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(CHECK)));
     bindings.push(KeyBinding::new(native("cmd-o"), AddImage, Some(CHECK)));
+    bindings.push(KeyBinding::new("escape", CloseWindow, Some(RENAME)));
+    bindings.push(KeyBinding::new(native("cmd-o"), AddImage, Some(RENAME)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(QUICK)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(MONITOR)));
     bindings.push(KeyBinding::new(native("cmd-o"), AddImage, Some(CONVERT)));

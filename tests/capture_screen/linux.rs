@@ -1415,6 +1415,21 @@ fn convert_pictures(desktop: &Desktop, program: &Program) {
     println!("ok: the window for pictures opens");
 }
 
+fn rename_files(desktop: &Desktop, program: &Program) {
+    program.run(&["rename"]);
+    wait_until("the window", || {
+        program.helper("--window rename").is_some() && has_window(desktop)
+    });
+    sleep(Duration::from_secs(3));
+    desktop.keep("5-rename");
+    desktop.keys(&[ESCAPE]);
+    wait_until("the window to close", || {
+        program.helper("--window rename").is_none()
+    });
+    wait_until("the end of the window", || desktop.is_free());
+    println!("ok: the window for new names opens");
+}
+
 /// Finds an old copy in the window and copies it again, with the keyboard only.
 fn clipboard_history(desktop: &Desktop) {
     if let Some(problem) = boomrust::platform::clipboard_watch::problem() {
@@ -1739,6 +1754,7 @@ pub fn main() {
     change_text(&desktop, &program);
     port_finder(&desktop, &program);
     convert_pictures(&desktop, &program);
+    rename_files(&desktop, &program);
     quick_search(&desktop, &program);
     text_snippets(&desktop, &program);
     system_monitor(&desktop, &program);
