@@ -920,7 +920,7 @@ impl SettingsWindow {
         let help = format!(
             "{start} Type the beginning of a name, or only the first letters of its words, and press {}. It \
              finds your programs and the tools of boomrust that are on. It also calculates, for example \
-             “(12 + 8) * 3” or “5 km in miles”.",
+             “(12 + 8) * 3”, “5 km in miles” or “days until 24 dec”.",
             symbols("enter")
         );
         let private = "What you type stays in the window. boomrust does not remember it, and looks for \

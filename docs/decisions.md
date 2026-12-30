@@ -81,6 +81,7 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **The clipboard history stays out of that file, also whether it is on.** Turning it off deletes what is kept, and turning it on keeps private things. Both should be done on purpose.
 - **Loading replaces the settings, but only adds snippets.** Nobody can say which of two settings is right, but both snippets can stay.
 - **The timer has a message that stays, not one that fades.** Whoever starts a timer looks away. The message waits while something is captured, but the sound doesn't.
+- **Dates in quick search have no numbers for months.** `3/4` is in March for some people and in April for others, and a wrong result looks as good as a right one. A date without a year shows which day was meant. A month after 31 January is the last day of February, as in most calendars.
 - **There is one timer, without a window.** Several would need a list and names. The menu, quick search and the command line start one faster than a window opens.
 - **The timer lets the computer sleep.** Keeping it awake is a tool of its own, and doing it without a word would empty batteries. The message then says how late it is.
 - **The first window has three columns of tools.** With two, fifteen tools and the steps below them did not fit on a laptop.

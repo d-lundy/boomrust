@@ -237,6 +237,23 @@ It finds the tools of boomrust too, and it calculates and converts units: `(12 +
 
 It works best with a shortcut, which you set in Settings.
 
+It also calculates with dates, and `Return` copies the result:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/dates-dark.webp">
+  <img src="images/dates-light.webp" width="420" alt="The question days until 24 dec, with the result and the full date">
+</picture>
+
+| Type | To find out |
+| --- | --- |
+| `days until 24 dec` | how long it takes. Also `weeks until`, and `since` for a day in the past |
+| `today + 90 days` | which day that is. Also with weeks, months and years |
+| `2 weeks before 24 dec` | the same from another day. Also `after` and `from`, `in 3 weeks` and `10 days ago` |
+| `days between 1 mar and 15 jun` | how far two days are apart |
+| `24 dec 2027` | which day of the week it is |
+
+Write the month as a name or the whole date as `2027-12-24`.
+
 ## System Monitor
 
 <picture>
