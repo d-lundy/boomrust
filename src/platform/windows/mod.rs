@@ -12,6 +12,7 @@ pub mod drawing;
 #[doc(hidden)]
 pub mod events;
 pub mod first_frame;
+pub mod front_window;
 pub mod graphics;
 pub mod install;
 pub mod key_store;

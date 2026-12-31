@@ -1,6 +1,7 @@
 //! Captures and covers the screen on X11.
 
 pub mod frame;
+pub mod front;
 pub mod pin;
 pub mod selection;
 
@@ -41,20 +42,27 @@ use crate::core::{geometry::Area, selection::PointRect};
 x11rb::atom_manager! {
     pub Atoms: AtomsCookie {
         _GTK_FRAME_EXTENTS,
+        _NET_ACTIVE_WINDOW,
         _NET_CLIENT_LIST_STACKING,
         _NET_CURRENT_DESKTOP,
         _NET_FRAME_EXTENTS,
+        _NET_MOVERESIZE_WINDOW,
         _NET_WM_DESKTOP,
         _NET_WM_NAME,
         _NET_WM_PID,
         _NET_WM_STATE,
         _NET_WM_STATE_ABOVE,
+        _NET_WM_STATE_FULLSCREEN,
         _NET_WM_STATE_HIDDEN,
+        _NET_WM_STATE_MAXIMIZED_HORZ,
+        _NET_WM_STATE_MAXIMIZED_VERT,
         _NET_WM_STATE_SKIP_PAGER,
         _NET_WM_STATE_SKIP_TASKBAR,
         _NET_WM_STATE_STICKY,
         _NET_WM_USER_TIME,
         _NET_WM_WINDOW_TYPE,
+        _NET_WM_WINDOW_TYPE_DESKTOP,
+        _NET_WM_WINDOW_TYPE_DOCK,
         _NET_WM_WINDOW_TYPE_UTILITY,
         _NET_WORKAREA,
         _MOTIF_WM_HINTS,
@@ -63,6 +71,10 @@ x11rb::atom_manager! {
         WM_PROTOCOLS,
     }
 }
+
+/// The frame around a window, which belongs to it, and a shadow that it draws itself, which does not.
+/// Both as left, right, top and bottom.
+pub type Edges = ([f64; 4], [f64; 4]);
 
 pub struct X11 {
     pub connection: RustConnection,
@@ -473,24 +485,31 @@ impl X11 {
                 && !state.contains(&self.atoms._NET_WM_STATE_HIDDEN)
         };
         let list = list.into_iter().rev().filter(is_here);
-        list.filter_map(|window| {
-            let place = self.place(window)?;
-            let sides = |name| {
-                let sides = self.numbers(window, name, AtomEnum::CARDINAL);
-                <[u32; 4]>::try_from(sides).ok().map(|s| s.map(f64::from))
-            };
-            // The frame around it belongs to the window, but not a shadow it draws itself.
-            let frame = sides(self.atoms._NET_FRAME_EXTENTS).unwrap_or_default();
-            let shadow = sides(self.atoms._GTK_FRAME_EXTENTS).unwrap_or_default();
-            let [left, right, top, bottom] = [0, 1, 2, 3].map(|side| frame[side] - shadow[side]);
-            Some(PointRect {
-                x: place.x - left,
-                y: place.y - top,
-                width: place.width + left + right,
-                height: place.height + top + bottom,
-            })
+        list.filter_map(|window| self.frame(window)).collect()
+    }
+
+    pub fn edges(&self, window: Window) -> Edges {
+        let sides = |name| {
+            let sides = self.numbers(window, name, AtomEnum::CARDINAL);
+            <[u32; 4]>::try_from(sides).map_or([0.0; 4], |sides| sides.map(f64::from))
+        };
+        (
+            sides(self.atoms._NET_FRAME_EXTENTS),
+            sides(self.atoms._GTK_FRAME_EXTENTS),
+        )
+    }
+
+    /// Where a window is for the user.
+    pub fn frame(&self, window: Window) -> Option<PointRect> {
+        let place = self.place(window)?;
+        let (frame, shadow) = self.edges(window);
+        let [left, right, top, bottom] = [0, 1, 2, 3].map(|side| frame[side] - shadow[side]);
+        Some(PointRect {
+            x: place.x - left,
+            y: place.y - top,
+            width: place.width + left + right,
+            height: place.height + top + bottom,
         })
-        .collect()
     }
 
     /// Where a window is on the desktop, if it can be seen.

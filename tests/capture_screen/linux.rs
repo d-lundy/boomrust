@@ -19,23 +19,24 @@ use boomrust::{
         files::{self, Format},
         geometry,
         picture::Picture,
-        selection::PixelRect,
+        selection::{PixelRect, PointRect},
         settings::{Change, SettingsFile, Switch},
         shortcut::Keeper,
+        snap::is_near,
     },
     platform::{
         APP_ID,
         canvas::Canvas,
-        clipboard, desktop_keys, drawing, permission, ports,
+        clipboard, desktop_keys, drawing, front_window, permission, ports,
         wayland::{self, Wayland},
         x11::{Board, X11},
     },
 };
 use x11rb::protocol::xproto::{
     AtomEnum, ChangeWindowAttributesAux, ConfigureWindowAux, ConnectionExt as _, CreateGCAux,
-    EventMask, PropMode, Rectangle, StackMode,
+    CreateWindowAux, EventMask, PropMode, Rectangle, StackMode, WindowClass,
 };
-use x11rb::{connection::Connection as _, wrapper::ConnectionExt as _};
+use x11rb::{connection::Connection as _, properties::WmSizeHints, wrapper::ConnectionExt as _};
 
 use super::hands::{
     C, CONTROL, DOWN, E, ENTER, ESCAPE, Hands, L, N, P, R, RIGHT, S, SHIFT, TAB, W, X,
@@ -1430,6 +1431,89 @@ fn rename_files(desktop: &Desktop, program: &Program) {
     println!("ok: the window for new names opens");
 }
 
+/// A window that a window manager looks after, and that is in front.
+fn plain_window(x11: &X11, limits: Option<(i32, i32)>) -> u32 {
+    let connection = &x11.connection;
+    let window = connection.generate_id().unwrap();
+    let look = CreateWindowAux::new().background_pixel(x11.screen.white_pixel);
+    let (class, visual) = (WindowClass::INPUT_OUTPUT, x11.screen.root_visual);
+    connection
+        .create_window(
+            0,
+            window,
+            x11.screen.root,
+            200,
+            150,
+            500,
+            300,
+            0,
+            class,
+            visual,
+            &look,
+        )
+        .unwrap();
+    let hints = WmSizeHints {
+        min_size: limits,
+        max_size: limits,
+        ..WmSizeHints::new()
+    };
+    hints.set_normal_hints(connection, window).unwrap();
+    connection.map_window(window).unwrap();
+    x11.finish().unwrap();
+    let root = x11.screen.root;
+    wait_until("the window in front", || {
+        let kind = AtomEnum::WINDOW;
+        x11.numbers(root, x11.atoms._NET_ACTIVE_WINDOW, kind) == [window]
+    });
+    sleep(Duration::from_millis(300));
+    window
+}
+
+fn snap_windows(desktop: &Desktop) {
+    let x11 = &desktop.x11;
+    if has_wayland() {
+        assert!(front_window::problem().is_some());
+        return println!(
+            "skipped: moving the windows of others, because Wayland does not allow it"
+        );
+    }
+    let close = |window: u32| {
+        x11.connection.destroy_window(window).unwrap();
+        x11.finish().unwrap();
+        wait_until("the end of the window", || desktop.is_free());
+    };
+    let free = x11.free_areas()[0];
+    let window = plain_window(x11, None);
+    let pause = || sleep(Duration::from_millis(30));
+    let frame = || x11.frame(window).unwrap();
+    super::tools::snap_windows(&self::program(), free, frame, pause);
+    close(window);
+    // One that always has the same size only moves. This is the same call, without a second process.
+    let window = plain_window(x11, Some((500, 300)));
+    let front = front_window::find().unwrap();
+    assert!(front.window.id == window && !front.window.is_sizable && !front.window.is_maximized);
+    let start = front.window.frame;
+    let target = PointRect {
+        x: start.x + 40.0,
+        y: start.y + 50.0,
+        ..start
+    };
+    assert_eq!(front.put(target), Ok(target));
+    // Going back from a maximized window.
+    close(window);
+    let window = plain_window(x11, None);
+    front_window::find().unwrap().maximize();
+    wait_until("a maximized window", || {
+        front_window::find().unwrap().window.is_maximized
+    });
+    let front = front_window::find().unwrap();
+    let now = front.put(start).unwrap();
+    assert!(is_near(now, start), "{now:?}, not {start:?}");
+    assert!(!front_window::find().unwrap().window.is_maximized);
+    close(window);
+    println!("ok: a window with one size only moves, and a maximized one gets smaller");
+}
+
 /// Finds an old copy in the window and copies it again, with the keyboard only.
 fn clipboard_history(desktop: &Desktop) {
     if let Some(problem) = boomrust::platform::clipboard_watch::problem() {
@@ -1789,6 +1873,7 @@ pub fn main() {
     if desktop_keys::keeper() == Keeper::Boomrust {
         super::tools::check(&self::program(), 1, 0);
     }
+    snap_windows(&desktop);
     clipboard_history(&desktop);
     if !has_wayland() {
         without_drivers();

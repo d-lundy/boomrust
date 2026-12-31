@@ -10,8 +10,10 @@ use std::{
 
 use boomrust::core::{
     picture::Picture,
+    selection::PointRect,
     settings::{Change, SettingsFile, Switch},
     shortcut::{Purpose, Shortcut},
+    snap::is_near,
 };
 
 /// Keys that no other copy of boomrust has.
@@ -28,6 +30,7 @@ const SEARCH: &str = "cmd+ctrl+alt+shift+f11";
 const SNIPPETS: &str = "cmd+ctrl+alt+shift+f10";
 const MONITOR: &str = "cmd+ctrl+alt+shift+f9";
 const DRAW: &str = "cmd+ctrl+alt+shift+f8";
+const SNAP: &str = "cmd+ctrl+alt+shift+f7";
 
 struct Running(Child);
 
@@ -39,7 +42,7 @@ impl Drop for Running {
 }
 
 /// All but Keep Awake, which has no shortcut and never listens. The first ones need the screen.
-const WITH_SHORTCUTS: [Switch; 13] = [
+const WITH_SHORTCUTS: [Switch; 14] = [
     Switch::Screenshots,
     Switch::Recording,
     Switch::ColorPicker,
@@ -53,6 +56,7 @@ const WITH_SHORTCUTS: [Switch; 13] = [
     Switch::TextSnippets,
     Switch::SystemMonitor,
     Switch::DrawOnScreen,
+    Switch::SnapWindows,
 ];
 const NEED_SCREEN: usize = 5;
 
@@ -130,6 +134,7 @@ pub fn check(program: &str, each: usize, listeners: usize) {
         (Purpose::Snippets, SNIPPETS),
         (Purpose::Monitor, MONITOR),
         (Purpose::Draw, DRAW),
+        (Purpose::SnapLeft, SNAP),
     ] {
         let keys = keys.parse::<Shortcut>().unwrap();
         file.save(&Change::Shortcut(purpose, Some(keys))).unwrap();
@@ -313,6 +318,61 @@ pub fn draw_on_screen(program: &str, is_covered: impl Fn(u32) -> bool) {
     let (window, _folder) = start("a escape");
     wait_for_end(window);
     println!("ok: drawing covers the screen until Esc or the end of boomrust");
+}
+
+/// Moves a window with the command, and back. It belongs to the test, is in front and can have any size.
+/// `frame` says where it is, and `pass` lets it answer meanwhile. `free` is what a display has left for it.
+pub fn snap_windows(
+    program: &str,
+    free: PointRect,
+    frame: impl Fn() -> PointRect,
+    pass: impl Fn(),
+) {
+    let folder = tempfile::tempdir().unwrap();
+    let file = SettingsFile::new(folder.path().join("settings.toml"));
+    file.create().unwrap();
+    turn(&file, only(Switch::SnapWindows));
+    file.save(&Change::Switch(Switch::Updates, false)).unwrap();
+    let data = |command: &mut Command| command.env("BOOMRUST_DATA", folder.path()).spawn().unwrap();
+    let running = Running(data(&mut Command::new(program)));
+    let start = std::time::Instant::now();
+    while start.elapsed() < Duration::from_secs(2) {
+        pass();
+    }
+    let go = |place: &str, wanted: PointRect| {
+        let mut asked = Running(data(Command::new(program).args(["snap", place])));
+        let start = std::time::Instant::now();
+        while asked.0.try_wait().unwrap().is_none() || !is_near(frame(), wanted) {
+            pass();
+            let now = frame();
+            assert!(
+                start.elapsed().as_secs() < 20,
+                "{place}: {now:?}, not {wanted:?}"
+            );
+        }
+        assert!(asked.0.wait().unwrap().success());
+    };
+    let before = frame();
+    let (width, height) = ((free.width / 2.0).floor(), (free.height / 2.0).floor());
+    let left = PointRect { width, ..free };
+    go("left", left);
+    let right = PointRect {
+        x: free.x + width,
+        width: free.width - width,
+        ..free
+    };
+    go("right", right);
+    go("full", free);
+    go("top-left", PointRect { height, ..left });
+    let corner = PointRect {
+        y: free.y + height,
+        height: free.height - height,
+        ..right
+    };
+    go("bottom-right", corner);
+    go("back", before);
+    drop(running);
+    println!("ok: the window in front goes where it should, and back");
 }
 
 /// Finds a port of this test in the real window, which presses its keys itself, and copies the address.

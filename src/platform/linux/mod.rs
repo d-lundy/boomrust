@@ -13,6 +13,7 @@ pub mod desktop_keys;
 pub mod dialog;
 pub mod drawing;
 mod events;
+pub mod front_window;
 mod gstreamer;
 mod identity;
 pub mod install;

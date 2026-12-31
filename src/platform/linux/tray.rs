@@ -279,6 +279,8 @@ fn entries(state: &State) -> Vec<Entry> {
         text_snippets,
         system_monitor,
         draw_on_screen,
+        // It has no line, because the menu itself is in front then.
+        snap_windows: _,
         file_check,
         rename_files,
         password_maker,
@@ -298,7 +300,7 @@ fn entries(state: &State) -> Vec<Entry> {
         colors.push(Entry::new(contrast.clone(), Command::CopyContrast));
     }
     let saves = state.tools.saves();
-    let any = state.tools.any();
+    let any = state.tools.have_lines();
     let last = Entry::new("Show _Last Saved File", Command::ShowLastSaved);
     let pins = Entry::new("Close _Pinned Pictures", Command::ClosePins);
     let (update, is_update_usable) = state.update.clone().unwrap_or_default();
@@ -812,6 +814,7 @@ mod tests {
         text_snippets: true,
         system_monitor: true,
         draw_on_screen: true,
+        snap_windows: true,
         file_check: true,
         rename_files: true,
         password_maker: true,
@@ -859,6 +862,7 @@ mod tests {
                     text_snippets,
                     system_monitor,
                     draw_on_screen,
+                    snap_windows: false,
                     file_check,
                     rename_files,
                     password_maker,

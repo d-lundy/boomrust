@@ -52,6 +52,7 @@ What boomrust can do depends on the desktop:
 | Color Picker, Screen Ruler, Copy Text, Change Text, Convert Pictures, File Check, Rename Files, Password Maker, Port Finder, Quick Search, Text Snippets, System Monitor, Timer, Keep Awake | yes | yes | yes | yes |
 | Clipboard History | yes | yes | no | yes |
 | Draw on Screen | with a compositor, which most desktops have | yes | no | yes |
+| Snap Windows | yes | no | no | no |
 
 - **Set the key yourself:** where boomrust can't have a shortcut, add one for the command `boomrust capture` in your
   desktop's keyboard settings. boomrust's first window says so if you need it.
@@ -62,6 +63,8 @@ What boomrust can do depends on the desktop:
   display.
 - **On GNOME with Wayland, no program can see what others copy.** So Clipboard History can't work there.
 - **On GNOME with Wayland, no program can put a window above all others.** So Draw on Screen can't work there.
+- **On Wayland, no program can move the windows of others.** So Snap Windows works only on X11. KDE, GNOME and Sway have keys of
+  their own for that.
 - **Copying text** from the screen or a picture needs Tesseract: `sudo apt install tesseract-ocr`. Other languages are packages of
   their own, such as `tesseract-ocr-deu`.
 - **Recording** uses your system's own GStreamer and encoder. If a part is missing, boomrust shows the command that installs it.

@@ -10,6 +10,7 @@ pub mod history;
 pub mod reader;
 pub mod recent;
 pub mod scroll;
+mod snap;
 mod timer;
 mod updates;
 

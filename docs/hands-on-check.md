@@ -29,6 +29,10 @@ These need a person at the Mac. Do all of it before a release, and the part that
 - [ ] Turn on Draw on Screen, and choose it in the menu. Draw with each tool, also on a second display with another scale, and over a full-screen app. Click where nothing is drawn: the app below must not get the click. End it once with each way: `Esc`, **Done**, **Stop Drawing** in the menu, the shortcut, `boomrust draw`.
 - [ ] Share your screen in a call and draw. The others see it. Record an area while you draw: the video shows it.
 - [ ] While you draw, pull out the cable of the second display. The drawing ends, and everything can be clicked.
+- [ ] Turn on Snap Windows. On a Mac, its page says why it needs the Accessibility permission, and macOS has not asked yet. Press **Ask macOS**, allow it, and come back: the page says so. The other tools worked before that, too.
+- [ ] Choose keys for each place and press them in a few apps: a browser, a terminal, the system's settings, a file manager. The window has no gap to the edge, and the Dock, the taskbar and panels stay free. Press the same keys twice with a second display that has another scale. Then **Put the window back**.
+- [ ] Press them with a full-screen app, with a calculator, and with nothing in front. On Windows, also with a program that runs as administrator. Nothing breaks, and boomrust says why nothing moved.
+- [ ] On a Mac, take the Accessibility permission away again and press the keys: boomrust says what to do.
 - [ ] Turn on Change Text. Copy a few lines from a mail and choose **Change Copied Text** in the menu. Go through the list with the arrow keys: the new text is next to it. Press `Return` and paste it. Give it a shortcut, and do the same with that.
 - [ ] Choose **Compare with another text** there. Copy a changed version of the text in another app and come back: both are next to each other, and the different words are marked. Go through them with the arrow keys.
 - [ ] Leave that window open, copy something else in another app, and come back: it has the new text. Copy a password in your password manager and come back: the window says that there is no text.

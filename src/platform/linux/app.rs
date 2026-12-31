@@ -24,6 +24,7 @@ use super::{
     tray::{Command, Tray},
     wayland,
 };
+use crate::core::snap::Place;
 use crate::core::{
     color::{Lines, Picked},
     command,
@@ -42,7 +43,7 @@ use crate::core::{
 use crate::platform::{
     awake, history, reader, recent,
     scroll::{self, Scroller},
-    timer, updates,
+    snap, timer, updates,
 };
 
 enum Capture {
@@ -266,6 +267,9 @@ fn use_tools(settings: &Settings) -> Vec<(Purpose, String)> {
     if !tools.recording {
         stop_recording(false);
     }
+    if !tools.snap_windows {
+        snap::forget();
+    }
     if !tools.draw_on_screen {
         end_drawing();
     }
@@ -336,6 +340,7 @@ fn answer(request: Request) {
         Request::Snippets => show_tool("snippets"),
         Request::Monitor => show_tool("monitor"),
         Request::Draw => draw(),
+        Request::Snap(place) => snap(place),
         Request::Recent => show_history(Source::Recent),
         Request::Trim(path) => trim(path),
         Request::Edit(path) => {
@@ -779,7 +784,10 @@ fn capture_for(purpose: Purpose, token: Option<String>) {
                 Purpose::Snippets => show_tool("snippets"),
                 Purpose::Monitor => show_tool("monitor"),
                 Purpose::Draw => draw(),
-                _ => show_history(Source::Copied),
+                _ => match purpose.place() {
+                    Some(place) => snap(place),
+                    None => show_history(Source::Copied),
+                },
             };
         };
         let delay = settings.delay_for(purpose);
@@ -795,6 +803,14 @@ fn capture_for(purpose: Purpose, token: Option<String>) {
             start_capture_with(then, token);
         }
     });
+}
+
+/// Moves the window in front.
+fn snap(place: Place) {
+    // Seeing the window move is enough, but nothing happening needs a reason.
+    if let Err(reason) = snap::snap(place) {
+        tell_always(&reason);
+    }
 }
 
 // Windows

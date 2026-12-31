@@ -54,6 +54,7 @@ pub struct StandIn {
     pub used_by_system: RefCell<Option<Shortcut>>,
     pub fails: RefCell<bool>,
     pub permission: RefCell<fn() -> Permission>,
+    pub permission_to_move: RefCell<fn() -> Permission>,
     pub text_problem: RefCell<Option<&'static str>>,
     pub requests: RefCell<u32>,
     pub at_login: RefCell<bool>,
@@ -87,6 +88,7 @@ impl StandIn {
             used_by_system: RefCell::default(),
             fails: RefCell::default(),
             permission: RefCell::new(|| Permission::Granted),
+            permission_to_move: RefCell::new(|| Permission::Granted),
             text_problem: RefCell::new(None),
             requests: RefCell::default(),
             at_login: RefCell::default(),
@@ -312,6 +314,14 @@ impl Outside for StandIn {
     }
 
     fn request_permission(&self) {
+        *self.requests.borrow_mut() += 1;
+    }
+
+    fn permission_to_move(&self) -> fn() -> Permission {
+        *self.permission_to_move.borrow()
+    }
+
+    fn request_permission_to_move(&self) {
         *self.requests.borrow_mut() += 1;
     }
 

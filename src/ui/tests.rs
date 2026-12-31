@@ -829,6 +829,36 @@ fn the_welcome_window_leads_to_the_permission(cx: &mut TestAppContext) {
     assert!(cx.windows().is_empty());
 }
 
+/// Only macOS asks.
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn turning_on_snap_windows_says_what_it_needs(cx: &mut TestAppContext) {
+    let (_, outside, cx) = open(cx);
+    *outside.permission_to_move.borrow_mut() = || Permission::Missing;
+    cx.deactivate_window();
+    cx.update(|window, _| window.activate_window());
+    cx.simulate_resize(size(px(720.0), px(1400.0)));
+    assert!(!shown(cx).contains("Accessibility"));
+    click(cx, "Snap Windows");
+    assert!(saved(&outside).snap_windows);
+    assert!(shown(cx).contains("needs the Accessibility permission"));
+    // Nothing asks before the user has read why.
+    assert_eq!(*outside.requests.borrow(), 0);
+    click(cx, "Ask macOS");
+    assert_eq!(*outside.requests.borrow(), 1);
+
+    *outside.permission_to_move.borrow_mut() = || Permission::Granted;
+    cx.deactivate_window();
+    cx.update(|window, _| window.activate_window());
+    let tree = shown(cx);
+    assert!(tree.contains("macOS lets boomrust move windows") && !tree.contains("Ask macOS"));
+    click(cx, "Choose Keys");
+    let tree = shown(cx);
+    for purpose in Purpose::ALL.iter().filter(|one| one.place().is_some()) {
+        assert!(tree.contains(purpose.name()), "{purpose:?}");
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[gpui::test]
 fn the_answer_of_the_desktop_shows_without_a_click(cx: &mut TestAppContext) {
@@ -1140,6 +1170,9 @@ async fn the_welcome_window_fits_what_it_shows(cx: &mut TestAppContext) {
         *outside.has_no_tray.borrow_mut() = no_tray;
         *outside.has_no_updates.borrow_mut() = no_updates;
         *outside.permission.borrow_mut() = || Permission::Missing;
+        // With their shortcut, it would be higher than the screen of this test.
+        let off = Change::Switch(Switch::Screenshots, false);
+        outside.settings_file().save(&off).unwrap();
         let shared: Shared = outside.clone();
         let opens = welcome::height(&shared);
         let bounds = Bounds::new(point(px(0.0), px(0.0)), size(px(welcome::WIDTH), px(opens)));
@@ -1207,4 +1240,9 @@ fn the_keyboard_works_after_a_button_is_gone(cx: &mut TestAppContext) {
     assert_eq!(saved(&outside).command, None);
     stand_in::keys(cx, "cmd-w");
     assert!(cx.windows().is_empty());
+}
+
+#[test]
+fn tools_are_in_the_order_of_the_alphabet() {
+    assert!(Switch::TOOLS.map(Switch::tool_name).is_sorted());
 }

@@ -8,6 +8,7 @@ pub mod clipboard_watch;
 pub mod delegate;
 pub mod dialog;
 pub mod drawing;
+pub mod front_window;
 pub mod install;
 pub mod key_store;
 pub mod keyboard;

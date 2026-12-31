@@ -5,7 +5,7 @@ shows how to use it, [AGENTS.md](AGENTS.md) how to work on it, and [docs/design.
 
 ## Goal
 
-A small toolbox for everyday use on macOS, Windows and Linux. It has eighteen tools, and each can be turned on and off:
+A small toolbox for everyday use on macOS, Windows and Linux. It has nineteen tools, and each can be turned on and off:
 
 - **Screenshots:** capture a part of the screen, draw on it, copy, save or pin it.
 - **Recording:** record a part of the screen as a video.
@@ -13,6 +13,7 @@ A small toolbox for everyday use on macOS, Windows and Linux. It has eighteen to
 - **Screen Ruler:** measure anything on the screen in pixels.
 - **Copy Text:** copy the text or the QR code in a part of the screen.
 - **Draw on Screen:** draw over everything, for a call or a recording.
+- **Snap Windows:** put the window in front in a half, a quarter or the whole screen, with the user's own keys.
 - **Change Text:** tidy up copied text: letters, lines, JSON and more.
 - **Convert Pictures:** save pictures as PNG, JPEG or WebP, also smaller.
 - **File Check:** see whether a downloaded file is complete and unchanged, by its SHA-256.
@@ -85,6 +86,7 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 
 ### Permission on a Mac
 
+- It needs one permission, Screen Recording. Only [Snap Windows](#snap-windows) needs a second one, and asks for it by itself.
 - boomrust checks the Screen Recording permission before every capture. Without it, macOS returns a picture with no windows
   and no error.
 - If it is missing, boomrust does not capture. It explains why, asks macOS for it, and has a button to the right page in
@@ -176,6 +178,21 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 - While nothing is drawn, it needs no processor time.
 - Where the desktop can't put a window above all others (GNOME on Wayland) or has no see-through windows (X11 without a compositor),
   Settings says so.
+
+### Snap windows
+
+- It is off at first, and has no keys until the user sets them. The command line can do the same.
+- The window in front goes to the left, right, top or bottom half, a quarter, the whole free part of the screen, or its middle.
+  Panels, the Dock and the taskbar stay free. The same keys again take it to the next display.
+- **Put the window back** takes it to where it was before the first of these steps. boomrust remembers that for the last 50 windows,
+  only in memory, and forgets it when the tool is turned off.
+- Full-screen windows stay where they are. A window with only one size is moved, but keeps its size.
+- On a Mac, it needs the Accessibility permission. boomrust says why, and macOS is asked only after the user presses the button for it.
+  No other tool uses this permission, and all of them work without it.
+- boomrust reads the place, the size and the state of the window in front, and nothing else about it. It keeps no name and no title,
+  and does not look at the mouse or at other keys.
+- On Windows, a program that runs as administrator can't be moved, and boomrust says so.
+- On Linux, it works on X11. Wayland lets no program move the windows of others, and Settings says so.
 
 ### Change text
 
@@ -426,6 +443,7 @@ boomrust is written in Rust. `Cargo.toml` has the versions.
 | Recording | ScreenCaptureKit | Windows.Graphics.Capture and Media Foundation | the system's GStreamer, with the desktop portal and PipeWire on Wayland |
 | Text recognition | Vision | Windows.Media.Ocr | Tesseract, if installed |
 | Clipboard | AppKit | Win32 | X11 or Wayland |
+| Moving windows | Accessibility | Win32 | X11 |
 | Dialogs | AppKit | Win32 | the desktop portal |
 | Icon and menu | `tray-icon` | Win32 | StatusNotifierItem over D-Bus with `zbus` |
 | Global shortcut | `global-hotkey` | Win32 | X11, or the desktop portal |
@@ -504,6 +522,8 @@ aloud when they appear. Text has enough contrast in light and dark, and contrast
   size and the SHA-256 before it opens anything ([details](docs/decisions.md#updates)).
 - Captures stay in memory unless the user copies or saves them, or keeps [recent ones](#recent-captures). A recording is written to disk while it runs, because it is
   too big for memory, and deleted if the user does not save it. Temporary files are deleted after use.
+- Only [Snap Windows](#snap-windows) can move the windows of others. On a Mac, that needs the Accessibility permission, which boomrust uses
+  for nothing else and asks for only when the user wants this tool.
 - The log never holds images, recognized text, file paths or commands.
 - Only the user's own command goes through a shell.
 - Each change to the code is checked for libraries with known vulnerabilities and for licenses outside the list above.

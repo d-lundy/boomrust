@@ -98,6 +98,19 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
   on Sway 1.9 `Enter` didn't reach the capture screen, and on KDE 6 `Esc` didn't reach the drawing afterwards. The frozen picture shows the
   drawing anyway, and it comes back at once.
 - **Drawing has no redo and remembers nothing.** It is for a moment. Pictures that should stay belong in the editor.
+- **Snap Windows is the only tool that uses the Accessibility permission of macOS** (allowed by the owner on 2026-12-30). boomrust avoided
+  it until then, because it lets an app control other apps. macOS has no other way to move the window of another app, and no smaller
+  permission for it. So it belongs to one tool that is off at first, the page of the tool says what it is for, and macOS is asked only
+  after a click on that page. All the code that uses it is in one file, `macos/front_window.rs`, and nothing else may use it.
+- **Snap Windows has no keys at first.** The usual ones belong to other programs or to the system on one of the three systems, and
+  nobody needs all eleven.
+- **Snap Windows has no line in the menu.** On Windows and Linux, the menu itself is in front while it is open. Quick search has it
+  neither, for the same reason.
+- **Snap Windows does not follow the mouse.** Dragging windows to an edge would mean watching the mouse all the time, and all three
+  systems can do that themselves.
+- **The same keys again go to the next display,** instead of to a third of the screen. So there is no hidden list of sizes to learn.
+- **On X11, the free part of a display can be a little too small.** The desktop names one free area for all displays together. A panel on
+  one of them can leave a strip free on another. Covering a panel would be worse.
 - **Keep Awake asks the system once and sets one timer.** The system lists boomrust as the reason, and ends it when boomrust is gone, also after a crash.
 - **Keep Awake has no shortcut.** It is used a few times a day, and `boomrust awake` can be put on any key in the desktop's settings.
 - **The end of Keep Awake is a time of day.** Timers stand still while a computer sleeps, so an hour could take until the next morning. On Windows, a waitable timer with a time of day does that. Microsoft does not say whether the timers of windows count sleep.
@@ -251,7 +264,7 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 ## Pins and parts of a window
 
 - **Pins live in the menu bar process.** A GPUI window costs over 40 MB, a pin only its own pixels (2 MB for 900 x 560). They are gone when it is closed. So the limit of 20 MB counts without pins.
-- **Parts of a window are found in the frozen picture,** by straight edges that cross the whole window. Asking macOS for them needs the Accessibility permission, which would let boomrust control other apps. The picture also cannot change after the capture. Cards that do not reach from side to side are not found.
+- **Parts of a window are found in the frozen picture,** by straight edges that cross the whole window. Asking macOS for them needs the Accessibility permission, which lets an app control other apps. Only Snap Windows may use that, and capturing has to work without it. The picture also cannot change after the capture. Cards that do not reach from side to side are not found.
 
 ## Updates
 

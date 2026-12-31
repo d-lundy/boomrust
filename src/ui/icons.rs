@@ -186,6 +186,9 @@ icons! {
         r#"<path d="m14 19 3 3v-5.5"/>"#
         r#"<path d="m17 22 3-3"/>"#
         r#"<circle cx="9" cy="9" r="2"/>"#;
+    /// `columns-2`
+    SNAP: r#"<rect width="18" height="18" x="3" y="3" rx="2"/>"#
+        r#"<path d="M12 3v18"/>"#;
     /// `timer`
     TIMER: r#"<line x1="10" x2="14" y1="2" y2="2"/>"#
         r#"<line x1="12" x2="15" y1="14" y2="11"/>"#

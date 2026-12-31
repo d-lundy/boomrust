@@ -403,6 +403,8 @@ impl Request {
                 text_snippets,
                 system_monitor,
                 draw_on_screen,
+                // It has no line, because the menu itself is in front then.
+                snap_windows: _,
                 file_check,
                 rename_files,
                 password_maker,
@@ -508,7 +510,7 @@ impl Request {
                 };
                 add(menu, title, look, Command::Capture);
             }
-            if self.tools.any() {
+            if self.tools.have_lines() {
                 line();
             }
             // What else they can do.
