@@ -113,7 +113,8 @@ mod tests {
 
     fn full(name: &str) -> PathBuf {
         let root = if cfg!(windows) { r"C:\" } else { "/" };
-        Path::new(root).join(name)
+        // Not joined: on Windows, `a:` would lead to another drive.
+        format!("{root}{name}").into()
     }
 
     #[test]
