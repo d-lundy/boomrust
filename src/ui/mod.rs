@@ -15,7 +15,6 @@ mod main_window;
 mod motion;
 mod outside;
 mod page;
-mod password;
 mod permission_field;
 #[cfg(any(target_os = "linux", test))]
 mod question;
@@ -52,7 +51,6 @@ use self::{
     editor::Editor,
     history::HistoryWindow,
     outside::{Computer, Shared},
-    password::PasswordWindow,
     quick::QuickSearch,
     rename::RenameWindow,
     settings::SettingsWindow,
@@ -160,17 +158,6 @@ pub fn run(kind: &str) {
                     |view, news, cx| {
                         if let News::Message(message) = news {
                             view.hear(&message, cx);
-                        }
-                    },
-                ),
-                "password" => open_panel(
-                    "Make a Password",
-                    size(px(password::WIDTH), px(password::HEIGHT)),
-                    cx,
-                    |window, cx| PasswordWindow::new(outside, window, cx),
-                    |_, news, cx| {
-                        if let News::Message(ToWindow::Close) = news {
-                            cx.quit();
                         }
                     },
                 ),
@@ -568,6 +555,9 @@ async fn press_keys(window: AnyWindowHandle, cx: &mut gpui::AsyncApp) {
     let Ok(keys) = std::env::var("BOOMRUST_KEYS") else {
         return;
     };
+    // The window may be told only now which page to show.
+    let wait = std::time::Duration::from_millis(500);
+    cx.background_executor().timer(wait).await;
     for key in keys.leak().split(' ') {
         cx.background_executor()
             .timer(std::time::Duration::from_millis(30))

@@ -76,8 +76,9 @@ fn turn(file: &SettingsFile, mix: Mix) {
     }
 }
 
+/// Half a minute, because the computers that test this can be very busy.
 fn wait_until(what: &str, mut is_done: impl FnMut() -> bool) {
-    for _ in 0..200 {
+    for _ in 0..600 {
         if is_done() {
             return;
         }

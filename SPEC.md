@@ -266,14 +266,14 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Password maker
 
-- It is off at first. The menu or the command line opens its window. It has no shortcut.
-- The password has 12, 16, 20, 24, 32 or 64 signs: small letters, and if wanted capital letters, digits and symbols. It can leave out
-  signs that look like each other: `0`, `O`, `1`, `l` and `I`. At first, it has 20 signs of all kinds.
+- It is off at first. It is a page in the area Clipboard. The menu or the command line opens it there. It has no shortcut.
+- The password has 8, 12, 16, 20 or 32 signs: letters, and if wanted digits and symbols. It can leave out signs that look like each
+  other: `0`, `O`, `1`, `l` and `I`. At first, it has 20 signs of all kinds. A bar and a word say how strong it is.
 - The random numbers come from the system, and each sign is as likely as every other one. So a short password can be without a digit
   or a symbol. **New One** makes another.
-- `Return` copies it and closes the window. On the clipboard, it is marked as a secret in the way of each system, so that boomrust's own
+- `Return` or a button copies it, and the page says so. On the clipboard, it is marked as a secret in the way of each system, so that boomrust's own
   history, those of Windows and KDE, and those of most other programs leave it out. Without that mark, it is not copied.
-- boomrust writes no password to the disk or the log, and keeps none after the window is closed.
+- boomrust writes no password to the disk or the log, and keeps none after its page is left.
 
 ### Port finder
 
@@ -307,10 +307,12 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Text snippets
 
-- It is off at first. The menu, a shortcut of its own or the command line opens its window.
-- The window lists the saved texts by name, with the text of the chosen one next to it. The search looks in names and texts, and
-  shows matching names first. `Return` copies one and closes the window. boomrust never pastes by itself.
-- Snippets can be added, edited and deleted there. Without a name, one is called like its first words. Before something typed is
+- It is off at first. It is a page in the area Clipboard. The menu, a shortcut of its own or the command line opens a small window with
+  the same, for quick use in another program.
+- Both list the saved texts by name, with the text of the chosen one next to it. The search looks in names and texts, and shows
+  matching names first. `Return` copies one. The small window closes then, and the page says what was copied. boomrust never pastes
+  by itself.
+- Snippets can be added, edited and deleted in both. What is not saved yet stays while the main window is away for a capture. Without a name, one is called like its first words. Before something typed is
   lost, and before one is deleted, boomrust asks.
 - `{date}`, `{time}` and `{clipboard}` are filled in when it is copied: `2026-12-27`, `18:30`, and the text that was copied before.
 - They are in `snippets.toml`, next to the settings, and people can edit it. Comments and unknown entries in it stay. boomrust

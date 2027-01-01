@@ -19,6 +19,10 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 
 - **One window with areas, and no longer one for each tool.** Nineteen tools with a window each were nineteen things to learn. Areas are
   named after what somebody has in mind: a picture, a color, a file. The windows move into it one after the other.
+- **Text Snippets has a page and a small window.** The page is where one finds it and keeps the texts in order. The small window is for
+  the shortcut: it opens at once over another program, and is gone after `Return`. Both are the same code.
+- **A password is made anew for each visit of its page.** So none waits in the memory while the window shows something else. Capital
+  letters are always in it, because no web page forbids them and it is one choice less.
 - **The main window goes away for a capture, and its process stays.** It would be in the picture. Hiding it is not enough: on a Mac, the
   next window of the app would bring it back, and Wayland can't hide windows. So it closes, and opens again in the same place
   with the same area when the tray process says that nothing is open any more. That takes a fifth of a second.

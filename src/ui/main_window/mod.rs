@@ -5,8 +5,10 @@
 //! the menu bar process says when it may come back. What has to survive that is in the `Hub`.
 
 mod captures;
+mod clipboard;
 mod gauges;
 mod home;
+mod passwords;
 mod running;
 mod shelf;
 mod starts;
@@ -19,9 +21,12 @@ use gpui::{
     WindowOptions, div, point, prelude::*, px, size,
 };
 
+pub use self::captures::nothing;
 use self::{
     captures::{Grid, Kind},
+    clipboard::Part,
     gauges::{Past, remember},
+    passwords::Passwords,
     running::Other,
     shelf::{Item, Shelf},
     starts::{Start, tools_of},
@@ -31,9 +36,10 @@ use super::{
     News, Shared,
     controls::{BAR, CORNER, Colors, Look, SMALL, Urgency, message, pressable, title_bar},
     icons,
-    keys::{AREA_KEYS, FindAnything, GoTo, MAIN, OpenSettings, symbols},
+    keys::{AREA_KEYS, CloseWindow, FindAnything, GoTo, MAIN, OpenSettings, symbols},
     next_news,
     page::{Page, Title},
+    snippets::SnippetsWindow,
 };
 use crate::core::{
     history::{Entry, Source},
@@ -122,6 +128,8 @@ pub struct Hub {
     chosen: Option<Item>,
     /// Where the window was when it went away for a moment.
     resting: Option<WindowBounds>,
+    /// Made when they are seen first.
+    snippets: Option<Entity<SnippetsWindow>>,
     /// What the window should show next.
     wish: Option<Request>,
     problem: Option<String>,
@@ -141,6 +149,7 @@ impl Hub {
             kind: Kind::default(),
             chosen: None,
             resting: None,
+            snippets: None,
             wish: None,
             problem: loaded.problem,
         }
@@ -203,6 +212,9 @@ pub struct MainWindow {
     /// Why the last look said nothing.
     problem: Option<String>,
     system: System,
+    /// Of the area Clipboard.
+    part: Part,
+    passwords: Passwords,
     /// A time that is being typed.
     other: Option<Other>,
     /// What happened to an entry of the clipboard.
@@ -226,6 +238,11 @@ impl MainWindow {
             }
         })
         .detach();
+        let view = cx.entity().downgrade();
+        window.on_window_should_close(cx, move |window, cx| {
+            let asks = view.update(cx, |this, cx| this.asks_to_close(window, cx));
+            !asks.unwrap_or(false)
+        });
         hub.update(cx, Hub::read_files);
         let mut this = Self {
             hub,
@@ -237,6 +254,8 @@ impl MainWindow {
             past: Past::new(),
             problem: None,
             system: System::new(cx),
+            part: Part::default(),
+            passwords: Passwords::new(cx),
             other: None,
             copied: None,
         };
@@ -264,6 +283,14 @@ impl MainWindow {
         let view = match request {
             Request::Monitor => View::Programs,
             Request::Ports => View::Ports,
+            Request::Password => {
+                self.show_part(Part::Passwords, window, cx);
+                return true;
+            }
+            Request::Snippets => {
+                self.show_part(Part::Snippets, window, cx);
+                return true;
+            }
             _ => return false,
         };
         self.go_to(Area::System, cx);
@@ -280,6 +307,7 @@ impl MainWindow {
             self.page.to_top();
             self.copied = None;
             self.other = None;
+            self.passwords.forget();
             if area == Area::System {
                 self.look_at_ports(cx);
             }
@@ -451,9 +479,10 @@ impl Render for MainWindow {
             self.follow_clock(false, false, cx);
         }
         let title = Title(area.name(), search);
-        let page = if matches!(area, Area::Captures | Area::System) {
+        let page = if matches!(area, Area::Captures | Area::Clipboard | Area::System) {
             let content = match area {
                 Area::System => self.system(colors, window, cx),
+                Area::Clipboard => self.clipboard(colors, window, cx),
                 _ => self.captures(colors, window, cx),
             };
             let problem = problem.map(|problem| problem.px(px(24.0)));
@@ -476,11 +505,18 @@ impl Render for MainWindow {
                 .show(title, colors, side, sections, None, window, cx)
         };
         page.key_context(MAIN)
+            .capture_action(cx.listener(|this, _: &CloseWindow, window, cx| {
+                if this.asks_to_close(window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
             .on_action(cx.listener(|this, go: &GoTo, window, cx| {
                 if let Some(area) = Area::ALL.get(go.0) {
                     this.go_to(*area, cx);
-                    if this.hub.read(cx).area == Area::Captures {
-                        this.focus_captures(window, cx);
+                    match this.hub.read(cx).area {
+                        Area::Captures => this.focus_captures(window, cx),
+                        Area::Clipboard => this.focus_part(window, cx),
+                        _ => {}
                     }
                 }
             }))
@@ -528,7 +564,8 @@ pub fn open(outside: Shared, cx: &mut gpui::App) {
             let news = news.await;
             let was_last = news.is_none();
             cx.update(|cx| match news {
-                // Without the menu bar process this window can do nothing.
+                // Without the menu bar process this window can do nothing but save a snippet.
+                None if asks_to_close(cx) => {}
                 None => cx.quit(),
                 Some(News::Message(news @ (ToWindow::ComeForward | ToWindow::Resume))) => {
                     match hub.update(cx, |hub, _| hub.resting.take()) {
@@ -555,6 +592,17 @@ fn show(hub: &Entity<Hub>, place: WindowBounds, cx: &mut gpui::App) {
     };
     let opening = super::open_window(options(place), Box::new(build), cx);
     super::finish_opening(opening, cx);
+}
+
+/// Whether a window asks something first. Then the process ends when that one is closed.
+fn asks_to_close(cx: &mut gpui::App) -> bool {
+    cx.windows().into_iter().any(|window| {
+        let asked = window.update(cx, |root, window, cx| {
+            let main = root.downcast::<MainWindow>().ok()?;
+            Some(main.update(cx, |main, cx| main.asks_to_close(window, cx)))
+        });
+        asked.ok().flatten().unwrap_or(false)
+    })
 }
 
 fn come_forward(cx: &mut gpui::App) {

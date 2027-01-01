@@ -163,25 +163,11 @@ pub fn of_area(area: Area) -> Vec<Start> {
                 Some(Purpose::History),
             ),
             start(
-                icons::SNIPPET,
-                "Snippets",
-                "Keep texts that you need often",
-                Request::Snippets,
-                Some(Purpose::Snippets),
-            ),
-            start(
                 icons::LETTERS,
                 "Change copied text",
                 "Sort lines, format JSON, compare, and more",
                 Request::Change,
                 Some(Purpose::Change),
-            ),
-            start(
-                icons::KEY,
-                "Make a password",
-                "One that nobody guesses. boomrust never saves it.",
-                Request::Password,
-                None,
             ),
         ],
         Area::Files => vec![

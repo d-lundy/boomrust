@@ -797,3 +797,140 @@ mod system {
         assert_eq!(web(8080), "8080, web");
     }
 }
+
+mod clipboard {
+    use super::*;
+    use crate::core::{
+        password::Wish,
+        snippets::{Edit, Snippet, SnippetFile},
+    };
+
+    fn open_view<'a>(
+        request: Request,
+        tools: &[Switch],
+        cx: &'a mut TestAppContext,
+    ) -> (
+        Entity<MainWindow>,
+        Entity<Hub>,
+        Rc<StandIn>,
+        &'a mut VisualTestContext,
+    ) {
+        let (hub, outside, cx) = open(tools, cx);
+        let view = cx.update(|window, _| window.root::<MainWindow>().flatten().unwrap());
+        hub.update(cx, |hub, cx| {
+            hub.hear(News::Message(ToWindow::Show(request)), cx);
+        });
+        cx.run_until_parked();
+        (view, hub, outside, cx)
+    }
+
+    fn password(view: &Entity<MainWindow>, cx: &VisualTestContext) -> String {
+        view.read_with(cx, |view, _| {
+            view.passwords.password.clone().unwrap().unwrap()
+        })
+    }
+
+    #[gpui::test]
+    fn a_password_is_copied_as_a_secret(cx: &mut TestAppContext) {
+        let (view, hub, outside, cx) = open_view(Request::Password, &[Switch::PasswordMaker], cx);
+        hub.read_with(cx, |hub, _| assert_eq!(hub.area, Area::Clipboard));
+        let made = password(&view, cx);
+        assert_eq!(made.len(), 20);
+        *outside.fails.borrow_mut() = true;
+        keys(cx, "enter");
+        *outside.fails.borrow_mut() = false;
+        keys(cx, "enter");
+        click(cx, "Copy");
+        let same = [made.clone(), made.clone(), made.clone()];
+        assert_eq!(*outside.secrets.borrow(), same);
+        assert!(outside.copied_text.borrow().is_empty());
+        check_controls(cx, 10);
+        // It is gone with the page, and the next visit makes another.
+        click(cx, "Home");
+        view.read_with(cx, |view, _| assert!(view.passwords.password.is_none()));
+        click(cx, "Clipboard");
+        assert_ne!(password(&view, cx), made);
+    }
+
+    #[gpui::test]
+    fn every_change_makes_another_password(cx: &mut TestAppContext) {
+        let (view, _, _, cx) = open_view(Request::Password, &[Switch::PasswordMaker], cx);
+        let first = password(&view, cx);
+        click(cx, "New One");
+        assert_ne!(password(&view, cx), first);
+        click(cx, "switch Digits");
+        click(cx, "switch Symbols");
+        let letters = password(&view, cx);
+        assert!(letters.bytes().all(|sign| sign.is_ascii_alphabetic()));
+        click(cx, "switch Easy to read");
+        assert!(!password(&view, cx).contains(['l', 'I', 'O']));
+        click(cx, "32");
+        assert_eq!(password(&view, cx).len(), 32);
+        cx.simulate_resize(size(px(LEAST.0), px(LEAST.1)));
+        cx.run_until_parked();
+        let shown = cx.debug_bounds("password").unwrap();
+        assert!(shown.right() < px(LEAST.0) && shown.bottom() < px(LEAST.1));
+        view.update(cx, |view, cx| view.wish(Wish::default(), cx));
+        assert_eq!(cx.windows().len(), 1);
+    }
+
+    #[gpui::test]
+    fn a_snippet_is_copied_and_the_page_stays(cx: &mut TestAppContext) {
+        let (_, _, outside, cx) = open_view(Request::Snippets, &[Switch::TextSnippets], cx);
+        assert!(cx.debug_bounds("text: No snippets yet").is_none());
+        check_controls(cx, 5);
+        click(cx, "New Snippet");
+        cx.simulate_input("Address");
+        keys(cx, "enter");
+        cx.simulate_input("1 Main Street");
+        keys(cx, "cmd-enter");
+        assert!(cx.debug_bounds("text: Saved").is_some());
+        check_controls(cx, 9);
+        click(cx, "Copy");
+        assert_eq!(*outside.copied_text.borrow(), ["1 Main Street"]);
+        assert!(cx.debug_bounds("text: Copied “Address”").is_some());
+        // There is nothing to go back to.
+        keys(cx, "escape");
+        assert_eq!(cx.windows().len(), 1);
+    }
+
+    /// Something else can need the window, or the user closes it.
+    #[gpui::test]
+    fn a_snippet_that_is_not_saved_is_not_lost(cx: &mut TestAppContext) {
+        let (_, hub, outside, cx) = open_view(Request::Snippets, &Switch::TOOLS, cx);
+        let file = SnippetFile::beside(outside.settings_file().path());
+        click(cx, "New Snippet");
+        cx.simulate_input("Half");
+        keys(cx, "enter");
+        cx.simulate_input("an idea");
+        click(cx, "Home");
+        keys(cx, "cmd-w");
+        assert!(cx.has_pending_prompt());
+        cx.simulate_prompt_answer("Cancel");
+        cx.run_until_parked();
+        assert_eq!(cx.windows().len(), 1);
+        hub.read_with(cx, |hub, _| assert_eq!(hub.area, Area::Clipboard));
+        // The same when boomrust quits.
+        click(cx, "Home");
+        assert!(cx.cx.update(asks_to_close));
+        cx.run_until_parked();
+        cx.simulate_prompt_answer("Cancel");
+        cx.run_until_parked();
+        click(cx, "Save");
+        assert!(!cx.cx.update(asks_to_close));
+        assert_eq!(file.load().unwrap(), [Snippet::new("Half", "an idea")]);
+        keys(cx, "cmd-w");
+        assert!(cx.windows().is_empty());
+    }
+
+    #[gpui::test]
+    fn snippets_from_another_program_are_seen(cx: &mut TestAppContext) {
+        let (_, _, outside, cx) = open_view(Request::Snippets, &Switch::TOOLS, cx);
+        let file = SnippetFile::beside(outside.settings_file().path());
+        file.save(&Edit::Add(Snippet::new("Tea", "Green"))).unwrap();
+        click(cx, "Home");
+        click(cx, "Clipboard");
+        click(cx, "Snippets");
+        assert!(cx.debug_bounds("text: Green").is_some());
+    }
+}

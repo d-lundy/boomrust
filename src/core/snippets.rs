@@ -44,6 +44,13 @@ impl Snippet {
         }
     }
 
+    /// Whether something is filled in when it is copied.
+    pub fn has_places(&self) -> bool {
+        [DATE, TIME, COPIED]
+            .iter()
+            .any(|place| self.text.contains(place))
+    }
+
     pub fn needs_copied(&self) -> bool {
         self.text.contains(COPIED)
     }
