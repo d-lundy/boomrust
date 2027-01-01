@@ -165,7 +165,18 @@ fn lets_everything_through(mt: MainThread, what: &Recording, green: &Green) {
                 x: i32::midpoint(place.left, place.right),
                 y: i32::midpoint(place.top, place.bottom),
             };
-            assert_eq!(WindowFromPoint(middle), green.0, "a click would hit it");
+            // Windows can show something of its own above all others for a moment. The frame is
+            // never that: if it is what a click hits, waiting does not help.
+            let mut hit = WindowFromPoint(middle);
+            for _ in 0..30 {
+                if hit == green.0 || windows.contains(&hit) {
+                    break;
+                }
+                println!("in the way: {}", kind(hit));
+                wait(Duration::from_secs(1));
+                hit = WindowFromPoint(middle);
+            }
+            assert_eq!(hit, green.0, "a click would hit {}", kind(hit));
             // Neither in the taskbar nor in Alt+Tab.
             let style = GetWindowLongW(*window, GWL_EXSTYLE) as u32;
             let quiet = (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE).0;
@@ -329,6 +340,14 @@ impl Green {
     }
 }
 
+/// What kind of window this is, to find out whose it is.
+fn kind(window: HWND) -> String {
+    let mut name = [0; 256];
+    // SAFETY: Windows checks the handle, and the buffer knows its length.
+    let length = unsafe { GetClassNameW(window, &mut name) } as usize;
+    String::from_utf16_lossy(&name[..length])
+}
+
 impl Green {
     /// Windows shows some of its own pages above everything.
     /// The kind of a window that covers this one, if there is one.
@@ -340,13 +359,9 @@ impl Green {
             (across - 5, down - 5),
         ];
         places.into_iter().find_map(|(x, y)| {
-            let mut name = [0; 256];
-            // SAFETY: plain values, and a buffer that knows its length.
-            unsafe {
-                let window = WindowFromPoint(POINT { x, y });
-                let length = GetClassNameW(window, &mut name) as usize;
-                (window != self.0).then(|| String::from_utf16_lossy(&name[..length]))
-            }
+            // SAFETY: plain values.
+            let window = unsafe { WindowFromPoint(POINT { x, y }) };
+            (window != self.0).then(|| kind(window))
         })
     }
 }
