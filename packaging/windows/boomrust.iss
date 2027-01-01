@@ -53,7 +53,7 @@ Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\boomrust
 [Run]
 Filename: "{app}\boomrust.exe"; Description: "Start boomrust"; Flags: nowait postinstall skipifsilent
 ; An update without questions starts it again only if it ran before.
-Filename: "{app}\boomrust.exe"; Flags: nowait skipifnotsilent; Check: WasRunning
+Filename: "{app}\boomrust.exe"; Parameters: "--after-restart"; Flags: nowait skipifnotsilent; Check: WasRunning
 
 [Code]
 var

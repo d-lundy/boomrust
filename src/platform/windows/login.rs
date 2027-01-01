@@ -26,9 +26,14 @@ fn name() -> PCWSTR {
     }
 }
 
-fn command() -> Option<String> {
+fn program() -> Option<String> {
     let program = std::env::current_exe().ok()?;
     Some(format!("\"{}\"", program.to_str()?))
+}
+
+/// Without the word at the end, boomrust would show its window.
+fn command() -> Option<String> {
+    Some(format!("{} --at-login", program()?))
 }
 
 fn entry() -> Option<String> {
@@ -70,8 +75,16 @@ fn is_turned_off() -> bool {
 }
 
 pub fn is_on() -> bool {
-    // An entry for a copy in another folder is not this one.
-    entry().is_some_and(|entry| Some(entry) == command()) && !is_turned_off()
+    // An entry for a copy in another folder is not this one. Version 0.1 wrote only the program.
+    let is_this = |entry| entry == command() || entry == program();
+    entry().is_some_and(|entry| is_this(Some(entry))) && !is_turned_off()
+}
+
+/// Brings an entry of version 0.1 up to date, so that the login opens no window.
+pub fn renew() {
+    if is_on() && entry() != command() {
+        let _ = set(true);
+    }
 }
 
 pub fn set(on: bool) -> Result<(), String> {
@@ -83,10 +96,10 @@ pub fn set(on: bool) -> Result<(), String> {
         // SAFETY: both names are constants.
         return refused(unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, name()) });
     }
-    let command = command().ok_or("boomrust has no usable path.")?;
-    if !Path::new(command.trim_matches('"')).is_absolute() {
-        return Err("boomrust has no usable path.".into());
-    }
+    let has_path = |program: &String| Path::new(program.trim_matches('"')).is_absolute();
+    let program = program().filter(has_path);
+    let command = program.and(command());
+    let command = command.ok_or("boomrust has no usable path.")?;
     let wide: Vec<u16> = command.encode_utf16().chain([0]).collect();
     // SAFETY: `wide` is as long as it says, and ends with a zero.
     let result = unsafe {

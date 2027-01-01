@@ -98,6 +98,8 @@ fn start_and_hear(
     topic: &'static str,
 ) -> (Running, Receiver<String>) {
     let mut child = Command::new(program)
+        // Started by hand, it would open its window.
+        .arg("--at-login")
         .env("BOOMRUST_DATA", folder)
         .env("BOOMRUST_TIMING", "1")
         .stderr(Stdio::piped())
@@ -220,6 +222,7 @@ pub fn recent_captures(program: &str) {
     let start = |then| {
         let mut command = Command::new(program);
         command
+            .arg("--at-login")
             .env("BOOMRUST_DATA", folder.path())
             .env("BOOMRUST_BENCH", "1")
             .env("BOOMRUST_THEN", then);
@@ -338,7 +341,7 @@ pub fn snap_windows(
     turn(&file, only(Switch::SnapWindows));
     file.save(&Change::Switch(Switch::Updates, false)).unwrap();
     let data = |command: &mut Command| command.env("BOOMRUST_DATA", folder.path()).spawn().unwrap();
-    let running = Running(data(&mut Command::new(program)));
+    let running = Running(data(Command::new(program).arg("--at-login")));
     let start = std::time::Instant::now();
     while start.elapsed() < Duration::from_secs(2) {
         pass();
@@ -394,6 +397,7 @@ pub fn port_finder(program: &str, text_now: impl Fn() -> Option<String>) {
     keys.push("enter".into());
     let mut command = Command::new(program);
     command
+        .arg("--at-login")
         .env("BOOMRUST_DATA", folder.path())
         .env("BOOMRUST_KEYS", keys.join(" "));
     let running = Running(command.spawn().unwrap());

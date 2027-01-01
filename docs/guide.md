@@ -33,7 +33,7 @@ copy before you turn that on, and the system asks for a permission only when you
   <img src="images/home-light.webp" width="640" alt="Home: cards to capture, record, copy text, pick a color, draw and measure, then the last captures, what was copied, Keep Awake, the timer and the load of the computer">
 </picture>
 
-Choose **Open boomrust** in the menu, or start boomrust again. Everything that is turned on can be found here, by area. What looks at
+It opens when you start boomrust, but not at login. Later, choose **Open boomrust** in the menu, or start boomrust again. Everything that is turned on can be found here, by area. What looks at
 the screen sends the window away and brings it back afterwards.
 
 **Home** has what you need most often. Click one of the last captures to see what you can do with it, or something that you copied to

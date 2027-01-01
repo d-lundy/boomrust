@@ -10,7 +10,8 @@ use boomrust::{
         history::Source,
         request::{self, Request},
     },
-    platform, ui,
+    platform::{self, Start},
+    ui,
 };
 
 fn main() -> ExitCode {
@@ -63,17 +64,16 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         }
-        #[cfg(target_os = "linux")]
-        ["--at-login"] => platform::run_tray(false, None),
-        ["--after-restart"] => platform::run_tray(true, None),
-        ["--request", line] => platform::run_tray(false, Request::from_line(line)),
+        ["--at-login"] => platform::run_tray(Start::AtLogin),
+        ["--after-restart"] => platform::run_tray(Start::AfterRestart),
+        ["--request", line] => platform::run_tray(Start::For(Request::from_line(line))),
         ["--version" | "-V"] => print(&format!("boomrust {}\n", env!("CARGO_PKG_VERSION"))),
         ["--help" | "-h"] => print(&format!("{}\n{}\n", request::HELP, request::LEGAL)),
-        [] => platform::run_tray(false, None),
+        [] => platform::run_tray(Start::ByHand),
         // macOS can add arguments of its own, such as -NSSomething.
         #[cfg(target_os = "macos")]
         [first, ..] if first.starts_with('-') && !first.starts_with("--") => {
-            platform::run_tray(false, None);
+            platform::run_tray(Start::ByHand);
         }
         _ => {
             #[cfg(windows)]

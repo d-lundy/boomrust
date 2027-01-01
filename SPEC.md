@@ -93,6 +93,7 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
   **Screenshots**. It has only what the tools that are on can do. Its first line opens the main window. It can show the last saved file in Finder or Explorer, also after a restart.
 - On Linux, some desktops have no place for the icon. There, opening boomrust again shows the main window, and the command line
   does everything else.
+- Who starts boomrust by hand sees the main window. A start at login, after an update or for a command opens none.
 - It can start at login. That is off until the user turns it on. On a Mac, it can also show a Dock icon.
 
 ### Shortcuts

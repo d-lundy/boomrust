@@ -141,7 +141,7 @@ These need a person at the Mac. Do all of it before a release, and the part that
 - [ ] Turn something on and off under **Screenshots** in the menu, with Settings open at **Captures**. Both show the same.
 - [ ] In Terminal, run `/Applications/boomrust.app/Contents/MacOS/boomrust capture`, with boomrust running and after quitting it.
 - [ ] Turn on **Show in the Dock**. The icon appears, and a click on it opens the main window.
-- [ ] Turn on **Start at login**, log out and in again. The icon is there.
+- [ ] Turn on **Start at login**, log out and in again. The icon is there, and no window opens. Quit boomrust and start it by hand: the main window opens.
 
 ## 8. Updates
 
@@ -180,7 +180,7 @@ Linux was only tested on virtual desktops so far, so do all the lists above too,
 - [ ] Capture while a menu is open, and over a full-screen video.
 - [ ] Turn on Orca and move through Settings with Tab.
 - [ ] Copy the text in a picture, without Tesseract and with it.
-- [ ] Turn on **Start at login**, log out and in again. boomrust runs.
+- [ ] Turn on **Start at login**, log out and in again. boomrust runs, and no window opens. Quit it and start it by hand: the main window opens.
 - [ ] Look at the memory in the system monitor with the editor open, on a computer with a graphics card.
 - [ ] Turn on **Check for updates**, with an older version than the newest release. The menu and Settings offer the download page.
 - [ ] Unpack the `.tar.gz` on Fedora or Arch and start it.
@@ -199,7 +199,7 @@ Do the lists above too, with `Ctrl` for `Cmd` and `Alt` for `Option`. The key to
 - [ ] Turn on Narrator (`Ctrl+Win+Enter`) and move through the capture screen's buttons and Settings with Tab.
 - [ ] Record at 100%, 125%, 150% and 200%, and on two displays with different scales. The frame is around the area, not in the video, not in the taskbar and not in `Alt+Tab`.
 - [ ] Record with sound and microphone, with headphones and with speakers. Unplug the headphones while it records.
-- [ ] Turn on **Start at login**, log out and in again. The icon is there. Turn it off in Task Manager: boomrust's Settings show that.
+- [ ] Turn on **Start at login**, log out and in again. The icon is there, and no window opens. Quit boomrust and start it by hand: the main window opens. Turn it off in Task Manager: boomrust's Settings show that.
 - [ ] Restart Explorer in Task Manager. The icon comes back.
 - [ ] Shut down Windows during a recording. The video is offered at the next start.
 - [ ] Without a folder for captures, stop a recording and press `Esc` in both questions. The video is still there.
