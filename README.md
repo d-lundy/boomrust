@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/images/icon.png" width="112" alt="">
   <h1>boomrust</h1>
-  <p><b>Eighteen small tools for your screen, your clipboard and your computer, in one fast app for macOS, Windows and Linux.</b></p>
+  <p><b>Capture your screen, find what you copied, arrange your windows and more, in one small and fast app for macOS, Windows and Linux.</b></p>
   <p>
     <a href="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml"><img src="https://github.com/d-lundy/boomrust/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-2563eb" alt="GPL 3.0 license"></a>
@@ -13,8 +13,8 @@
     <a href="#first-steps">First steps</a>
   </p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/editor-dark.webp">
-    <img src="docs/images/editor-light.webp" width="860" alt="A screenshot in boomrust's editor, with numbers, an arrow, a highlighted line and a hidden code">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
+    <img src="docs/images/home-light.webp" width="860" alt="boomrust's window: things to start, the last captures, what was copied, Keep Awake, a timer and the load of the computer">
   </picture>
 </div>
 
@@ -23,36 +23,23 @@
 - 🪶 **Small.** The download is 3 MB on a Mac, under 5 MB on Windows, and 6 or 8 MB on Linux.
 - ⚡ **Fast.** The capture screen opens in about a tenth of a second. [The numbers](docs/measurements.md)
 - 🔒 **Private.** What you capture and copy stays on your computer. There is no account, and no network request unless you turn on the check for updates.
-- 💤 **Out of the way.** It waits in the menu bar or the taskbar. You turn on only the tools you want, and nothing of the others runs.
+- 💤 **Out of the way.** It waits in the menu bar or the taskbar. You turn off the areas that you do not need, and nothing of them runs.
 
-## The tools
+## What is in it
 
-**Screen**
+Everything has its place in one window. [The guide](docs/guide.md) shows each of them.
 
-- [Screenshots](docs/guide.md#screenshots): capture a part of the screen, draw on it, copy, save or pin it
-- [Recording](docs/guide.md#recording): record a part of the screen as a video or a GIF
-- [Color Picker](docs/guide.md#color-picker): click anywhere to copy the color
-- [Screen Ruler](docs/guide.md#screen-ruler): measure anything in pixels
-- [Copy Text](docs/guide.md#copy-text): take the text or the QR code out of a picture or a video
-- [Draw on Screen](docs/guide.md#draw-on-screen): point at things in a call or a recording
-
-**Text, clipboard and pictures**
-
-- [Clipboard History](docs/guide.md#clipboard-history): find and copy again what you copied before
-- [Change Text](docs/guide.md#change-text): sort lines, format JSON, compare two texts and more
-- [Text Snippets](docs/guide.md#text-snippets): keep texts that you need often
-- [Convert Pictures](docs/guide.md#convert-pictures): save pictures as PNG, JPEG or WebP, also smaller
-
-**Computer**
-
-- [Rename Files](docs/guide.md#rename-files): give many files new names at once
-- [Password Maker](docs/guide.md#password-maker): make a password that nobody guesses
-- [Snap Windows](docs/guide.md#snap-windows): put windows side by side with your own keys
-- [Quick Search](docs/guide.md#quick-search): start a program, or calculate
-- [System Monitor](docs/guide.md#system-monitor): see what the computer is busy with
-- [Port Finder](docs/guide.md#port-finder): see which program has a port open, and end it
-- [Timer](docs/guide.md#timer): say when the time is up
-- [Keep Awake](docs/guide.md#keep-awake): stop the computer from going to sleep
+- **Captures:** [capture](docs/guide.md#screenshots) a part of the screen, draw on it, copy, save or pin it.
+  [Record](docs/guide.md#recording) it as a video or a GIF, [copy the text](docs/guide.md#copy-text) in it, or
+  [draw on the screen](docs/guide.md#draw-on-screen) in a call
+- **Colors:** [pick a color](docs/guide.md#color-picker) anywhere, and [measure](docs/guide.md#screen-ruler) anything in pixels
+- **Clipboard:** [find again](docs/guide.md#clipboard-history) what you copied, keep [snippets](docs/guide.md#text-snippets),
+  [change a text](docs/guide.md#change-text) and [make a password](docs/guide.md#password-maker)
+- **Files:** [convert pictures](docs/guide.md#convert-pictures) and [rename many files](docs/guide.md#rename-files) at once
+- **Windows:** put them [side by side](docs/guide.md#snap-windows) with your own keys
+- **System:** see [what the computer is busy with](docs/guide.md#system-monitor) and [which ports are open](docs/guide.md#port-finder),
+  [keep it awake](docs/guide.md#keep-awake) and set a [timer](docs/guide.md#timer)
+- **Search:** [type a few letters](docs/guide.md#quick-search) to start a program, find a function or calculate
 
 <table>
 <tr>
@@ -62,26 +49,26 @@
 </td>
 <td width="50%">
   <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/editor-dark.webp">
+    <img src="docs/images/editor-light.webp" width="420" alt="A screenshot in the editor, with numbers, an arrow, a highlighted line and a hidden code">
+  </picture>
+  <p><b>Show what you mean.</b> Arrows, numbers and text, and secrets are really gone.</p>
+</td>
+</tr>
+<tr>
+<td width="50%">
+  <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/trim-dark.webp">
     <img src="docs/images/trim-light.webp" width="420" alt="A recording with handles for its beginning and its end">
   </picture>
   <p><b>Cut a recording.</b> At once, without losing quality.</p>
 </td>
-</tr>
-<tr>
 <td width="50%">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/history-dark.webp">
     <img src="docs/images/history-light.webp" width="420" alt="What was copied in a list, and one text with what can be done with it">
   </picture>
   <p><b>Find what you copied.</b> What a password manager marks as secret is never kept.</p>
-</td>
-<td width="50%">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.webp">
-    <img src="docs/images/settings-light.webp" width="420" alt="Settings, with a switch for each area">
-  </picture>
-  <p><b>Only what you want.</b> Each area has a switch.</p>
 </td>
 </tr>
 </table>

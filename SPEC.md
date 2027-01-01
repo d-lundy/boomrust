@@ -5,26 +5,18 @@ shows how to use it, [AGENTS.md](AGENTS.md) how to work on it, and [docs/design.
 
 ## Goal
 
-A small toolbox for everyday use on macOS, Windows and Linux. It has eighteen tools, and each can be turned on and off:
+One app for the small things of every day on macOS, Windows and Linux. Its window has Home and six areas, and each area can be turned off:
 
-- **Screenshots:** capture a part of the screen, draw on it, copy, save or pin it.
-- **Recording:** record a part of the screen as a video.
-- **Color Picker:** click anywhere on the screen to copy its color.
-- **Screen Ruler:** measure anything on the screen in pixels.
-- **Copy Text:** copy the text or the QR code in a part of the screen.
-- **Draw on Screen:** draw over everything, for a call or a recording.
-- **Snap Windows:** put the window in front in a half, a quarter or the whole screen, with the user's own keys.
-- **Change Text:** tidy up copied text: letters, lines, JSON and more.
-- **Convert Pictures:** save pictures as PNG, JPEG or WebP, also smaller.
-- **Rename Files:** give many files new names at once.
-- **Password Maker:** make a password that nobody guesses.
-- **Port Finder:** see which program has a port open, and end it.
-- **Quick Search:** find a program and start it, or calculate.
-- **Text Snippets:** save texts that are needed often, and copy them.
-- **System Monitor:** see how busy the computer is, and with which programs.
-- **Clipboard History:** find, pin and copy again what was copied before.
-- **Timer:** say when the time is up.
-- **Keep Awake:** stop the computer from going to sleep, for a while or until the user stops it.
+- **Captures:** capture a part of the screen, draw on it, copy, save or pin it. Record it as a video. Copy the text or the QR code in
+  it. Draw over everything, for a call or a recording.
+- **Colors:** click anywhere on the screen to copy its color, or measure anything in pixels.
+- **Clipboard:** find, pin and copy again what was copied before. Save texts that are needed often. Tidy up copied text: letters, lines,
+  JSON and more. Make a password that nobody guesses.
+- **Files:** save pictures as PNG, JPEG or WebP, also smaller. Give many files new names at once.
+- **Windows:** put a window in a half, a quarter or the whole screen, with the user's own keys too.
+- **System:** see how busy the computer is, and with which programs. See which program has a port open, and end it. Keep the computer
+  awake. A timer.
+- **Search** is everywhere: find a program, a function or something copied, or calculate.
 
 What counts for all of it:
 

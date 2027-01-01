@@ -44,7 +44,7 @@ scripts/icon.sh                                                     # draws the 
 | `src/platform/macos/` | everything that talks to macOS: menu bar, shortcut, permission, capture screen, recording, clipboard, text |
 | `src/platform/windows/` | the same for Windows, with the same names: taskbar icon, shortcut, capture screen, recorder, clipboard, text |
 | `src/platform/linux/` | the same for Linux: `x11/` and `wayland/` have the capture screen, `bus.rs` talks to the desktop |
-| `src/ui/` | the GPUI windows: editor, settings, first run; how they look: [docs/design.md](docs/design.md) |
+| `src/ui/` | the GPUI windows: main window, editor, the small windows over other programs; how they look: [docs/design.md](docs/design.md) |
 | `fuzz/` | fuzz targets with small seeds; a workspace of its own, on nightly Rust |
 | `docs/` | for users: `guide.md`, `install.md`, `building.md`; for this work: `decisions.md`, `design.md`, `measurements.md`, `hands-on-check.md`, `releasing.md` |
 | `tests/` | drives the real capture screen and windows with key and mouse events |
