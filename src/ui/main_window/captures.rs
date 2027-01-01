@@ -1,7 +1,10 @@
 //! The area with the captures: all of them as small pictures, and next to them what one can do with the one that
 //! is chosen.
 
-use std::ops::Range;
+use std::{
+    ops::Range,
+    time::{Duration, Instant},
+};
 
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FocusHandle, FontWeight, ObjectFit, PromptButton,
@@ -35,6 +38,8 @@ use crate::{
     },
 };
 
+/// Who asks for an editor again after this time wants another one.
+const AGAIN: Duration = Duration::from_secs(1);
 /// Between two tiles, and between the tiles and the card.
 const GAP: f32 = 8.0;
 /// Around the picture of a tile.
@@ -77,6 +82,8 @@ pub struct Grid {
     /// What happened to one that is no longer here.
     gone: Option<String>,
     asks: bool,
+    /// The one that an editor was opened for last, and when somebody asked for that.
+    edited: Option<(Item, Instant)>,
 }
 
 impl Grid {
@@ -88,6 +95,7 @@ impl Grid {
             said: None,
             gone: None,
             asks: false,
+            edited: None,
         }
     }
 }
@@ -233,6 +241,11 @@ impl MainWindow {
     }
 
     fn edit(&mut self, item: &Item, cx: &mut Context<Self>) {
+        // A key that is held asks again and again, until the editor is in front.
+        let last = self.grid.edited.replace((item.clone(), Instant::now()));
+        if last.is_some_and(|(last, when)| last == *item && when.elapsed() < AGAIN) {
+            return;
+        }
         let hub = self.hub.read(cx);
         hub.outside.send(match &item.place {
             Place::File(path) if item.is_video() => {
