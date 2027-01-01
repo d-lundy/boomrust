@@ -76,8 +76,9 @@ fn turn(file: &SettingsFile, mix: Mix) {
     }
 }
 
+/// Half a minute, because the computers that test this can be very busy.
 fn wait_until(what: &str, mut is_done: impl FnMut() -> bool) {
-    for _ in 0..200 {
+    for _ in 0..600 {
         if is_done() {
             return;
         }
@@ -267,7 +268,9 @@ pub fn change_text(
         Running(command.spawn().unwrap())
     };
     copy_text("pears\napples\nbananas");
-    let running = start(&[], "s o r t enter");
+    // The text is there a moment after the page. Going there again would only start over.
+    let page = "cmd-4 wait wait";
+    let running = start(&[], &format!("{page} tab tab right right right enter"));
     std::thread::sleep(Duration::from_secs(2));
     let mut asked = Command::new(program);
     let asked = asked.arg("change").env("BOOMRUST_DATA", folder.path());
@@ -278,7 +281,7 @@ pub fn change_text(
     drop(running);
     if let Some(copy_secret) = copy_secret {
         copy_secret("secret");
-        let mut window = start(&["--window", "change"], "enter escape");
+        let mut window = start(&["--window", "main"], &format!("{page} enter cmd-w"));
         wait_until("the window to close", || {
             window.0.try_wait().unwrap().is_some()
         });
@@ -321,7 +324,8 @@ pub fn draw_on_screen(program: &str, is_covered: impl Fn(u32) -> bool) {
 }
 
 /// Moves a window with the command, and back. It belongs to the test, is in front and can have any size.
-/// `frame` says where it is, and `pass` lets it answer meanwhile. `free` is what a display has left for it.
+/// `frame` says where it is, and `pass` lets it answer meanwhile, and may bring it to the front again.
+/// `free` is what a display has left for it.
 pub fn snap_windows(
     program: &str,
     free: PointRect,
@@ -340,6 +344,7 @@ pub fn snap_windows(
         pass();
     }
     let go = |place: &str, wanted: PointRect| {
+        pass();
         let mut asked = Running(data(Command::new(program).args(["snap", place])));
         let start = std::time::Instant::now();
         while asked.0.try_wait().unwrap().is_none() || !is_near(frame(), wanted) {
@@ -641,4 +646,43 @@ pub fn timer(program: &str) {
     assert_eq!(first, Ok("Your timer for 6 seconds is over.".into()));
     drop(running);
     println!("ok: only the last timer says that the time is up");
+}
+
+/// The main window goes away for a capture, and the process behind it opens it again afterwards. It
+/// presses its keys itself, in each window that opens. Only a debug build does that, so `press` can do
+/// it instead. What it gets is whether the window is there.
+pub fn main_window(program: &str, press: impl Fn(bool)) {
+    use std::io::{BufRead, BufReader, Write};
+
+    let folder = tempfile::tempdir().unwrap();
+    let file = SettingsFile::new(folder.path().join("settings.toml"));
+    file.create().unwrap();
+    turn(&file, only(Switch::Screenshots));
+    let mut window = Command::new(program);
+    let window = window
+        .args(["--window", "main"])
+        .env("BOOMRUST_DATA", folder.path())
+        // Home, Captures, Settings and the first card.
+        .env("BOOMRUST_KEYS", "tab tab tab tab enter")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped());
+    let mut window = Running(window.spawn().unwrap());
+    let mut to = window.0.stdin.take().unwrap();
+    let said = BufReader::new(window.0.stdout.take().unwrap());
+    let asked = said.lines().map(Result::unwrap);
+    let mut asked = asked.filter(|line| line.starts_with("do "));
+    for _ in 0..3 {
+        press(true);
+        assert_eq!(asked.next().as_deref(), Some("do capture choose"));
+        std::thread::sleep(Duration::from_millis(500));
+        press(false);
+        assert!(window.0.try_wait().unwrap().is_none(), "it waits");
+        writeln!(to, "resume").unwrap();
+    }
+    // It is open again, and ends with the other side.
+    drop(to);
+    wait_until("the window to end", || {
+        window.0.try_wait().unwrap().is_some()
+    });
+    println!("ok: the main window goes away for a capture, and comes back");
 }

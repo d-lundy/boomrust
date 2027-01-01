@@ -46,6 +46,24 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 
 ## Features
 
+### Main window
+
+- Opening boomrust again, its Dock icon or **Open boomrust** in the menu shows one window with seven areas: Home, Captures, Colors,
+  Clipboard, Files, Windows and System. Settings is at the bottom, and the search at the top.
+- Home starts what people need most often. Below that are the last four captures, the last five copies, Keep Awake and the timer with
+  their choices and what is left, and how busy the processor and the memory are. Each part is there only while its tool is on.
+- Without the clipboard history, Home says what it would do and offers to turn it on.
+- boomrust looks at the computer's load only while it is on the screen. Each area has what belongs to it. An area disappears when none of its tools is on.
+- For something that looks at the screen, the window goes away, and comes back when that is over. Shortcuts open it
+  only for what has its place there.
+- It is one process, which ends when the window closes.
+- **Captures** shows the pictures and videos that boomrust saved, and the recent ones if they are kept, the newest first. All, only
+  pictures or only videos. Next to them is a card for the chosen one: edit, copy, copy its text, pin, save as another file, show the
+  file. For a video: cut it or make a GIF.
+- It has a list of the last 200 files that boomrust saved, and never searches the disk. Files that are gone are left out.
+- Removing one takes it from the list. The file only goes to the trash if the user chooses that in the question.
+- The list stays on this computer, is in no log, and can be cleared and turned off.
+
 ### Tools
 
 - Settings opens with the page **Tools**, which has a switch for each tool and shows its shortcut. If a shortcut can't work,
@@ -63,8 +81,8 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 - One copy runs at a time. Starting boomrust again does not add a second icon.
 - The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, measure the screen, copy text, draw on the screen, change copied text, convert pictures, check a file, rename files, make a password, show the open ports, open the quick search, show the text snippets, show the system monitor, show and clear what was copied, start and stop a timer, keep the computer awake, open an image, edit the image on the clipboard, turn common
   options on and off, open Tools and Settings, and quit. What there is only for screenshots is in a menu of its own,
-  **Screenshots**. It has only what the tools that are on can do. It can show the last saved file in Finder or Explorer, also after a restart.
-- On Linux, some desktops have no place for the icon. There, opening boomrust again shows Settings, and the command line
+  **Screenshots**. It has only what the tools that are on can do. Its first line opens the main window. It can show the last saved file in Finder or Explorer, also after a restart.
+- On Linux, some desktops have no place for the icon. There, opening boomrust again shows the main window, and the command line
   does everything else.
 - It can start at login. That is off until the user turns it on. On a Mac, it can also show a Dock icon.
 
@@ -111,7 +129,10 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 - It is off at first. The menu, a shortcut of its own or the command line starts it.
 - The capture screen opens as it is, not darkened, with the magnifier and without a selection. A click copies the color of
   the pixel under the pointer. The arrow keys move by 1 or 10 pixels, and Return takes that pixel.
-- Colors are copied as HEX, RGB or HSL, as style sheets write them. The magnifier shows the same numbers.
+- Colors are copied as HEX, RGB or HSL, as style sheets write them, or for Swift. The magnifier shows the same numbers.
+- The area **Colors** in the main window shows the color in all four formats, with a button to copy each, eleven shades from nearly
+  white to nearly black, the last twelve colors, and the contrast of white and black text on it, in numbers and in words. Clicking a
+  shade or a color shows all of that for it. For the keyboard, the shades are one group and the last colors another, and `Return` copies.
 - A color can also be picked while a recording runs.
 - The menu has the last eight colors, each with a small square. Choosing one copies it again and moves it to the top. A line
   below shows the contrast of the top two, as WCAG 2 defines it and never rounded up, and whether it is enough for text.
@@ -196,19 +217,23 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Change text
 
-- It is off at first. The menu, a shortcut of its own or the command line opens its window.
-- The window has a search field, a list of 16 changes, and the new text next to it. The arrow keys choose, `Return` copies the
-  new text, and `Shift+Return` goes on with it. **Start Over** goes back to what was copied. boomrust never pastes by itself.
+- It is off at first. It is a part of the area **Clipboard** in the main window, and the menu, a shortcut of its own or the command
+  line opens that.
+- Each text there has buttons under **Change it**: eight for what is needed often, and the others behind **More…**. Pressing one
+  shows the new text at once, and **Copy** or `Return` copies it. For the keyboard the buttons are one group, and the arrow keys go
+  through it. **As it is** shows the text as it was copied. boomrust never pastes by itself.
 - Changes: upper and lower case, capitalize words or sentences, remove spaces at the edges, empty lines or repeated lines,
-  sort, reverse and join lines, format and shorten JSON, and encode and decode Base64 and links.
-- One line of the list shows the text as a QR code, up to 2,953 bytes, and copies it as a picture.
-- The last line compares two texts. The user copies the second one while the window is open, and both are next to each other then,
-  line by line, with the different words marked. The arrow keys go from one difference to the next, and `Esc` goes back to the list.
-  It compares up to 200,000 lines. The first text is only in the memory of this window, and goes with it.
-- JSON keeps its numbers, texts and order letter by letter. If something is wrong with it, the window says in which line.
-- What can't be changed stays as it is, and the window says why.
-- It takes text up to 1 MB. What a program marks as secret is left alone, because the new text would not have that mark.
-- It reads the clipboard only when the window opens or comes to the front. If something else was copied then, it takes that.
+  sort, reverse and join lines, format and shorten JSON, encode and decode Base64 and links, and remove the parts of links that
+  only follow people.
+- **QR Code** shows the text as a code, up to 2,953 bytes, and copies it as a picture.
+- **Compare…** asks for the other text, which is chosen in the list. Both are next to each other then, line by line, with the
+  different words marked. Buttons and the arrow keys go from one difference to the next, and **Done** or `Esc` goes back. It
+  compares up to 200,000 lines.
+- JSON keeps its numbers, texts and order letter by letter. If something is wrong with it, the page says in which line.
+- What can't be changed is not copied, and the page says why.
+- Without the clipboard history, the page shows the text that is on the clipboard now, and the one before for comparing. They
+  are only in the memory of this window. It reads the clipboard only when the page opens or the window comes to the front, takes
+  text up to 1 MB, and leaves alone what a program marks as secret.
 
 ### Convert pictures
 
@@ -248,25 +273,24 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Password maker
 
-- It is off at first. The menu or the command line opens its window. It has no shortcut.
-- The password has 12, 16, 20, 24, 32 or 64 signs: small letters, and if wanted capital letters, digits and symbols. It can leave out
-  signs that look like each other: `0`, `O`, `1`, `l` and `I`. At first, it has 20 signs of all kinds.
+- It is off at first. It is a page in the area Clipboard. The menu or the command line opens it there. It has no shortcut.
+- The password has 8, 12, 16, 20 or 32 signs: letters, and if wanted digits and symbols. It can leave out signs that look like each
+  other: `0`, `O`, `1`, `l` and `I`. At first, it has 20 signs of all kinds. A bar and a word say how strong it is.
 - The random numbers come from the system, and each sign is as likely as every other one. So a short password can be without a digit
   or a symbol. **New One** makes another.
-- `Return` copies it and closes the window. On the clipboard, it is marked as a secret in the way of each system, so that boomrust's own
+- `Return` or a button copies it, and the page says so. On the clipboard, it is marked as a secret in the way of each system, so that boomrust's own
   history, those of Windows and KDE, and those of most other programs leave it out. Without that mark, it is not copied.
-- boomrust writes no password to the disk or the log, and keeps none after the window is closed.
+- boomrust writes no password to the disk or the log, and keeps none after its page is left.
 
 ### Port finder
 
-- It is off at first. The menu, a shortcut of its own or the command line opens its window.
-- The window lists the TCP ports on which programs wait for others: the port, the program with its number, and whether other
-  computers can reach it. A firewall can still be in between, and boomrust does not look for one. The search finds the beginning
-  of a port, a part of a name, or an address such as `localhost:3000`.
-- `Return` copies the address. **End Program** asks first, and names all ports of the program. On macOS and Linux the program
-  is asked to end, so it can still save something. If it still runs after 3 seconds, the window says so. On Windows it ends at once.
+- It is off at first. **Open ports** in the area System lists the TCP ports on which programs wait for others. The menu, a shortcut of its
+  own and the command line open it there, with the keyboard in the search.
+- Each line has the port, the program with its number, and whether other computers can reach it. A firewall can still be in between, and
+  boomrust does not look for one. The search finds the beginning of a port, a part of a name, or an address such as `localhost:3000`.
+- `Return` or a button copies the address, and the page says so. **End Program** asks first, and names all ports of the program.
 - Right before that, boomrust looks whether this program still has this port, so it never ends another one.
-- The list is read when the window opens, when it comes to the front, and after a program was ended.
+- The list is read when it is shown, when the window comes to the front, and after a program was ended.
 - What the system does not tell is left out: macOS shows only the programs of the user, and Linux shows the ports of others
   without a name.
 
@@ -290,10 +314,12 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Text snippets
 
-- It is off at first. The menu, a shortcut of its own or the command line opens its window.
-- The window lists the saved texts by name, with the text of the chosen one next to it. The search looks in names and texts, and
-  shows matching names first. `Return` copies one and closes the window. boomrust never pastes by itself.
-- Snippets can be added, edited and deleted there. Without a name, one is called like its first words. Before something typed is
+- It is off at first. It is a page in the area Clipboard. The menu, a shortcut of its own or the command line opens a small window with
+  the same, for quick use in another program.
+- Both list the saved texts by name, with the text of the chosen one next to it. The search looks in names and texts, and shows
+  matching names first. `Return` copies one. The small window closes then, and the page says what was copied. boomrust never pastes
+  by itself.
+- Snippets can be added, edited and deleted in both. What is not saved yet stays while the main window is away for a capture. Without a name, one is called like its first words. Before something typed is
   lost, and before one is deleted, boomrust asks.
 - `{date}`, `{time}` and `{clipboard}` are filled in when it is copied: `2026-12-27`, `18:30`, and the text that was copied before.
 - They are in `snippets.toml`, next to the settings, and people can edit it. Comments and unknown entries in it stay. boomrust
@@ -302,14 +328,16 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### System monitor
 
-- It is off at first. The menu, a shortcut of its own or the command line opens its window.
+- It is off at first. The area System shows it, and the menu, a shortcut of its own and the command line open it there.
 - It shows the processor, the memory, the disk with the user's files, and the network, received and sent. Small charts show the last
-  two minutes, except for the disk.
-- It shows the eight programs that use most, by processor or by memory. All copies of a program count together. The share of the
-  processor is of the whole computer, so all programs together have at most 100%.
+  two minutes, except for the disk. A low window has no charts, so that the list keeps its room.
+- It shows the 40 programs that use most, by processor or by memory. The search finds the others. All copies of a program count
+  together. The share of the processor is of the whole computer, so all programs together have at most 100%.
 - macOS and Windows say nothing about some programs of the system or of other users. They are not in the list, but count above it.
-- It only shows. It ends no program and changes nothing.
-- It looks every two seconds while its window is open, and keeps and sends nothing.
+- **End Program** asks first, and ends all copies of the program. On macOS and Linux they are asked to end, so they can still save
+  something. If one still runs after 3 seconds, the page says so and offers to end it at once. On Windows it always ends at once.
+  boomrust does not end itself this way.
+- It looks every two seconds while System or Home is on the screen, and keeps and sends nothing.
 
 ### Scrolling capture
 
@@ -332,11 +360,13 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 ### Clipboard history
 
 - It is off at first. While it is on, boomrust keeps texts with their formatting, links and pictures that any program copies.
-  Files are not kept. The menu, a shortcut of its own or the command line opens its window.
-- The window has a search field and a list, with pinned entries on top and then the newest first. The arrow keys choose,
-  `Return` copies, and `Shift+Return` copies without the formatting. boomrust never pastes by itself. An entry can be pinned
-  and removed, there and by key.
-- **Clear Clipboard History** in the menu, or **Clear History** in the window, removes everything that is not pinned.
+  Files are not kept.
+- The area **Clipboard** in the main window has a search field and a list, with pinned entries on top and then the newest first.
+  Next to it is the chosen entry, with buttons to copy, pin and remove it, and to open a picture in the editor. The arrow keys
+  choose, `Return` copies, and `Shift+Return` copies without the formatting. boomrust never pastes by itself.
+- The menu, a shortcut of its own or the command line opens the same list in a small window over other programs.
+- **Clear Clipboard History** in the menu, or **Clear History…** on the page after a question, removes everything that is not
+  pinned.
 - It keeps 200 entries for 7 days and 200 MB of pictures. All three can be changed. Whatever the settings say, texts need at
   most 2 MB of memory, one text at most 1 MB, and a picture above 50 MB is not kept. The oldest entries go first. Pinned ones
   stay, and can use half of the room.
@@ -478,7 +508,7 @@ values.
 | What | macOS | Windows | Linux |
 | --- | --- | --- | --- |
 | Disk image, installer or package | 4 MB | 5 MB | `.deb` 7 MB, `.tar.gz` 8.5 MB |
-| Installed app | 7.05 MB | 9.0 MB, without the uninstaller | program 19 MB |
+| Installed app | 7.05 MB | 10 MB, without the uninstaller | program 19 MB |
 | Memory, tray only, also 5 seconds after the last window closed | 20 MB | 20 MB | 20 MB |
 | Memory, editor with an 892x632 image, at rest | 120 MB | 120 MB | not set yet |
 | Memory, same editor, while drawing | 260 MB | 120 MB | not set yet |
@@ -502,8 +532,8 @@ What keeps boomrust inside them:
 
 - The process in the menu bar or taskbar never loads GPUI. Each window is a process of its own, so closing it gives all its
   memory back.
-- Nothing polls, except for the clipboard history on a Mac, only while it is on, and the system monitor, only while its window is open. After it ended a program, the port finder looks
-  for three seconds whether its port is free. The app sleeps until a key, click or system event. With the check for updates on, one timer a day wakes it
+- Nothing polls, except for the clipboard history on a Mac, only while it is on, and the system monitor, only while System or Home is on the screen. After ending a program, boomrust looks
+  for three seconds whether it is gone. The app sleeps until a key, click or system event. With the check for updates on, one timer a day wakes it
   too, or one an hour while GitHub can't be reached.
 - It bundles only the icons it shows, and uses the system's font.
 - The release build fails if a download or an app is too big. Memory and speed are measured by hand before a release.

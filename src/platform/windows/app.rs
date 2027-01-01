@@ -50,7 +50,7 @@ use crate::core::{
     update,
 };
 use crate::platform::{
-    awake, history, reader, recent,
+    awake, history, library, reader, recent, running,
     scroll::{self, Scroller},
     snap, timer, updates,
 };
@@ -106,6 +106,8 @@ struct App {
     last_areas: LastAreas,
     /// Messages, as title and text, that wait until no capture is in the way.
     waiting: Vec<(String, String)>,
+    /// The windows that were open when the main one went away for a moment. Later ones come first.
+    resting_for: Option<Vec<u32>>,
     /// The tools that boomrust is running for. `None` until it has started.
     tools: Option<Tools>,
 }
@@ -127,8 +129,8 @@ pub fn run(after_restart: bool, request: Option<Request>) {
     let _only_copy = match system::become_only_copy(after_restart) {
         Ok(Some(lock)) => lock,
         Ok(None) => {
-            // The running copy shows its settings, as when it is started again.
-            let _ = requests::pass_on(&request.unwrap_or(Request::Settings));
+            // The running copy shows its window, as when it is started again.
+            let _ = requests::pass_on(&request.unwrap_or(Request::Home));
             return;
         }
         Err(reason) => return failed(&reason),
@@ -184,6 +186,7 @@ pub fn run(after_restart: bool, request: Option<Request>) {
             .map(|text| LastAreas::parse(&text))
             .unwrap_or_default(),
         waiting: Vec::new(),
+        resting_for: None,
         tools: None,
     }));
 
@@ -250,6 +253,7 @@ fn remember_color(color: Color) -> String {
         with_app(|app| {
             app.picked.add(color);
             app.tray.show_colors(app.picked.lines(format));
+            app.tell_main(&ToWindow::Colors(app.picked.all().to_vec()));
         });
     }
     format.write(color)
@@ -310,6 +314,8 @@ fn use_tools(settings: &Settings) -> Vec<(Purpose, String)> {
     if !tools.draw_on_screen {
         end_drawing();
     }
+    let last = with_app(|app| app.last_saved.clone()).flatten();
+    library::follow(tools.list_captures, last.as_deref());
     refused.unwrap_or_default()
 }
 
@@ -338,7 +344,11 @@ fn set_switch(switch: Switch, on: bool) {
     }
     use_switches(&settings());
     with_app(|app| {
-        for (window, _) in app.windows.iter().filter(|(_, kind)| *kind == "settings") {
+        for (window, _) in app
+            .windows
+            .iter()
+            .filter(|(_, kind)| matches!(*kind, "settings" | "main"))
+        {
             window.send(&ToWindow::SettingsChanged);
         }
     });
@@ -362,15 +372,15 @@ fn answer(request: Request) {
         Request::Awake(wish) => awake::answer(wish),
         Request::Timer(wish) => timer::answer(wish),
         Request::History => show_history(Source::Copied),
-        Request::Change => show_tool("change"),
-        Request::Ports => show_tool("ports"),
+        Request::Change => show_area(Request::Change),
+        Request::Ports => show_area(Request::Ports),
         Request::Check => show_tool("check"),
         Request::Rename => show_tool("rename"),
-        Request::Password => show_tool("password"),
+        Request::Password => show_area(Request::Password),
         Request::Convert => show_tool("convert"),
         Request::Search => show_tool("search"),
         Request::Snippets => show_tool("snippets"),
-        Request::Monitor => show_tool("monitor"),
+        Request::Monitor => show_area(Request::Monitor),
         Request::Draw => draw(),
         Request::Snap(place) => snap(place),
         Request::Recent => show_history(Source::Recent),
@@ -381,6 +391,7 @@ fn answer(request: Request) {
             }
         }
         Request::Open => run_command_now(Command::OpenImage),
+        Request::Home => run_command_now(Command::Home),
         Request::Settings => run_command_now(Command::Settings),
     }
 }
@@ -442,7 +453,47 @@ fn show_waiting() {
     {
         dialog::error(main_thread(), &title, &text);
     }
+    bring_back();
     updates::go_on();
+}
+
+/// The main window has gone away for something that looks at the screen.
+fn rest(id: u32) {
+    with_app(|app| {
+        if app
+            .windows
+            .iter()
+            .any(|(window, kind)| window.id == id && *kind == "main")
+        {
+            app.resting_for = Some(app.windows.iter().map(|(window, _)| window.id).collect());
+        }
+    });
+}
+
+/// Shows the main window again once that has ended, and everything that came of it, such as an editor.
+fn bring_back() {
+    if dialog::is_open() {
+        return;
+    }
+    with_app(|app| {
+        let Some(before) = &app.resting_for else {
+            return;
+        };
+        let has_new = app
+            .windows
+            .iter()
+            .any(|(window, _)| !before.contains(&window.id));
+        let is_busy = !matches!(app.capture, Capture::Idle)
+            || app.recording.is_some()
+            || app.scrolling.is_some();
+        if has_new || is_busy {
+            return;
+        }
+        app.resting_for = None;
+        for (window, _) in app.windows.iter().filter(|(_, kind)| *kind == "main") {
+            window.send(&ToWindow::Resume);
+        }
+    });
 }
 
 fn run_command(command: Command) {
@@ -463,15 +514,15 @@ fn run_command_now(command: Command) {
         Command::Timer(wish) => timer::answer(wish),
         Command::AwakeUntil => awake::until(settings().awake_until),
         Command::History => show_history(Source::Copied),
-        Command::ChangeText => show_tool("change"),
-        Command::Ports => show_tool("ports"),
+        Command::ChangeText => show_area(Request::Change),
+        Command::Ports => show_area(Request::Ports),
         Command::Check => show_tool("check"),
         Command::Rename => show_tool("rename"),
-        Command::Password => show_tool("password"),
+        Command::Password => show_area(Request::Password),
         Command::Convert => show_tool("convert"),
         Command::Search => show_tool("search"),
         Command::Snippets => show_tool("snippets"),
-        Command::Monitor => show_tool("monitor"),
+        Command::Monitor => show_area(Request::Monitor),
         Command::Draw => draw(),
         Command::Recent => show_history(Source::Recent),
         Command::Trim => trim(None),
@@ -506,6 +557,9 @@ fn run_command_now(command: Command) {
                     );
                 }
             }
+        }
+        Command::Home => {
+            open_window("main");
         }
         Command::Settings => {
             open_window("settings");
@@ -747,12 +801,12 @@ fn shortcut_pressed(id: i32) {
             let settings = settings();
             let Some(then) = settings.then_for(purpose) else {
                 return match purpose {
-                    Purpose::Change => show_tool("change"),
-                    Purpose::Ports => show_tool("ports"),
+                    Purpose::Change => show_area(Request::Change),
+                    Purpose::Ports => show_area(Request::Ports),
                     Purpose::Convert => show_tool("convert"),
                     Purpose::Search => show_tool("search"),
                     Purpose::Snippets => show_tool("snippets"),
-                    Purpose::Monitor => show_tool("monitor"),
+                    Purpose::Monitor => show_area(Request::Monitor),
                     Purpose::Draw => draw(),
                     _ => match purpose.place() {
                         Some(place) => snap(place),
@@ -825,19 +879,16 @@ fn open_window(kind: &'static str) -> Option<WindowLink> {
     // One settings window is enough.
     let only_one = matches!(
         kind,
-        "settings"
+        "main"
+            | "settings"
             | "welcome"
             | "history"
             | "recent"
-            | "change"
-            | "ports"
             | "check"
             | "rename"
-            | "password"
             | "convert"
             | "search"
             | "snippets"
-            | "monitor"
     );
     let open = with_app(|app| {
         let mut open = app.windows.iter().filter(|_| only_one);
@@ -862,6 +913,16 @@ fn open_window(kind: &'static str) -> Option<WindowLink> {
             });
             if kind == "settings" {
                 window.send(&ToWindow::Update(updates::stage()));
+            }
+            if kind == "main" {
+                window.send(&running::now());
+                let colors = with_app(|app| app.picked.all().to_vec());
+                window.send(&ToWindow::Colors(colors.unwrap_or_default()));
+                for source in Source::ALL {
+                    if let Some((key, entries)) = history::list(source) {
+                        window.send_history(source, key, entries);
+                    }
+                }
             }
             Some(window)
         }
@@ -965,23 +1026,33 @@ fn pin_wish(number: u32, wish: Wish) {
 fn window_message(id: u32, message: FromWindow) {
     match message {
         FromWindow::Restart => return restart(),
-        FromWindow::SettingsChanged => return use_switches(&settings()),
+        FromWindow::SettingsChanged => {
+            use_switches(&settings());
+            with_app(|app| {
+                // The other one shows them as well.
+                let others = app.windows.iter().filter(|(window, kind)| {
+                    window.id != id && matches!(*kind, "settings" | "main")
+                });
+                for (window, _) in others {
+                    window.send(&ToWindow::SettingsChanged);
+                }
+            });
+            return;
+        }
         // It closes now, and would end up in the picture.
         FromWindow::Do(request) => {
             const CLOSING: u32 = 300;
-            return after(CLOSING, move || answer(request));
+            return after(CLOSING, move || {
+                rest(id);
+                answer(request);
+            });
         }
+        FromWindow::Now(request) => return answer(request),
+        FromWindow::Tools => return run_command_now(Command::Tools),
         FromWindow::Saved(ref path) => picture_is_out(Some(path.clone())),
         FromWindow::Copied => return picture_is_out(None),
         FromWindow::Update(wish) => return updates::answer(wish),
-        FromWindow::History(act) => {
-            let source = with_app(|app| {
-                let window = app.windows.iter().find(|(window, _)| window.id == id);
-                window.and_then(|(_, kind)| Source::of_window(kind))
-            });
-            let Some(Some(source)) = source else {
-                return;
-            };
+        FromWindow::History(source, act) => {
             if let Act::Edit(id) = act {
                 return edit_kept(source, id);
             }
@@ -998,6 +1069,13 @@ fn window_message(id: u32, message: FromWindow) {
     }
     with_app(|app| match message {
         FromWindow::Saved(path) | FromWindow::Trimmed(path) => app.saved(path),
+        FromWindow::Forget(path) => {
+            match path {
+                Some(path) => library::forget(&path),
+                None => library::clear(),
+            }
+            app.tell_main(&ToWindow::Captures);
+        }
         FromWindow::PauseShortcut => app.shortcuts.pause(id),
         FromWindow::TryShortcut(purpose, shortcut) => {
             if let Some((window, _)) = app.windows.iter().find(|(window, _)| window.id == id) {
@@ -1011,8 +1089,10 @@ fn window_message(id: u32, message: FromWindow) {
         | FromWindow::SettingsChanged
         | FromWindow::Copied
         | FromWindow::Update(_)
-        | FromWindow::History(_)
+        | FromWindow::History(..)
         | FromWindow::Do(_)
+        | FromWindow::Now(_)
+        | FromWindow::Tools
         | FromWindow::Pin => {}
     });
 }
@@ -1068,7 +1148,7 @@ fn show_history(source: Source) {
     if let Some(window) = open_window(source.window())
         && let Some((key, entries)) = history::list(source)
     {
-        window.send_history(key, entries);
+        window.send_history(source, key, entries);
     }
 }
 
@@ -1106,26 +1186,34 @@ fn show_tool(kind: &'static str) {
     }
 }
 
+/// Opens the main window where this is done.
+fn show_area(request: Request) {
+    show_tool("main");
+    with_app(|app| app.tell_main(&ToWindow::Show(request)));
+}
+
 /// Opens a picture of the history in the editor. The new process reads the file, not this one.
 fn edit_kept(source: Source, id: u64) {
     if let Some((key, entries)) = history::only(source, id)
         && let Some(window) = open_window(source.editor())
     {
-        window.send_history(key, entries);
+        window.send_history(source, key, entries);
     }
 }
 
 const HISTORY: history::Host = history::Host {
     run_soon: |work| run_soon(work),
     changed: |source| {
-        let window = with_app(|app| {
-            let mut open = app.windows.iter();
-            let window = open.find(|(_, kind)| *kind == source.window());
-            window.map(|(window, _)| window.clone())
+        let open = with_app(|app| {
+            let all = app.windows.iter();
+            let some = all.filter(|(_, kind)| *kind == source.window() || *kind == "main");
+            some.cloned().collect::<Vec<_>>()
         });
-        if let Some(Some(window)) = window {
+        for (window, kind) in open.unwrap_or_default() {
             match history::list(source) {
-                Some((key, entries)) => window.send_history(key, entries),
+                Some((key, entries)) => window.send_history(source, key, entries),
+                // The tool was turned off, and the main window has heard that already.
+                None if kind == "main" => {}
                 None => window.send(&ToWindow::Close),
             }
         }
@@ -1144,7 +1232,10 @@ fn tell_if_free(text: &str) {
 
 const AWAKE: awake::Host = awake::Host {
     show: |awake| {
-        with_app(|app| app.tray.show_awake(awake));
+        with_app(|app| {
+            app.tray.show_awake(awake);
+            app.tell_main(&running::now());
+        });
     },
     tell: tell_if_free,
     failed: |reason| say("The computer can't be kept awake", reason),
@@ -1152,7 +1243,10 @@ const AWAKE: awake::Host = awake::Host {
 
 const TIMER: timer::Host = timer::Host {
     show: |timer| {
-        with_app(|app| app.tray.show_timer(timer));
+        with_app(|app| {
+            app.tray.show_timer(timer);
+            app.tell_main(&running::now());
+        });
     },
     tell: tell_if_free,
     ring: |message| {
@@ -1174,8 +1268,8 @@ const UPDATES: updates::Host = updates::Host {
                 || app.next_editor.is_some()
                 || !app.pins.is_empty()
                 || !app.waiting.is_empty()
-                // These two hold nothing of the user's, and close with the icon.
-                || app.windows.iter().any(|(_, kind)| !matches!(*kind, "settings" | "welcome"))
+                // These hold nothing of the user's, and close with the icon.
+                || app.windows.iter().any(|(_, kind)| !matches!(*kind, "main" | "settings" | "welcome"))
         });
         // A restart would also let the computer sleep, and forget what was copied.
         is_busy != Some(false)
@@ -1941,9 +2035,19 @@ fn tell_always(screen: Display, text: &str) {
 }
 
 impl App {
+    fn tell_main(&self, news: &ToWindow) {
+        for (window, _) in self.windows.iter().filter(|(_, kind)| *kind == "main") {
+            window.send(news);
+        }
+    }
+
     fn saved(&mut self, path: PathBuf) {
         // Without this file, only the next start does not know the path.
         let _ = system::write_path(&system::last_saved_file(), &path);
+        if self.tools.is_some_and(|tools| tools.list_captures) {
+            library::add(path.clone());
+            self.tell_main(&ToWindow::Captures);
+        }
         if files::is_video(&path) {
             self.last_video = Some(path.clone());
             self.tray.enable_trim(true);

@@ -1,6 +1,5 @@
 //! The windows, drawn with GPUI. Each runs in a process of its own.
 
-mod change;
 mod check;
 mod controls;
 mod convert;
@@ -11,13 +10,11 @@ mod frame;
 mod history;
 pub(crate) mod icons;
 mod keys;
-mod monitor;
+mod main_window;
 mod motion;
 mod outside;
 mod page;
-mod password;
 mod permission_field;
-mod ports;
 #[cfg(any(target_os = "linux", test))]
 mod question;
 mod quick;
@@ -47,15 +44,11 @@ use gpui::{
 use image::{Frame, RgbaImage};
 
 use self::{
-    change::ChangeWindow,
     check::CheckWindow,
     convert::ConvertWindow,
     editor::Editor,
     history::HistoryWindow,
-    monitor::MonitorWindow,
     outside::{Computer, Shared},
-    password::PasswordWindow,
-    ports::PortsWindow,
     quick::QuickSearch,
     rename::RenameWindow,
     settings::SettingsWindow,
@@ -95,7 +88,7 @@ pub fn run(kind: &str) {
             // The user started boomrust, but the system found only this window. Pass it on. GPUI
             // tells about this only while no window is open.
             platform::delegate::when_opened_again(platform::main_thread(), || {
-                std::thread::spawn(|| platform::requests::send(&Request::Settings));
+                std::thread::spawn(|| platform::requests::send(&Request::Home));
             });
             let outside: Shared = Rc::new(Computer);
             match kind.as_str() {
@@ -116,6 +109,7 @@ pub fn run(kind: &str) {
                     let picture = cx.background_executor().spawn(async { named_file() });
                     edit_when_ready(picture, outside, cx);
                 }
+                "main" => main_window::open(outside, cx),
                 "settings" | "tools" => open_panel(
                     "boomrust Settings",
                     size(px(720.0), px(640.0)),
@@ -140,18 +134,7 @@ pub fn run(kind: &str) {
                     move |window, cx| HistoryWindow::new(outside, source, window, cx),
                     |view, news, cx| match news {
                         News::Message(message) => view.hear(message, cx),
-                        News::History(key, entries) => view.show(key, entries, cx),
-                    },
-                ),
-                "change" => open_panel(
-                    "Change Copied Text",
-                    size(px(change::WIDTH), px(change::HEIGHT)),
-                    cx,
-                    |window, cx| ChangeWindow::new(outside, window, cx),
-                    |view, news, cx| {
-                        if let News::Message(message) = news {
-                            view.hear(&message, cx);
-                        }
+                        News::History(_, key, entries) => view.show(key, entries, cx),
                     },
                 ),
                 "check" => open_panel(
@@ -162,17 +145,6 @@ pub fn run(kind: &str) {
                     |view, news, cx| {
                         if let News::Message(message) = news {
                             view.hear(&message, cx);
-                        }
-                    },
-                ),
-                "password" => open_panel(
-                    "Make a Password",
-                    size(px(password::WIDTH), px(password::HEIGHT)),
-                    cx,
-                    |window, cx| PasswordWindow::new(outside, window, cx),
-                    |_, news, cx| {
-                        if let News::Message(ToWindow::Close) = news {
-                            cx.quit();
                         }
                     },
                 ),
@@ -213,17 +185,6 @@ pub fn run(kind: &str) {
                         }
                     },
                 ),
-                "monitor" => open_panel(
-                    "System Monitor",
-                    size(px(monitor::WIDTH), px(monitor::HEIGHT)),
-                    cx,
-                    |window, cx| MonitorWindow::new(outside, window, cx),
-                    |_, news, cx| {
-                        if let News::Message(ToWindow::Close) = news {
-                            cx.quit();
-                        }
-                    },
-                ),
                 "search" => open_panel(
                     "Quick Search",
                     size(px(quick::WIDTH), px(quick::HEIGHT)),
@@ -236,17 +197,6 @@ pub fn run(kind: &str) {
                     },
                 ),
                 "draw" => draw::open(cx),
-                "ports" => open_panel(
-                    "Open Ports",
-                    size(px(ports::WIDTH), px(ports::HEIGHT)),
-                    cx,
-                    |window, cx| PortsWindow::new(outside, window, cx),
-                    |view, news, cx| {
-                        if let News::Message(message) = news {
-                            view.hear(&message, cx);
-                        }
-                    },
-                ),
                 "trim" => open_panel(
                     "Edit Recording",
                     size(px(trim::WIDTH), px(trim::HEIGHT)),
@@ -318,7 +268,7 @@ fn named_file() -> Result<Option<Picture>, String> {
 
 /// Opens the picture that the menu bar process names, from the files of its history.
 fn kept_picture(source: Source) -> Result<Option<Picture>, String> {
-    let Some(News::History(key, entries)) = next_news() else {
+    let Some(News::History(_, key, entries)) = next_news() else {
         return Ok(None);
     };
     let picture = entries
@@ -400,7 +350,7 @@ fn come_to_front(cx: &mut App) {
 /// What the menu bar process sends to a small window.
 enum News {
     Message(ToWindow),
-    History(Key, Vec<Entry>),
+    History(Source, Key, Vec<Entry>),
 }
 
 /// Waits for it. `None` at the end.
@@ -409,9 +359,9 @@ fn next_news() -> Option<News> {
     loop {
         let line = message::read_line(&mut input)?;
         match ToWindow::from_line(&line) {
-            Some(ToWindow::History) => {
+            Some(ToWindow::History(source)) => {
                 let (key, entries) = message::read_history(&mut input)?;
-                return Some(News::History(key, entries));
+                return Some(News::History(source, key, entries));
             }
             Some(message) => return Some(News::Message(message)),
             // From another version, perhaps.
@@ -586,13 +536,21 @@ fn finish_opening(opening: Task<gpui::Result<WindowHandle<Shown>>>, cx: &mut App
 }
 
 /// Debug builds only: `BOOMRUST_KEYS="x enter cmd-c"` presses these keys in a new window, to
-/// look at a state without a hand on the keyboard.
+/// look at a state without a hand on the keyboard. `wait` among them waits for a second.
 #[cfg(debug_assertions)]
 async fn press_keys(window: AnyWindowHandle, cx: &mut gpui::AsyncApp) {
     let Ok(keys) = std::env::var("BOOMRUST_KEYS") else {
         return;
     };
+    // The window may be told only now which page to show.
+    let wait = std::time::Duration::from_millis(500);
+    cx.background_executor().timer(wait).await;
     for key in keys.leak().split(' ') {
+        if key == "wait" {
+            let second = std::time::Duration::from_secs(1);
+            cx.background_executor().timer(second).await;
+            continue;
+        }
         cx.background_executor()
             .timer(std::time::Duration::from_millis(30))
             .await;

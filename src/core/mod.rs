@@ -22,6 +22,7 @@ pub mod gif;
 pub mod history;
 pub mod icon;
 pub mod last_areas;
+pub mod library;
 pub mod link;
 pub mod mark;
 pub mod message;

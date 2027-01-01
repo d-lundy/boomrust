@@ -22,7 +22,8 @@ pub struct Changed;
 pub struct SearchField {
     pub focus: FocusHandle,
     edit: TextEdit,
-    name: &'static str,
+    /// Also what an empty field shows.
+    pub name: &'static str,
     is_search: bool,
     /// For screen readers: what Return would do now.
     pub description: SharedString,
@@ -33,10 +34,15 @@ impl EventEmitter<Changed> for SearchField {}
 impl SearchField {
     /// `name` is also what an empty field shows.
     pub fn new(name: &'static str, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let focus = cx.focus_handle().tab_stop(true);
-        window.focus(&focus, cx);
+        let this = Self::resting(name, cx);
+        window.focus(&this.focus, cx);
+        this
+    }
+
+    /// One that waits until the user goes there.
+    pub fn resting(name: &'static str, cx: &mut Context<Self>) -> Self {
         Self {
-            focus,
+            focus: cx.focus_handle().tab_stop(true),
             edit: TextEdit::default(),
             name,
             is_search: true,

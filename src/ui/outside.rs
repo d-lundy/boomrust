@@ -16,6 +16,7 @@ use crate::{
         clip::Clip,
         files::{self, Format, LocalTime},
         history::{Look, Source},
+        library::Saved,
         message::{self, FromWindow},
         monitor::Counters,
         picture::Picture,
@@ -63,8 +64,11 @@ pub trait Outside {
     /// The function that looks for programs. It runs on a thread of its own.
     fn programs(&self) -> fn() -> Vec<Program>;
     fn start_program(&self, program: &Program) -> Result<(), String>;
-    /// Ends the program, if it still has this port.
-    fn end_program(&self, open: &Open) -> Result<(), String>;
+    /// Ends the program, if it still has this port. Unless it has to be `at_once`, it can still save something,
+    /// where the system has a way for that.
+    fn end_program(&self, open: &Open, at_once: bool) -> Result<(), String>;
+    /// Ends all that runs under this name.
+    fn end_all(&self, name: &str, at_once: bool) -> Result<(), String>;
     fn copy_with_look(&self, text: &str, look: Option<&Look>) -> Result<(), String>;
     /// A whole picture that was copied or captured.
     fn kept_picture(&self, source: Source, key: &Key, id: u64) -> Option<Picture>;
@@ -73,6 +77,13 @@ pub trait Outside {
     /// The function that opens a video. It runs on a thread of its own, together with what it returns.
     fn video(&self) -> OpenVideo;
     /// Why this tool is not possible here.
+    /// The function that lists the files that were saved and are still there, newest first. Also for the
+    /// background.
+    fn saved_files(&self) -> fn() -> Vec<Saved>;
+    /// Shows it in the file manager.
+    fn show_file(&self, path: &Path);
+    /// The user can get it back from there.
+    fn trash(&self) -> fn(&Path) -> Result<(), String>;
     fn tool_problem(&self, tool: Switch) -> Option<&'static str>;
     /// Why it can't be kept after boomrust quits.
     fn save_history_problem(&self) -> Option<&'static str>;
@@ -199,8 +210,12 @@ impl Outside for Computer {
         platform::programs::start(program)
     }
 
-    fn end_program(&self, open: &Open) -> Result<(), String> {
-        platform::ports::end(open)
+    fn end_program(&self, open: &Open, at_once: bool) -> Result<(), String> {
+        platform::ports::end(open, at_once)
+    }
+
+    fn end_all(&self, name: &str, at_once: bool) -> Result<(), String> {
+        platform::ending::end_all(name, at_once)
     }
 
     fn copy_with_look(&self, text: &str, look: Option<&Look>) -> Result<(), String> {
@@ -220,6 +235,23 @@ impl Outside for Computer {
             let mut video = platform::video_pictures::Video::open(path, longest)?;
             Ok(Box::new(move |at| video.picture(at)))
         }
+    }
+
+    fn saved_files(&self) -> fn() -> Vec<Saved> {
+        platform::library::files
+    }
+
+    fn show_file(&self, path: &Path) {
+        #[cfg(target_os = "macos")]
+        platform::system::show_in_finder(path);
+        #[cfg(target_os = "linux")]
+        platform::system::show_in_files(path);
+        #[cfg(windows)]
+        platform::system::show_in_explorer(path);
+    }
+
+    fn trash(&self) -> fn(&Path) -> Result<(), String> {
+        platform::trash::move_there
     }
 
     fn tool_problem(&self, tool: Switch) -> Option<&'static str> {

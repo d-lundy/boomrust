@@ -17,6 +17,48 @@ tool's page in Settings. The [command line](#command-line) can open all of them.
 | [Snap Windows](#snap-windows) | | [Rename Files](#rename-files) |
 | | | [Password Maker](#password-maker) |
 
+## The main window
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/home-dark.webp">
+  <img src="images/home-light.webp" width="640" alt="Home: cards to capture, record, copy text, pick a color, draw and measure, then the last captures, what was copied, Keep Awake, the timer and the load of the computer">
+</picture>
+
+Choose **Open boomrust** in the menu, or start boomrust again. Everything that is turned on can be found here, by area. What looks at
+the screen sends the window away and brings it back afterwards.
+
+**Home** has what you need most often. Click one of the last captures to see what you can do with it, or something that you copied to
+copy it again. Keep Awake and the timer start and stop here, and you see how long they still run. Only what is turned on is here. The
+button at the bottom has the rest.
+
+| Do this | Mac | Windows, Linux |
+| --- | --- | --- |
+| Go to an area | `Cmd+1` to `Cmd+7` | `Ctrl+1` to `Ctrl+7` |
+| Search or calculate | `Cmd+K` | `Ctrl+K` |
+| Settings | `Cmd+,` | `Ctrl+,` |
+
+### Captures
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/captures-dark.webp">
+  <img src="images/captures-light.webp" width="640" alt="The captures as small pictures, and next to them the chosen one with buttons to edit, copy, copy its text, pin, save, show and remove it">
+</picture>
+
+Every picture and video that you save with boomrust appears here, the newest first. Choose one, and the card on the right has what you
+can do with it: edit it, copy it or the text in it, pin it, or cut a video and make a GIF of it. What you did not save is here as well,
+if you turned on [recent captures](#pins-whole-pages-and-recent-captures).
+
+**Remove…** asks whether only the line in the list goes, or the file too, to the Trash. **Clear List…** never touches a file. boomrust
+only remembers where it saved something, the last 200 times, and doesn't look through your disk. To turn the list off, go to Settings,
+**Screenshots**, **List saved captures**.
+
+| Do this | Mac | Windows, Linux |
+| --- | --- | --- |
+| Choose another one | Arrow keys | Arrow keys |
+| Edit it | `Return` or a double-click | `Enter` or a double-click |
+| Copy it | `Cmd+C` | `Ctrl+C` |
+| Remove it | `Delete` | `Delete` |
+
 ## Screenshots
 
 <img src="images/capture-hover.webp" width="640" alt="A highlighted window, the magnifier with a color, and a line with the keys">
@@ -83,7 +125,15 @@ microphone.
 
 <img src="images/color.webp" width="640" alt="The magnifier over a picture, with the color of the pixel in its middle">
 
-Click anywhere on the screen to copy its color as HEX, RGB or HSL. The arrow keys move by one pixel.
+Click anywhere on the screen to copy its color. The arrow keys move by one pixel.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/colors-dark.webp">
+  <img src="images/colors-light.webp" width="640" alt="The area Colors with a light blue, the same color in four formats, its shades, the last colors, and how well text can be read on it">
+</picture>
+
+The area **Colors** shows the color as HEX, RGB, HSL and for Swift, each with a button to copy it. Below are its shades from light to
+dark, your last twelve colors, and how well white and black text can be read on it. Click a shade or a color to see all of that for it.
 
 **Last Colors** in the menu has the last eight. Choose one to copy it again. It moves to the top, and the last line shows the
 contrast of the top two: from 4.5:1, text in one color can be read well on the other. boomrust forgets the colors when you quit it.
@@ -148,11 +198,13 @@ can't be moved. On Linux, it works on X11 only: Wayland lets no program move the
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/history-dark.webp">
-  <img src="images/history-light.webp" width="420" alt="The clipboard history with texts, a link and pictures">
+  <img src="images/history-light.webp" width="640" alt="The area Clipboard with a list of what was copied, and one text with what can be done with it">
 </picture>
 
-Type to search, choose with the arrow keys, and `Return` copies the entry again. `Shift+Return` leaves the formatting out. You can
-pin entries, show a text as a QR code for your phone, and copy links without their tracking parts.
+The area **Clipboard** shows what you copied, newest first. Choose something and copy it again, pin it so that it stays, or remove
+it. You can open a picture in the editor. With a shortcut, a small window with the same list opens over what you are doing.
+
+Type to search, choose with the arrow keys, and `Return` copies the entry again. `Shift+Return` leaves the formatting out.
 
 - **It forgets everything when you quit boomrust.** Until then, text stays in memory, and pictures are encrypted on the disk.
 - **Or it stays, if you turn that on.** Then all of it is encrypted on the disk. The key is in the Mac's Keychain, in Windows' data
@@ -161,42 +213,40 @@ pin entries, show a text as a QR code for your phone, and copy links without the
 
 ## Change Text
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/change-dark.webp">
-  <img src="images/change-light.webp" width="420" alt="A list of changes, and the new text next to it">
-</picture>
-
-Copy some text and choose **Change Copied Text** in the menu. You see at once what each change does. `Return` copies the new
-text, and `Shift+Return` goes on with it, for another change.
+Every text in the area **Clipboard** can be changed right there. Press a button under **Change it**: you see the new text at once,
+and **Copy** takes it. What you copied first stays as it was.
 
 - **Letters:** upper case, lower case, capitalize words or sentences.
 - **Lines:** sort, reverse, join, or remove empty ones, repeated ones and spaces at the edges.
 - **JSON:** format or shorten. Numbers and the order stay exactly as they are.
-- **Encodings:** Base64 and links, both ways.
+- **Links:** remove the parts that only follow you, or encode and decode.
+- **Base64:** both ways.
 - **QR code:** show the text to your phone, or copy the code as a picture.
-- **Compare with another text:** see what is different between two texts.
+
+It works without the clipboard history, too. Then the page shows the text that is on the clipboard now.
 
 ### Compare two texts
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/compare-dark.webp">
-  <img src="images/compare-light.webp" width="420" alt="Two versions of a recipe next to each other, with the different words marked">
+  <source media="(prefers-color-scheme: dark)" srcset="images/history-compare-dark.webp">
+  <img src="images/history-compare-light.webp" width="640" alt="Two versions of a text next to each other, with the different words marked">
 </picture>
 
-Copy the first text, open Change Text and choose **Compare with another text**. Then copy the second one and come back to the
-window. The arrow keys go to the next or the last difference, and `Esc` goes back to the list. If you have changed the first text in
-the window before, for example sorted its lines, it is compared like that.
+Choose the first text, press **Compare…** and choose the other one in the list. Both are next to each other then, with the
+different words marked. **Next** and **Previous**, or the arrow keys, go through the differences. **Done** or `Esc` goes back.
 
 ## Text Snippets
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/snippets-dark.webp">
-  <img src="images/snippets-light.webp" width="420" alt="A list of saved texts, and the text of one">
+  <img src="images/snippets-light.webp" width="640" alt="The area Clipboard with a list of saved texts, and the text of one">
 </picture>
 
-An address, a signature, an answer that you write every week: save it once, then choose **Text Snippets** in the menu, type a part
-of it and press `Return`. It is on the clipboard, and you can paste it.
+An address, a signature, an answer that you write every week: save it once in the area **Clipboard**, under **Snippets**. Choose it
+there and press **Copy**, and you can paste it.
 
+- In a hurry, give it a shortcut in Settings, or choose **Text Snippets** in the menu. A small window opens: type a part of the text
+  and press `Return`. It closes by itself.
 - `{date}`, `{time}` and `{clipboard}` in a snippet are filled in when you copy it.
 - All snippets are in one file that you can read, edit and take with you: `snippets.toml`, next to the settings. It is not
   encrypted, so don't save passwords there.
@@ -249,17 +299,18 @@ You see the old and the new names next to each other, and nothing changes before
 ## Password Maker
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/password-dark.webp">
-  <img src="images/password-light.webp" width="420" alt="A new password, and under it its length and four switches">
+  <source media="(prefers-color-scheme: dark)" srcset="images/passwords-dark.webp">
+  <img src="images/passwords-light.webp" width="640" alt="The area Clipboard with a new password, how strong it is, and its length and three switches">
 </picture>
 
-Choose **Make a Password** in the menu, choose how long it should be and what should be in it, and press `Return`. It is on the
-clipboard then, and you can paste it.
+Open the area **Clipboard** and choose **Passwords**. There is a new one already: choose how long it should be and what should be in
+it, and press **Copy**. Then you can paste it. **Make a Password** in the menu opens the same page.
 
 - boomrust doesn't keep it. Save it in your password manager, or wherever you need it.
 - It is marked as a secret on the clipboard, so clipboard histories leave it out. It stays on the clipboard until you copy something
   else.
 - If a web page wants a digit or a symbol and there is none, press **New One**.
+- The bar shows how strong it is. With 16 signs or more, nobody guesses it.
 
 ## Quick Search
 
@@ -293,35 +344,41 @@ Write the month as a name or the whole date as `2027-12-24`.
 ## System Monitor
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/monitor-dark.webp">
-  <img src="images/monitor-light.webp" width="420" alt="How busy processor, memory, disk and network are, and the programs that use most">
+  <source media="(prefers-color-scheme: dark)" srcset="images/system-dark.webp">
+  <img src="images/system-light.webp" width="640" alt="System: cards for processor, memory, disk and network, a list of programs, and Keep Awake and the timer with their choices">
 </picture>
 
-The computer is slow, or its fan is loud? **System Monitor** in the menu shows how much of the processor, the memory, the disk and
-the network is in use, with the last two minutes, and which programs use most. boomrust looks every two seconds, and only while the
-window is open.
+The computer is slow, or its fan is loud? Open **System** in the main window, or choose **System Monitor** in the menu. It shows how much
+of the processor, the memory, the disk and the network is in use, with the last two minutes, and which programs use most. Click
+**Memory** or **Processor** above the list to bring the largest to the top. boomrust looks every two seconds, and only while you see it.
+
+A program hangs? Click it and choose **End Program…**. boomrust asks first. If the program doesn't end by itself, **End at Once** ends
+it, and what it has not saved is lost. On Windows, programs always end at once.
 
 ## Port Finder
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/ports-dark.webp">
-  <img src="images/ports-light.webp" width="420" alt="A list of open ports with their programs">
+  <img src="images/ports-light.webp" width="640" alt="The list of open ports in System, with their programs">
 </picture>
 
-Is port 3000 already in use? Choose **Open Ports** in the menu and type `3000`. You see which program has it, and whether other
-computers can reach it. `Return` copies the address, such as `localhost:3000`. **End Program** ends the program, after a question.
+Is port 3000 already in use? Choose **Open ports** in **System**, or **Open Ports** in the menu, and type `3000`. You see which program
+has it, and whether other computers can reach it. `Return` or **Copy Address** copies the address, such as `localhost:3000`. **End
+Program…** ends the program, after a question.
 
 On a Mac you see only the programs that you started. Linux shows the others without a name.
 
 ## Keep Awake
 
-Keeps the computer awake for an hour, for two, until a time of day such as 18:00, or until you stop it. Settings has the time
-of day for the menu, and the command line takes any: `boomrust awake 21:30`. The menu shows how long it still takes.
+Keeps the computer awake for an hour, until a time of day such as 18:00, or until you stop it. Click what you want on **Home** or in
+**System**, and **Off** to stop it. **Other…** in **System** takes any time of day, such as `21:30`, or how long, such as `3 hours`. You
+see there how long it still takes. The menu and the command `boomrust awake 21:30` do the same.
 
 ## Timer
 
-Choose **Timer** in the menu, and for how long. For any other time, type `timer 25` in [Quick Search](#quick-search), or use the
-command line. The menu shows how long it still takes. When the time is up, you hear a sound, and a message stays until you close it.
+Click 5, 10 or 25 minutes on **Home** or in **System**, and **Off** to stop it. **Other…** in **System** takes any other time, such as
+`45 min` or `1h30m`. You see there what is left. The menu, the command line and `timer 25` in [Quick Search](#quick-search) start one too.
+When the time is up, you hear a sound, and a message stays until you close it.
 
 The timer doesn't keep the computer awake. If it is asleep at the end, the message comes when it wakes up. For a long timer, turn on
 [Keep Awake](#keep-awake) as well.
@@ -331,7 +388,7 @@ The timer doesn't keep the computer awake. If it is asleep at the end, the messa
 In Settings under **General**, **Save…** writes your settings and snippets to one file. On the other computer, **Load…** uses them.
 Your snippets there stay, and the old settings are kept in `settings-before.toml`.
 
-The file leaves out what is private or belongs to one computer: your folder, your command, and everything about the clipboard history
+The file leaves out what is private or belongs to one computer: your folder, your command, the list of your captures, and everything about the clipboard history
 and recent captures. Between different systems, the shortcuts stay behind as well.
 
 ## Command line

@@ -30,6 +30,14 @@ first. This page has only what is special to boomrust.
   capture screen, which is drawn without GPUI. The real one uses the dark `accent`.
 - **In the editor's title bar,** the keys on the buttons go first when it gets narrow, then the picture's size,
   then the mark. The width of the texts decides, not the system.
+- **The main window** has the areas in a list of 176 on the left, in `window`, and the content on `list`. The open area is filled with
+  `selected`, and its sign has the color `focus`.
+- **Cards** on a page are `raised` with a `line` around them, and 12 apart. One that can be clicked as a whole turns to `control` under the
+  pointer.
+- **An area with many things** shows them on the left and one card for the chosen one on the right. Its main button is what most people
+  want, and what can't be taken back easily comes last and asks.
+- **An empty page or card** says in the middle what will be there, and has the button that starts it.
+- **What just happened** is said next to where it was clicked, in `focus`, or in `error` with the reason. It stays until the next choice.
 - **In Settings,** the version and updates are under General. A dot in the list on the left marks a page that
   needs help (red) or has an update (blue).
 

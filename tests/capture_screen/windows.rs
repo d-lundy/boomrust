@@ -147,6 +147,7 @@ pub fn main() {
         println!("skipped: the clipboard history, because it needs the clipboard of the user");
     }
     super::tools::timer(env!("CARGO_BIN_EXE_boomrust"));
+    super::tools::main_window(env!("CARGO_BIN_EXE_boomrust"), |_| {});
     let requests = || {
         let answer = std::process::Command::new("powercfg")
             .arg("/requests")
@@ -545,31 +546,35 @@ fn snap_windows(_: MainThread) {
         }
         std::thread::sleep(Duration::from_millis(10));
     };
-    let start = Instant::now();
-    loop {
-        // SAFETY: plain values.
-        let front = unsafe { GetForegroundWindow() };
-        if front == window {
-            break;
-        }
-        // The computers of GitHub can start with the search of Windows open. It lets nothing in front of it, and
-        // `Esc` does not close it. This test runs only there, so it may end that program.
-        if text(front) == "Search" {
-            let end = std::process::Command::new("taskkill")
-                .args(["/f", "/im", "SearchHost.exe"])
-                .output();
-            println!("ended the search of Windows: {end:?}");
-            std::thread::sleep(Duration::from_secs(1));
-        }
-        // Not the first window of this test that Windows finds, which can be another one.
-        dialog::come_forward(window);
+    let stay_in_front = || {
         answer();
-        let is_late = start.elapsed().as_secs() >= 20;
-        assert!(!is_late, "\"{}\" stays in front", text(front));
-    }
+        let start = Instant::now();
+        loop {
+            // SAFETY: plain values.
+            let front = unsafe { GetForegroundWindow() };
+            if front == window {
+                break;
+            }
+            // The computers of GitHub can start with the search of Windows open. It lets nothing in front of it,
+            // `Esc` does not close it, and it can come back. This test runs only there, so it may end that program.
+            if text(front) == "Search" {
+                let end = std::process::Command::new("taskkill")
+                    .args(["/f", "/im", "SearchHost.exe"])
+                    .output();
+                println!("ended the search of Windows: {end:?}");
+                std::thread::sleep(Duration::from_secs(1));
+            }
+            // Not the first window of this test that Windows finds, which can be another one.
+            dialog::come_forward(window);
+            answer();
+            let is_late = start.elapsed().as_secs() >= 20;
+            assert!(!is_late, "\"{}\" stays in front", text(front));
+        }
+    };
+    stay_in_front();
     let free = capture::displays()[0].free;
     let frame = || front_window::seen(window).unwrap();
-    super::tools::snap_windows(env!("CARGO_BIN_EXE_boomrust"), free, frame, answer);
+    super::tools::snap_windows(env!("CARGO_BIN_EXE_boomrust"), free, frame, stay_in_front);
     // SAFETY: the window belongs to this thread.
     unsafe { DestroyWindow(window) }.unwrap();
 }

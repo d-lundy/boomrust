@@ -22,6 +22,34 @@ icons! {
     BOOMRUST: r##"<circle cx="12" cy="12" r="2.4" fill="#000"/>"##
         r#"<path d="M12 5.9v1.4M12 16.7v1.4M5.9 12h1.4M16.7 12h1.4"/>"#
         r#"<path d="M3 6.6V3h3.6M17.4 3H21v3.6M21 17.4V21h-3.6M6.6 21H3v-3.6"/>"#;
+    /// `house`
+    HOUSE: r#"<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/>"#
+        r#"<path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>"#;
+    /// `images`
+    IMAGES: r#"<path d="m22 11-1.296-1.296a2.4 2.4 0 0 0-3.408 0L11 16"/>"#
+        r#"<path d="M4 8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2"/>"#
+        r##"<circle cx="13" cy="7" r="1" fill="#000"/>"##
+        r#"<rect x="8" y="2" width="14" height="14" rx="2"/>"#;
+    /// `palette`
+    PALETTE: r#"<path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/>"#
+        r##"<circle cx="13.5" cy="6.5" r=".5" fill="#000"/>"##
+        r##"<circle cx="17.5" cy="10.5" r=".5" fill="#000"/>"##
+        r##"<circle cx="6.5" cy="12.5" r=".5" fill="#000"/>"##
+        r##"<circle cx="8.5" cy="7.5" r=".5" fill="#000"/>"##;
+    /// `files`
+    FILES: r#"<path d="M15 2a2 2 0 0 1 1.414.586l4 4A2 2 0 0 1 21 8v7a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/>"#
+        r#"<path d="M15 2v4a2 2 0 0 0 2 2h4"/>"#
+        r#"<path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1"/>"#;
+    /// `folder-open`
+    FOLDER: r#"<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>"#;
+    /// `play`, filled.
+    PLAY: r##"<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" fill="#000"/>"##;
+    /// `scissors`
+    SCISSORS: r#"<circle cx="6" cy="6" r="3"/>"#
+        r#"<path d="M8.12 8.12 12 12"/>"#
+        r#"<path d="M20 4 8.12 15.88"/>"#
+        r#"<circle cx="6" cy="18" r="3"/>"#
+        r#"<path d="M14.8 14.8 20 20"/>"#;
     /// Between `minus` and `ellipsis`.
     DASHED_LINE: r#"<path d="M3 12h4M10 12h4M17 12h4"/>"#;
     /// Filled, as macOS draws it.

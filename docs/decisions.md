@@ -15,6 +15,31 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **A version tag builds a draft release, without tests.** CI has to pass on the commit before the tag, and the draft is published by hand. The steps are in [releasing.md](releasing.md).
 - **Work goes from the main queue to the run loop.** A dialog opened from the main queue holds up every timer and message until it closes.
 
+## Main window
+
+- **One window with areas, and no longer one for each tool.** Nineteen tools with a window each were nineteen things to learn. Areas are
+  named after what somebody has in mind: a picture, a color, a file. The windows move into it one after the other.
+- **Text Snippets has a page and a small window.** The page is where one finds it and keeps the texts in order. The small window is for
+  the shortcut: it opens at once over another program, and is gone after `Return`. Both are the same code.
+- **A password is made anew for each visit of its page.** So none waits in the memory while the window shows something else. Capital
+  letters are always in it, because no web page forbids them and it is one choice less.
+- **The main window goes away for a capture, and its process stays.** It would be in the picture. Hiding it is not enough: on a Mac, the
+  next window of the app would bring it back, and Wayland can't hide windows. So it closes, and opens again in the same place
+  with the same area when the tray process says that nothing is open any more. That takes a fifth of a second.
+- **Only what looks at the screen sends it away.** Searching or converting pictures leaves it where it is.
+- **Ending a program belongs to the list of programs.** At first the system monitor only showed them. But who finds the one that hangs
+  wants to end it, and the ports next to it could do that already. It asks first, and never forces a program before it was asked to end.
+- **All copies of a program end together.** The list shows them as one line, and most programs start some of their own.
+- **In System the keyboard is in the search, also after a click in the list.** So the arrow keys, typing and `Return` always work.
+- **Home offers the clipboard history, but does not turn it on.** It is the only part of Home that remembers something, so the user has to
+  want it. The text next to the button says what happens with it.
+- **Captures lists what boomrust saved, and is on at first.** It keeps only where the files are and when they were saved, in a file next to
+  the settings. Looking through folders would find more, but also pictures that are not ours, and on a Mac it would ask for a permission.
+- **Nothing is deleted by a single key.** Removing a capture asks, and the first answer keeps the file. The other one moves it to the
+  trash, where it can be put back. Where Windows has no Recycle Bin, Windows itself asks before it deletes for good.
+- **A capture that was kept and saved is shown once.** The two are compared by their times, because the kept one is encrypted and
+  the saved one may have been edited.
+
 ## Tools
 
 - **boomrust is a small toolbox** (decided on 2026-12-26). Screenshots and Recording were its first two tools. The list shows only tools that exist.
@@ -27,6 +52,8 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **The color picker is off at first,** like every later tool. People turn on what they want.
 - **It uses the capture screen,** without the dark cover, because that would change the colors. The mouse pointer is never in that picture, because it would hide the pixel under it.
 - **`C` in the capture screen stays,** also with the color picker off. It then copies HEX, because nobody could see or change the setting.
+- **Clicking a shade shows it, and does not copy it at once.** So nobody loses what is on the clipboard by looking around. The shades stay those of the picked color.
+- **The shades are mixed with white and with black,** in equal steps. That is what design programs call tints and shades, and everybody can make the same ones again.
 - **The ruler uses the same screen as the color picker.** Colors that differ by less than 24, all three channels together, are the same area for it, so that noise and soft shadows don't end a line at once.
 - **The ruler counts pixels at first,** as the capture screen does. Counting points is a setting, because who builds apps or web pages needs that on a sharp display.
 - **The quick search does not look for files.** macOS and Windows have an index for that, and so do GNOME and KDE. A second one would cost disk space and processor time all day.
@@ -60,8 +87,9 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **On a Mac, boomrust looks twice a second whether something was copied.** There is no other way. It compares one number, does not look at the content for that, and does it only while the tool is on.
 - **Copies that a program marks as secret or as passing are left out.** Password managers use these marks. Files are left out too, because the history would keep only their names.
 - **Change Text reads JSON itself.** A library would read numbers and write them again, so `1.50` could become `1.5`, and very large numbers would change. A test compares what counts as JSON with `serde_json`, which is only used there.
-- **Change Text shows the new text before it copies it.** So a wrong choice costs nothing, and the names of the changes can stay short.
-- **Comparing two texts is a part of Change Text.** Both come from the clipboard, so it needs no fields to paste into. The text that was in the window before is the first one, which is also right for somebody who copies the second one without knowing that.
+- **Change Text is a part of the area Clipboard.** What somebody wants to change is nearly always something that they copied. So they choose it there, see the new text at once, and a wrong choice costs nothing. It had a window of its own before, where changes could follow each other. Now each one starts from the text as it was copied, which is easier to understand, and copying a changed text puts it into the list for the next one.
+- **Both texts for a comparison are chosen in the list.** Before, the second one had to be copied while the window was open, which nobody finds without a manual.
+- **The small window of the clipboard history stays** for the shortcut. It opens over what somebody is doing, and is gone after one key.
 - **The comparison is our own code,** about 100 lines after a published algorithm, instead of a library. It stops after 2,000 different lines, because time and memory grow with their square, and the window says then that most of the texts is different.
 - **Change Text and Text Snippets read the clipboard on another thread.** The program that copied can hang. On Wayland it can also be the window itself, after copying from its search field, and it can't answer while it waits. Not on a Mac, where macOS has the text already.
 - **Converting never replaces a file.** So nothing can be lost, and there is no question to answer.
@@ -307,7 +335,7 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **Libraries load only from Windows' own folder.** The linker flag covers those that load with the program, a call at the start covers the others. So a planted DLL next to a download can't get in.
 - **A window stays hidden until it has drawn once** (`first_frame.rs`). GPUI shows it first, so for about 0.1 s it would be empty, and Windows 11 would fade in the empty window. boomrust lets Windows hide the window's contents (DWM's "cloak") when it is about to show, and shows them after the first picture. Windows treats such a window as visible, so GPUI draws it as usual.
 - **The driver's memory is given back after drawing** (`graphics.rs`). GPUI has no way to its graphics device, so boomrust puts its own function in front of `D3D11CreateDevice`, which only passes the call on and remembers the device. This uses the linker's rules for imports and leaves GPUI's code as it is. Without it, a window needs 280 MB here instead of 60. If a GPUI update stops using that import, everything still works and only the saving is lost, without a message. So measure the editor's memory on Windows after each GPUI update.
-- **Windows has its own size limits,** 5 MB for the installer and 9.0 MB for the app, set from what was measured. It was 8.95 MB before the system monitor, 8.9 MB before text snippets, 8.85 MB before quick search, 8.8 MB before Change Text, 8.6 MB before the clipboard history, and 8.5 MB before Copy Text, whose QR reader brings 128 KB of tables for its calculations. The Mac has 4 and 7.05 MB, and it was 7 MB before the system monitor.
+- **Windows has its own size limits,** 5 MB for the installer and 10 MB for the app, set from what was measured. The app had 9.0 MB before the main window with its areas, which needs about 9.3, and 8.95 MB before the system monitor, 8.9 MB before text snippets, 8.85 MB before quick search, 8.8 MB before Change Text, 8.6 MB before the clipboard history, and 8.5 MB before Copy Text, whose QR reader brings 128 KB of tables for its calculations. The Mac has 4 and 7.05 MB, and it was 7 MB before the system monitor.
 - **The installer is Inno Setup,** for one user and without an administrator. A newer one asks boomrust to quit and starts it again. If it does not quit, the installer says so and changes nothing.
 - **The uninstaller closes boomrust only after a yes.** Inno Setup asks after `InitializeUninstall`, so that is too early.
 - **Uninstalling deletes the settings, but only files boomrust knows.** A recording that was never saved stays.

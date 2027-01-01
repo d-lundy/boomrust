@@ -43,8 +43,12 @@ pub fn start(host: Host) {
     }));
 }
 
+pub fn now() -> Option<Timer> {
+    with(|state| state.running).flatten()
+}
+
 pub fn is_running() -> bool {
-    with(|state| state.running.is_some()) == Some(true)
+    now().is_some()
 }
 
 /// While the tool is off, no timer runs.

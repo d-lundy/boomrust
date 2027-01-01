@@ -6,7 +6,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use super::awake::left_text;
+use super::awake::{left_text, moment, seconds};
 
 /// How long a timer runs, in seconds. From one second to a day.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,10 +27,25 @@ impl Span {
     /// What quick search shows before anything was typed.
     pub const DEFAULT: Self = Self::USUAL[1];
 
+    /// What the main window offers.
+    pub const FEW: [Self; 3] = [Self(5 * 60), Self(10 * 60), Self(25 * 60)];
+
+    /// `25 min`, for a small place.
+    pub fn short(self) -> String {
+        match self.0 % 60 {
+            0 => left_text(Duration::from_secs(self.0.into())),
+            _ => self.key(),
+        }
+    }
+
     fn new(seconds: u32) -> Option<Self> {
         (1..=Self::LONGEST)
             .contains(&seconds)
             .then_some(Self(seconds))
+    }
+
+    pub fn time(self) -> Duration {
+        Duration::from_secs(self.0.into())
     }
 
     fn parts(self) -> [(u32, &'static str); 3] {
@@ -145,7 +160,7 @@ impl Wish {
 /// computer sleeps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Timer {
-    span: Span,
+    pub span: Span,
     until: SystemTime,
 }
 
@@ -154,6 +169,25 @@ impl Timer {
     pub fn new(span: Span, now: SystemTime) -> Option<Self> {
         let until = now.checked_add(Duration::from_secs(span.0.into()))?;
         Some(Self { span, until })
+    }
+
+    /// For the windows, which are other processes: `10m@1767225600`.
+    pub fn to_word(self) -> String {
+        format!("{}@{}", self.span.key(), seconds(self.until))
+    }
+
+    pub fn from_word(word: &str) -> Option<Self> {
+        let (span, until) = word.split_once('@')?;
+        Some(Self {
+            span: span.parse().ok()?,
+            until: moment(until)?,
+        })
+    }
+
+    /// What is left, in seconds. The last one counts, too.
+    pub fn left(self, now: SystemTime) -> u64 {
+        let left = self.until.duration_since(now).unwrap_or_default();
+        left.as_millis().div_ceil(1000) as u64
     }
 
     pub fn until(self) -> SystemTime {

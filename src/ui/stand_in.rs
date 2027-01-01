@@ -14,6 +14,7 @@ use crate::{
     core::{
         files::{Format, LocalTime},
         history::{Look, Source},
+        library::Saved,
         message::FromWindow,
         monitor::Counters,
         picture::Picture,
@@ -36,10 +37,15 @@ pub struct StandIn {
     /// What another program copied.
     pub from_outside: RefCell<Option<String>>,
     pub ports: RefCell<Vec<Open>>,
+    pub saved_files: RefCell<fn() -> Vec<Saved>>,
+    /// What was shown in the file manager.
+    pub shown_files: RefCell<Vec<PathBuf>>,
     pub counters: RefCell<fn() -> Result<Counters, String>>,
     /// Whether programs go on although they were asked to end.
     pub stays: RefCell<bool>,
     pub ended: RefCell<Vec<Open>>,
+    /// By their names, and whether it had to be at once.
+    pub ended_all: RefCell<Vec<(String, bool)>>,
     pub started: RefCell<Vec<String>>,
     /// The last text was copied with this.
     pub look: RefCell<Option<Look>>,
@@ -74,9 +80,12 @@ impl StandIn {
             secrets: RefCell::default(),
             from_outside: RefCell::default(),
             ports: RefCell::default(),
+            saved_files: RefCell::new(Vec::new),
+            shown_files: RefCell::default(),
             counters: RefCell::new(|| Err("it is only a test".into())),
             stays: RefCell::default(),
             ended: RefCell::default(),
+            ended_all: RefCell::default(),
             started: RefCell::default(),
             look: RefCell::default(),
             tool_problem: RefCell::default(),
@@ -182,10 +191,16 @@ impl Outside for StandIn {
         Ok(())
     }
 
-    fn end_program(&self, open: &Open) -> Result<(), String> {
+    fn end_all(&self, name: &str, at_once: bool) -> Result<(), String> {
+        self.result()?;
+        self.ended_all.borrow_mut().push((name.into(), at_once));
+        Ok(())
+    }
+
+    fn end_program(&self, open: &Open, at_once: bool) -> Result<(), String> {
         self.result()?;
         self.ended.borrow_mut().push(open.clone());
-        if !*self.stays.borrow() {
+        if at_once || !*self.stays.borrow() {
             let is_other = |other: &Open| other.process != open.process;
             self.ports.borrow_mut().retain(is_other);
         }
@@ -215,6 +230,18 @@ impl Outside for StandIn {
                 Picture::new(2, 2, [tenth, 0, 0, 255].repeat(4))
             }))
         }
+    }
+
+    fn saved_files(&self) -> fn() -> Vec<Saved> {
+        *self.saved_files.borrow()
+    }
+
+    fn show_file(&self, path: &Path) {
+        self.shown_files.borrow_mut().push(path.to_owned());
+    }
+
+    fn trash(&self) -> fn(&Path) -> Result<(), String> {
+        |path| std::fs::remove_file(path).map_err(|error| error.to_string())
     }
 
     fn tool_problem(&self, tool: Switch) -> Option<&'static str> {

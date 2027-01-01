@@ -27,7 +27,7 @@ use boomrust::{
     platform::{
         APP_ID,
         canvas::Canvas,
-        clipboard, desktop_keys, drawing, front_window, permission, ports,
+        clipboard, clipboard_watch, desktop_keys, drawing, front_window, permission, ports,
         wayland::{self, Wayland},
         x11::{Board, X11},
     },
@@ -612,6 +612,13 @@ fn save(desktop: &Desktop, program: &Program) {
     let bytes = std::fs::read(&program.saved()[0]).unwrap();
     let picture = files::decode(&bytes).unwrap();
     check(&picture, (30, 40), (width - 1, height - 1));
+    // The main window shows it from this list.
+    let list = program.folder.path().join("saved-files.txt");
+    let name = program.saved()[0].file_name().unwrap().to_owned();
+    wait_until("the list of captures", || {
+        let list = std::fs::read_to_string(&list).unwrap_or_default();
+        list.lines().count() == 1 && list.contains(name.to_str().unwrap())
+    });
     println!("ok: Ctrl+S saves every pixel, up to the corner of the screen");
 }
 
@@ -895,20 +902,25 @@ fn windows(desktop: &Desktop, program: &Program) {
         program.helper("--window editor").is_none()
     });
 
-    // Starting it again shows the settings of the one that runs.
+    // Starting it again shows the window of the one that runs.
     program.run(&[]);
-    wait_until("the settings", || {
-        program.helper("--window settings").is_some()
+    wait_until("the main window", || {
+        program.helper("--window main").is_some()
     });
-    wait_until("the window with them", || has_window(desktop));
+    wait_until("it to be seen", || has_window(desktop));
     sleep(Duration::from_secs(4));
-    desktop.keep("6-settings");
-    tell_memory("settings", program.helper("--window settings").unwrap());
+    desktop.keep("6-main");
+    tell_memory("main", program.helper("--window main").unwrap());
+    close_main(desktop, program);
+    println!("ok: a second start shows the window of the first");
+}
+
+fn close_main(desktop: &Desktop, program: &Program) {
     desktop.keys(&[CONTROL, W]);
-    wait_until("the settings to close", || {
-        program.helper("--window settings").is_none()
+    wait_until("the main window to close", || {
+        program.helper("--window main").is_none()
     });
-    println!("ok: a second start shows the settings of the first");
+    wait_until("the end of the window", || desktop.is_free());
 }
 
 /// From the moment the last key goes down, or the command starts. Looks again and again without a
@@ -1283,22 +1295,28 @@ fn change_text(desktop: &Desktop, program: &Program) {
     copy("text", b"pears\napples\nbananas");
     program.run(&["change"]);
     wait_until("the window", || {
-        program.helper("--window change").is_some() && has_window(desktop)
+        program.helper("--window main").is_some() && has_window(desktop)
     });
     sleep(Duration::from_secs(3));
-    for _ in 0..7 {
-        desktop.keys(&[DOWN]);
+    // From the search to what can be done with the text, and there to the third change. Without a history, as
+    // on GNOME, nothing can be pinned or removed.
+    let steps = match clipboard_watch::problem() {
+        None => 4,
+        Some(_) => 2,
+    };
+    for _ in 0..steps {
+        desktop.keys(&[TAB]);
+    }
+    for _ in 0..3 {
+        desktop.keys(&[RIGHT]);
     }
     sleep(Duration::from_millis(500));
     desktop.keep("5-change");
     desktop.keys(&[ENTER]);
-    wait_until("the window to close", || {
-        program.helper("--window change").is_none()
-    });
-    wait_until("the end of the window", || desktop.is_free());
     wait_until("the new text", || {
         clipboard::text().is_some_and(|text| text == "apples\nbananas\npears")
     });
+    close_main(desktop, program);
     println!("ok: copied text is changed");
 }
 
@@ -1311,23 +1329,21 @@ fn port_finder(desktop: &Desktop, program: &Program) {
     let at = ports::list().unwrap().iter().position(mine);
     program.run(&["ports"]);
     wait_until("the window", || {
-        program.helper("--window ports").is_some() && has_window(desktop)
+        program.helper("--window main").is_some() && has_window(desktop)
     });
     sleep(Duration::from_secs(3));
-    for _ in 0..at.unwrap() {
+    // The first step chooses the first one.
+    for _ in 0..=at.unwrap() {
         desktop.keys(&[DOWN]);
     }
     sleep(Duration::from_millis(500));
     desktop.keep("5-ports");
     desktop.keys(&[ENTER]);
-    wait_until("the window to close", || {
-        program.helper("--window ports").is_none()
-    });
-    wait_until("the end of the window", || desktop.is_free());
     let address = format!("localhost:{port}");
     wait_until("the address", || {
         clipboard::text().is_some_and(|text| text == address)
     });
+    close_main(desktop, program);
     println!("ok: an open port is found");
 }
 
@@ -1388,15 +1404,11 @@ fn text_snippets(desktop: &Desktop, program: &Program) {
 fn system_monitor(desktop: &Desktop, program: &Program) {
     program.run(&["monitor"]);
     wait_until("the window", || {
-        program.helper("--window monitor").is_some() && has_window(desktop)
+        program.helper("--window main").is_some() && has_window(desktop)
     });
     sleep(Duration::from_secs(6));
     desktop.keep("5-monitor");
-    desktop.keys(&[ESCAPE]);
-    wait_until("the window to close", || {
-        program.helper("--window monitor").is_none()
-    });
-    wait_until("the end of the window", || desktop.is_free());
+    close_main(desktop, program);
     println!("ok: the system monitor opens and closes");
 }
 
@@ -1516,7 +1528,7 @@ fn snap_windows(desktop: &Desktop) {
 
 /// Finds an old copy in the window and copies it again, with the keyboard only.
 fn clipboard_history(desktop: &Desktop) {
-    if let Some(problem) = boomrust::platform::clipboard_watch::problem() {
+    if let Some(problem) = clipboard_watch::problem() {
         println!("skipped: the clipboard history, because: {problem}");
         return;
     }
@@ -1875,6 +1887,18 @@ pub fn main() {
     }
     snap_windows(&desktop);
     clipboard_history(&desktop);
+    super::tools::main_window(&self::program(), |is_open| {
+        if !is_open {
+            return wait_until("the window to go away", || desktop.is_free());
+        }
+        wait_until("the main window", || has_window(&desktop));
+        sleep(Duration::from_secs(3));
+        // Home, Captures, Settings and the first card.
+        for key in [TAB, TAB, TAB, TAB, ENTER] {
+            desktop.keys(&[key]);
+        }
+    });
+    wait_until("the end of the main window", || desktop.is_free());
     if !has_wayland() {
         without_drivers();
     }

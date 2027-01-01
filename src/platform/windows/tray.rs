@@ -96,6 +96,8 @@ pub enum Command {
     ClosePins,
     /// The settings, with the page of the tools.
     Tools,
+    /// The main window.
+    Home,
     Settings,
     /// Gets the newer version that was found.
     Update,
@@ -410,7 +412,11 @@ impl Request {
                 password_maker,
                 timer,
                 keep_awake,
+                // Only the main window has it.
+                list_captures: _,
             } = self.tools;
+            add(menu, "Open &boomrust", MF_STRING, Command::Home);
+            line();
             // One line for each tool, in the same order as in Settings.
             if change_text {
                 add(menu, "Chan&ge Copied Text", MF_STRING, Command::ChangeText);
@@ -683,8 +689,8 @@ mod tests {
         let menu = request.menu(&mut commands, &mut squares).unwrap();
         // SAFETY: the menu is valid until it is destroyed here.
         unsafe {
-            // Pick a Color, a line, Last Colors.
-            let last = GetSubMenu(menu, 2);
+            // Open boomrust, a line, Pick a Color, a line, Last Colors.
+            let last = GetSubMenu(menu, 4);
             assert_eq!(GetMenuItemCount(Some(last)), 4);
             let mut picture = MENUITEMINFOW {
                 cbSize: size_of::<MENUITEMINFOW>() as u32,
@@ -703,6 +709,6 @@ mod tests {
             Command::CopyColor(1),
             Command::CopyContrast,
         ];
-        assert_eq!(commands[1..4], copied);
+        assert_eq!(commands[2..5], copied);
     }
 }
