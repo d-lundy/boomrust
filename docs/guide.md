@@ -33,6 +33,28 @@ the screen sends the window away and brings it back afterwards.
 | Search or calculate | `Cmd+K` | `Ctrl+K` |
 | Settings | `Cmd+,` | `Ctrl+,` |
 
+### Captures
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/captures-dark.webp">
+  <img src="images/captures-light.webp" width="640" alt="The captures as small pictures, and next to them the chosen one with buttons to edit, copy, copy its text, pin, save, show and remove it">
+</picture>
+
+Every picture and video that you save with boomrust appears here, the newest first. Choose one, and the card on the right has what you
+can do with it: edit it, copy it or the text in it, pin it, or cut a video and make a GIF of it. What you did not save is here as well,
+if you turned on [recent captures](#pins-whole-pages-and-recent-captures).
+
+**Remove…** asks whether only the line in the list goes, or the file too, to the Trash. **Clear List…** never touches a file. boomrust
+only remembers where it saved something, the last 200 times, and doesn't look through your disk. To turn the list off, go to Settings,
+**Screenshots**, **List saved captures**.
+
+| Do this | Mac | Windows, Linux |
+| --- | --- | --- |
+| Choose another one | Arrow keys | Arrow keys |
+| Edit it | `Return` or a double-click | `Enter` or a double-click |
+| Copy it | `Cmd+C` | `Ctrl+C` |
+| Remove it | `Delete` | `Delete` |
+
 ## Screenshots
 
 <img src="images/capture-hover.webp" width="640" alt="A highlighted window, the magnifier with a color, and a line with the keys">
@@ -347,7 +369,7 @@ The timer doesn't keep the computer awake. If it is asleep at the end, the messa
 In Settings under **General**, **Save…** writes your settings and snippets to one file. On the other computer, **Load…** uses them.
 Your snippets there stay, and the old settings are kept in `settings-before.toml`.
 
-The file leaves out what is private or belongs to one computer: your folder, your command, and everything about the clipboard history
+The file leaves out what is private or belongs to one computer: your folder, your command, the list of your captures, and everything about the clipboard history
 and recent captures. Between different systems, the shortcuts stay behind as well.
 
 ## Command line

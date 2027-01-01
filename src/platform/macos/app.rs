@@ -52,7 +52,7 @@ use crate::core::{
     update,
 };
 use crate::platform::{
-    awake, history, reader, recent,
+    awake, history, library, reader, recent,
     scroll::{self, Scroller},
     snap, timer, updates,
 };
@@ -345,6 +345,8 @@ fn use_tools(settings: &Settings) -> Vec<(Purpose, String)> {
     if !tools.draw_on_screen {
         end_drawing();
     }
+    let last = with_app(|app| app.last_saved.clone()).flatten();
+    library::follow(tools.list_captures, last.as_deref());
     refused.unwrap_or_default()
 }
 
@@ -1110,6 +1112,13 @@ fn window_message(id: u32, message: FromWindow) {
     }
     with_app(|app| match message {
         FromWindow::Saved(path) | FromWindow::Trimmed(path) => app.saved(path),
+        FromWindow::Forget(path) => {
+            match path {
+                Some(path) => library::forget(&path),
+                None => library::clear(),
+            }
+            app.show_captures();
+        }
         FromWindow::PauseShortcut => app.shortcuts.pause(id),
         FromWindow::TryShortcut(purpose, shortcut) => {
             if let Some((window, _)) = app.windows.iter().find(|(window, _)| window.id == id) {
@@ -2136,9 +2145,20 @@ fn tell_always(screen: objc2_foundation::NSRect, text: &str) {
 }
 
 impl App {
+    /// The main window reads the list itself.
+    fn show_captures(&self) {
+        for (window, _) in self.windows.iter().filter(|(_, kind)| *kind == "main") {
+            window.send(&ToWindow::Captures);
+        }
+    }
+
     fn saved(&mut self, path: PathBuf) {
         // Without this file, only the next start does not know the path.
         let _ = system::write_path(&system::last_saved_file(), &path);
+        if self.tools.is_some_and(|tools| tools.list_captures) {
+            library::add(path.clone());
+            self.show_captures();
+        }
         if files::is_video(&path) {
             self.last_video = Some(path.clone());
             self.tray.enable_trim(true);

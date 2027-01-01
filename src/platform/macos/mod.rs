@@ -45,6 +45,7 @@ pub mod stay_awake;
 pub mod system;
 pub mod text;
 pub(super) mod timing;
+pub mod trash;
 mod tray;
 
 use app::on_main_thread;

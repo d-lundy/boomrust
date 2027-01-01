@@ -24,6 +24,8 @@ pub enum FromWindow {
     Saved(PathBuf),
     /// The user saved a part of a video here, as a video or as a GIF.
     Trimmed(PathBuf),
+    /// Leave this file out of the list of saved ones, or all of them.
+    Forget(Option<PathBuf>),
     /// A picture was copied here.
     Copied,
     /// Keep the picture that follows on top of all windows.
@@ -114,6 +116,8 @@ pub enum ToWindow {
     /// Go away for a moment, because something else needs the keyboard, and come back.
     Rest,
     Resume,
+    /// The list of saved files is another one now.
+    Captures,
     /// Why something could not be done with an entry.
     HistoryRefused(String),
 }
@@ -168,6 +172,8 @@ impl FromWindow {
             Self::History(source, act) => format!("history {} {}", source.window(), act.to_words()),
             Self::Do(request) => format!("do {}", request.to_line()),
             Self::Tools => "tools".into(),
+            Self::Forget(None) => "forget".into(),
+            Self::Forget(Some(path)) => format!("forget {}", escape(&path.to_string_lossy())),
             Self::Now(request) => format!("now {}", request.to_line()),
         }
     }
@@ -195,6 +201,8 @@ impl FromWindow {
             }
             ("do", request) => Self::Do(Request::from_line(request)?),
             ("tools", "") => Self::Tools,
+            ("forget", "") => Self::Forget(None),
+            ("forget", path) => Self::Forget(Some(unescape(path).into())),
             ("now", request) => Self::Now(Request::from_line(request)?),
             _ => return None,
         })
@@ -218,6 +226,7 @@ impl ToWindow {
             Self::ShowTools => "show-tools".into(),
             Self::History(source) => format!("history {}", source.window()),
             Self::Close => "close".into(),
+            Self::Captures => "captures".into(),
             Self::Rest => "rest".into(),
             Self::Resume => "resume".into(),
             Self::HistoryRefused(reason) => format!("history-refused {}", escape(reason)),
@@ -244,6 +253,7 @@ impl ToWindow {
             ("show-tools", "") => Self::ShowTools,
             ("history", source) => Self::History(Source::of_window(source)?),
             ("close", "") => Self::Close,
+            ("captures", "") => Self::Captures,
             ("rest", "") => Self::Rest,
             ("resume", "") => Self::Resume,
             ("history-refused", reason) => Self::HistoryRefused(unescape(reason)),
@@ -381,6 +391,8 @@ mod tests {
             FromWindow::Do(Request::Search),
             FromWindow::Now(Request::Home),
             FromWindow::Tools,
+            FromWindow::Forget(None),
+            FromWindow::Forget(Some("/a b.png".into())),
         ] {
             assert_eq!(FromWindow::from_line(&message.to_line()), Some(message));
         }
@@ -397,6 +409,7 @@ mod tests {
             ToWindow::History(Source::Copied),
             ToWindow::History(Source::Recent),
             ToWindow::Close,
+            ToWindow::Captures,
             ToWindow::Rest,
             ToWindow::Resume,
             ToWindow::HistoryRefused("No\nroom.".into()),

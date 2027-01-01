@@ -23,6 +23,12 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
   next window of the app would bring it back, and Wayland can't hide windows. So it closes, and opens again in the same place
   with the same area when the tray process says that nothing is open any more. That takes a fifth of a second.
 - **Only what looks at the screen sends it away.** Searching or converting pictures leaves it where it is.
+- **Captures lists what boomrust saved, and is on at first.** It keeps only where the files are and when they were saved, in a file next to
+  the settings. Looking through folders would find more, but also pictures that are not ours, and on a Mac it would ask for a permission.
+- **Nothing is deleted by a single key.** Removing a capture asks, and the first answer keeps the file. The other one moves it to the
+  trash, where it can be put back. Where Windows has no Recycle Bin, Windows itself asks before it deletes for good.
+- **A capture that was kept and saved is shown once.** The two are compared by their times, because the kept one is encrypted and
+  the saved one may have been edited.
 
 ## Tools
 

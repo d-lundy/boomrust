@@ -25,7 +25,7 @@ const SETTINGS: &str = "settings";
 const SNIPPETS: &str = "snippet";
 
 /// Tables and their keys. A whole table has no key.
-const STAYS: [(&str, &str); 7] = [
+const STAYS: [(&str, &str); 8] = [
     // It runs in a shell, so nobody should get one from a file. It can also have a password in it.
     ("", "command"),
     // Other computers have other folders.
@@ -35,6 +35,7 @@ const STAYS: [(&str, &str); 7] = [
     ("toolbox", "clipboard_history"),
     ("history", ""),
     ("", "recent_captures"),
+    ("", "list_captures"),
     // For looking for problems on this one.
     ("", "log"),
 ];

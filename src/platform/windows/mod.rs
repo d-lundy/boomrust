@@ -42,6 +42,7 @@ pub mod stay_awake;
 pub mod system;
 pub mod text;
 pub mod timing;
+pub mod trash;
 mod tray;
 mod video;
 

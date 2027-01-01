@@ -14,6 +14,7 @@ use crate::{
     core::{
         files::{Format, LocalTime},
         history::{Look, Source},
+        library::Saved,
         message::FromWindow,
         monitor::Counters,
         picture::Picture,
@@ -36,6 +37,9 @@ pub struct StandIn {
     /// What another program copied.
     pub from_outside: RefCell<Option<String>>,
     pub ports: RefCell<Vec<Open>>,
+    pub saved_files: RefCell<fn() -> Vec<Saved>>,
+    /// What was shown in the file manager.
+    pub shown_files: RefCell<Vec<PathBuf>>,
     pub counters: RefCell<fn() -> Result<Counters, String>>,
     /// Whether programs go on although they were asked to end.
     pub stays: RefCell<bool>,
@@ -74,6 +78,8 @@ impl StandIn {
             secrets: RefCell::default(),
             from_outside: RefCell::default(),
             ports: RefCell::default(),
+            saved_files: RefCell::new(Vec::new),
+            shown_files: RefCell::default(),
             counters: RefCell::new(|| Err("it is only a test".into())),
             stays: RefCell::default(),
             ended: RefCell::default(),
@@ -215,6 +221,18 @@ impl Outside for StandIn {
                 Picture::new(2, 2, [tenth, 0, 0, 255].repeat(4))
             }))
         }
+    }
+
+    fn saved_files(&self) -> fn() -> Vec<Saved> {
+        *self.saved_files.borrow()
+    }
+
+    fn show_file(&self, path: &Path) {
+        self.shown_files.borrow_mut().push(path.to_owned());
+    }
+
+    fn trash(&self) -> fn(&Path) -> Result<(), String> {
+        |path| std::fs::remove_file(path).map_err(|error| error.to_string())
     }
 
     fn tool_problem(&self, tool: Switch) -> Option<&'static str> {

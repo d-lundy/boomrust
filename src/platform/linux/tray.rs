@@ -269,6 +269,7 @@ fn entries(state: &State) -> Vec<Entry> {
     let Tools {
         screenshots,
         recent_captures,
+        list_captures: _,
         recording,
         color_picker,
         copy_text,
@@ -824,6 +825,7 @@ mod tests {
         password_maker: true,
         timer: true,
         keep_awake: true,
+        list_captures: true,
     };
 
     #[test]
@@ -851,6 +853,7 @@ mod tests {
          -> Vec<String> {
             let state = State {
                 tools: Tools {
+                    list_captures: true,
                     screenshots,
                     recent_captures: screenshots,
                     recording,

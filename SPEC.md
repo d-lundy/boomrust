@@ -53,6 +53,12 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 - Home starts what people need most often. Each area has what belongs to it. An area disappears when none of its tools is on.
 - For something that looks at the screen, the window goes away, and comes back when that is over. Shortcuts never open it.
 - It is one process, which ends when the window closes.
+- **Captures** shows the pictures and videos that boomrust saved, and the recent ones if they are kept, the newest first. All, only
+  pictures or only videos. Next to them is a card for the chosen one: edit, copy, copy its text, pin, save as another file, show the
+  file. For a video: cut it or make a GIF.
+- It has a list of the last 200 files that boomrust saved, and never searches the disk. Files that are gone are left out.
+- Removing one takes it from the list. The file only goes to the trash if the user chooses that in the question.
+- The list stays on this computer, is in no log, and can be cleared and turned off.
 
 ### Tools
 

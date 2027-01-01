@@ -137,6 +137,20 @@ impl Movie {
         })
     }
 
+    /// How wide and high it is shown.
+    pub fn size(&self) -> Option<(u32, u32)> {
+        let header = &self.tracks.iter().find(|track| track.is_video)?.header;
+        // Two numbers at the end, in parts of 65536.
+        let (rest, height) = header.split_last_chunk::<4>()?;
+        let (_, width) = rest.split_last_chunk::<4>()?;
+        let side = |bytes: &[u8; 4]| u32::from_be_bytes(*bytes) >> 16;
+        Some((side(width), side(height))).filter(|(width, height)| *width > 0 && *height > 0)
+    }
+
+    pub fn length(&self) -> Time {
+        self.ends.last().copied().unwrap_or_default()
+    }
+
     /// Where the video can begin. There is at least one.
     pub fn starts(&self) -> &[Time] {
         &self.starts

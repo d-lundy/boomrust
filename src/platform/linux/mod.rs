@@ -54,6 +54,7 @@ pub mod stay_awake;
 pub mod system;
 pub mod text;
 pub(super) mod timing;
+pub mod trash;
 mod tray;
 #[doc(hidden)]
 pub mod wayland;
