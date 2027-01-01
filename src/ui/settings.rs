@@ -58,7 +58,6 @@ enum Tab {
     ClipboardHistory,
     ColorPicker,
     CopyText,
-    FileCheck,
     RenameFiles,
     PasswordMaker,
     Timer,
@@ -79,7 +78,7 @@ enum Tab {
 }
 
 /// In the order of the list on the side: all tools together, each tool, and what is for several.
-const TABS: [(Tab, &str, &str); 23] = [
+const TABS: [(Tab, &str, &str); 22] = [
     (Tab::Tools, "Tools", icons::TOOLS),
     (Tab::ChangeText, "Change Text", icons::LETTERS),
     (Tab::ClipboardHistory, "Clipboard History", icons::CLIPBOARD),
@@ -87,7 +86,6 @@ const TABS: [(Tab, &str, &str); 23] = [
     (Tab::ConvertPictures, "Convert Pictures", icons::CONVERT),
     (Tab::CopyText, "Copy Text", icons::SCAN_TEXT),
     (Tab::DrawOnScreen, "Draw on Screen", icons::DRAW),
-    (Tab::FileCheck, "File Check", icons::FILE_CHECK),
     (Tab::KeepAwake, "Keep Awake", icons::COFFEE),
     (Tab::PasswordMaker, "Password Maker", icons::KEY),
     (Tab::PortFinder, "Port Finder", icons::PORT),
@@ -133,7 +131,6 @@ impl Tab {
             Self::DrawOnScreen => tools.draw_on_screen,
             Self::SnapWindows => tools.snap_windows,
             Self::ClipboardHistory => tools.clipboard_history,
-            Self::FileCheck => tools.file_check,
             Self::RenameFiles => tools.rename_files,
             Self::PasswordMaker => tools.password_maker,
             Self::Timer => tools.timer,
@@ -1142,25 +1139,6 @@ impl SettingsWindow {
         )
     }
 
-    /// It has nothing to set.
-    fn file_check(&self, colors: Colors) -> Div {
-        let start = if self.outside.has_tray() {
-            format!("Choose Check a File in the {}.", words::TRAY_MENU)
-        } else {
-            "Use the command “boomrust check”.".into()
-        };
-        let help = format!(
-            "{start} Drop a file that you downloaded, and paste the SHA-256 from its web page: you see \
-             whether it is complete and unchanged."
-        );
-        let limits = "This is only as safe as the page with the SHA-256. The file is only read, and \
-                      nothing leaves this computer.";
-        explain(
-            [("check-help", help), ("check-limits", limits.into())],
-            colors,
-        )
-    }
-
     /// How to keep the computer awake, and what ends it.
     fn keep_awake(&self, colors: Colors, cx: &mut Context<Self>) -> Vec<Div> {
         const NAME: &str = "Let the display turn off";
@@ -1500,7 +1478,6 @@ impl Render for SettingsWindow {
             Tab::ScreenRuler => sections.extend(self.screen_ruler(colors, cx)),
             Tab::CopyText => sections.extend(self.copy_text(colors, cx)),
             Tab::ClipboardHistory => sections.extend(self.clipboard_history(colors, cx)),
-            Tab::FileCheck => sections.push(self.file_check(colors)),
             Tab::RenameFiles => sections.push(self.rename_files(colors)),
             Tab::PasswordMaker => sections.push(self.password_maker(colors)),
             Tab::Timer => sections.extend(self.timer(colors, cx)),

@@ -116,8 +116,6 @@ pub const MAIN: &str = "Main";
 pub const GRID: &str = "Grid";
 /// Around something in the main window that Escape leaves, such as a field for a time.
 pub const STEP: &str = "Step";
-/// The window that checks a file.
-pub const CHECK: &str = "Check";
 /// What Return copies, without a field. Return on a button presses that.
 pub const COPY_BOX: &str = "CopyBox";
 /// The quick search.
@@ -320,8 +318,6 @@ pub fn bind(cx: &mut App) {
     }
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(HISTORY)));
     bindings.push(KeyBinding::new("escape", GoBack, Some(STEP)));
-    bindings.push(KeyBinding::new("escape", CloseWindow, Some(CHECK)));
-    bindings.push(KeyBinding::new(native("cmd-o"), AddImage, Some(CHECK)));
     for key in ["enter", "cmd-c"] {
         bindings.push(KeyBinding::new(native(key), CopyMarked, Some(COPY_BOX)));
     }

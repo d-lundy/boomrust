@@ -1,6 +1,5 @@
 //! The windows, drawn with GPUI. Each runs in a process of its own.
 
-mod check;
 mod controls;
 mod convert;
 mod draw;
@@ -45,7 +44,6 @@ use gpui::{
 use image::{Frame, RgbaImage};
 
 use self::{
-    check::CheckWindow,
     editor::Editor,
     history::HistoryWindow,
     outside::{Computer, Shared},
@@ -134,17 +132,6 @@ pub fn run(kind: &str) {
                     |view, news, cx| match news {
                         News::Message(message) => view.hear(message, cx),
                         News::History(_, key, entries) => view.show(key, entries, cx),
-                    },
-                ),
-                "check" => open_panel(
-                    "Check a File",
-                    size(px(check::WIDTH), px(check::HEIGHT)),
-                    cx,
-                    |window, cx| CheckWindow::new(outside, window, cx),
-                    |view, news, cx| {
-                        if let News::Message(message) = news {
-                            view.hear(&message, cx);
-                        }
                     },
                 ),
                 "snippets" => open_panel(

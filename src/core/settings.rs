@@ -141,7 +141,6 @@ pub struct Settings {
     pub system_monitor: bool,
     pub draw_on_screen: bool,
     pub snap_windows: bool,
-    pub file_check: bool,
     pub password_maker: bool,
     pub rename_files: bool,
     pub timer: bool,
@@ -231,7 +230,6 @@ impl Default for Settings {
             system_monitor: false,
             draw_on_screen: false,
             snap_windows: false,
-            file_check: false,
             password_maker: false,
             rename_files: false,
             timer: false,
@@ -350,7 +348,6 @@ pub enum Switch {
     Recording,
     ColorPicker,
     CopyText,
-    FileCheck,
     PasswordMaker,
     RenameFiles,
     Timer,
@@ -371,14 +368,13 @@ pub enum Switch {
 impl Switch {
     /// The tools, in the order in which the user sees them: by name, so that none comes first for being
     /// more important.
-    pub const TOOLS: [Self; 19] = [
+    pub const TOOLS: [Self; 18] = [
         Self::ChangeText,
         Self::ClipboardHistory,
         Self::ColorPicker,
         Self::ConvertPictures,
         Self::CopyText,
         Self::DrawOnScreen,
-        Self::FileCheck,
         Self::KeepAwake,
         Self::PasswordMaker,
         Self::PortFinder,
@@ -393,7 +389,7 @@ impl Switch {
         Self::Timer,
     ];
 
-    pub const ALL: [Self; 37] = [
+    pub const ALL: [Self; 36] = [
         Self::HighlightWindows,
         Self::Magnifier,
         Self::Pointer,
@@ -409,7 +405,6 @@ impl Switch {
         Self::Recording,
         Self::ColorPicker,
         Self::CopyText,
-        Self::FileCheck,
         Self::PasswordMaker,
         Self::RenameFiles,
         Self::Timer,
@@ -440,7 +435,6 @@ impl Switch {
             Self::Recording => "Recording",
             Self::ColorPicker => "Color Picker",
             Self::CopyText => "Copy Text",
-            Self::FileCheck => "File Check",
             Self::PasswordMaker => "Password Maker",
             Self::RenameFiles => "Rename Files",
             Self::Timer => "Timer",
@@ -488,7 +482,6 @@ impl Switch {
             Self::SystemMonitor => ("toolbox", "system_monitor"),
             Self::DrawOnScreen => ("toolbox", "draw_on_screen"),
             Self::SnapWindows => ("toolbox", "snap_windows"),
-            Self::FileCheck => ("toolbox", "file_check"),
             Self::PasswordMaker => ("toolbox", "password_maker"),
             Self::RenameFiles => ("toolbox", "rename_files"),
             Self::Timer => ("toolbox", "timer"),
@@ -515,7 +508,6 @@ pub struct Tools {
     pub recording: bool,
     pub color_picker: bool,
     pub copy_text: bool,
-    pub file_check: bool,
     pub password_maker: bool,
     pub rename_files: bool,
     pub timer: bool,
@@ -536,7 +528,6 @@ impl Tools {
     pub fn any(self) -> bool {
         self.have_shortcuts()
             || self.keep_awake
-            || self.file_check
             || self.rename_files
             || self.password_maker
             || self.timer
@@ -635,7 +626,6 @@ impl Settings {
             Switch::SystemMonitor => self.system_monitor,
             Switch::DrawOnScreen => self.draw_on_screen,
             Switch::SnapWindows => self.snap_windows,
-            Switch::FileCheck => self.file_check,
             Switch::PasswordMaker => self.password_maker,
             Switch::RenameFiles => self.rename_files,
             Switch::Timer => self.timer,
@@ -677,7 +667,6 @@ impl Settings {
             Switch::SystemMonitor => &mut self.system_monitor,
             Switch::DrawOnScreen => &mut self.draw_on_screen,
             Switch::SnapWindows => &mut self.snap_windows,
-            Switch::FileCheck => &mut self.file_check,
             Switch::PasswordMaker => &mut self.password_maker,
             Switch::RenameFiles => &mut self.rename_files,
             Switch::Timer => &mut self.timer,
@@ -775,7 +764,6 @@ impl Settings {
             recording: self.recording,
             color_picker: self.color_picker,
             copy_text: self.copy_text,
-            file_check: self.file_check,
             password_maker: self.password_maker,
             rename_files: self.rename_files,
             timer: self.timer,
@@ -1542,6 +1530,15 @@ mod tests {
         ] {
             assert!(new.contains(kept), "{new}");
         }
+    }
+
+    #[test]
+    fn a_tool_that_is_gone_is_no_mistake() {
+        let old = "[toolbox]\nfile_check = true\ntimer = true\n";
+        let (settings, bad) = Settings::parse(old).unwrap();
+        assert!(bad.is_empty() && settings.timer);
+        let new = edit(old, &Change::Switch(Switch::Timer, false)).unwrap();
+        assert!(new.contains("file_check = true"), "{new}");
     }
 
     #[test]
