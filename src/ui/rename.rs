@@ -1,33 +1,29 @@
-//! The window that gives many files new names.
+//! The page that gives many files new names, in the area Files.
 
 use std::{ops::Range, path::PathBuf};
 
 use gpui::{
-    AnyElement, Context, Div, Entity, FocusHandle, FontWeight, PathPromptOptions, Task, Window,
-    div, prelude::*, px, uniform_list,
+    AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Task, Window, div,
+    prelude::*, px, uniform_list,
 };
 
 use super::{
     controls::{
-        BAR, Choice, Colors, Look, SMALL, Urgency, alert, button, choices, dimmed, icon_button,
-        main_button, message, root, title_bar, window_buttons, window_buttons_width, words,
+        Choice, Colors, Urgency, alert, button, choices, dimmed, main_button, message, words,
     },
     drop::{self, TakesFiles},
-    frame, icons,
-    keys::{AddImage, CloseWindow, RENAME},
+    file_table::{self, New, ask_for_files},
+    icons,
+    main_window::{Complete, nothing},
     search_field::{Changed, SearchField},
-    words,
 };
 use crate::{
     core::rename::{self, Case, Failed, MOST, Row, Rule, System, name_of},
     platform,
 };
 
-pub const WIDTH: f32 = 680.0;
-pub const HEIGHT: f32 = 560.0;
-const ROW: f32 = 48.0;
-
-const EMPTY: &str = "Drop files here to give them new names.";
+const EMPTY: &str = "Drop files here";
+const ABOUT: &str = "Give many files new names at once. You see all of them before anything changes, and can undo it.";
 const HINT: &str = "Nothing changes before you press Rename. Endings like .jpg stay.";
 const CHANGED: &str =
     "Something has changed in the folder in the meantime. Look at the list again.";
@@ -64,7 +60,7 @@ const FIELDS: [[&str; 2]; 3] = [
 /// Files that are renamed, from their old to their new paths.
 type Pairs = Vec<(PathBuf, PathBuf)>;
 
-pub struct RenameWindow {
+pub struct RenamePage {
     files: Vec<PathBuf>,
     kind: Kind,
     case: Case,
@@ -84,9 +80,13 @@ pub struct RenameWindow {
     /// The user has closed the window, and it goes as soon as all files have their names.
     closes: bool,
     page: FocusHandle,
+    /// The first files have just come, so the keyboard should go to the first field.
+    begins: bool,
 }
 
-impl TakesFiles for RenameWindow {
+impl EventEmitter<Complete> for RenamePage {}
+
+impl TakesFiles for RenamePage {
     fn dragged(&mut self) -> &mut Vec<PathBuf> {
         &mut self.dragged
     }
@@ -96,29 +96,16 @@ impl TakesFiles for RenameWindow {
     }
 }
 
-impl RenameWindow {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+impl RenamePage {
+    pub fn new(cx: &mut Context<Self>) -> Self {
         let fields = FIELDS.map(|names| {
             names.map(|name| {
                 let text = if name == "First number" { "1" } else { "" };
-                let field = cx.new(|cx| SearchField::for_name(name, text, window, cx));
+                let field = cx.new(|cx| SearchField::resting_name(name, text, cx));
                 cx.subscribe(&field, |this, _, _: &Changed, cx| this.want(cx))
                     .detach();
                 field
             })
-        });
-        let first = fields[0][0].read(cx).focus.clone();
-        window.focus(&first, cx);
-        // A button that goes away takes the focus with it. Which field is there depends on the kind.
-        cx.on_focus_lost(window, |this, window, cx| {
-            let home = this.home(cx);
-            window.focus(&home, cx);
-        })
-        .detach();
-        let view = cx.weak_entity();
-        window.on_window_should_close(cx, move |_, cx| {
-            let may_close = view.update(cx, |this, _| this.may_close());
-            may_close.unwrap_or(true)
         });
         Self {
             files: Vec::new(),
@@ -135,11 +122,23 @@ impl RenameWindow {
             dragged: Vec::new(),
             closes: false,
             page: cx.focus_handle(),
+            begins: false,
         }
     }
 
+    pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.home(cx), cx);
+    }
+
+    pub fn has_files(&self) -> bool {
+        !self.files.is_empty()
+    }
+
     /// Gets the keys when nothing else has them.
-    fn home(&self, cx: &Context<Self>) -> FocusHandle {
+    fn home(&self, cx: &App) -> FocusHandle {
+        if self.files.is_empty() {
+            return self.page.clone();
+        }
         let at = KINDS.iter().position(|(kind, _)| *kind == self.kind);
         match at.and_then(|at| self.fields.get(at)) {
             Some([first, _]) => first.read(cx).focus.clone(),
@@ -148,31 +147,28 @@ impl RenameWindow {
     }
 
     /// The process ends with its window, and must not stop between two files.
-    pub fn may_close(&mut self) -> bool {
+    pub fn may_close(&mut self, cx: &mut Context<Self>) -> bool {
         self.closes = self.is_working;
+        cx.notify();
         !self.closes
     }
 
-    fn choose(&mut self, cx: &mut Context<Self>) {
-        let paths = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: true,
-            prompt: Some("Add".into()),
+    pub fn choose(&mut self, cx: &mut Context<Self>) {
+        ask_for_files(cx, |this, answer, cx| match answer {
+            Ok(paths) => this.add(paths, cx),
+            Err(problem) => {
+                this.problem = Some(problem);
+                cx.notify();
+            }
         });
-        cx.spawn(async move |this, cx| {
-            let paths = paths.await;
-            let _ = this.update(cx, |this, cx| match paths {
-                Ok(Ok(Some(paths))) => this.add(paths, cx),
-                Ok(Err(_)) => {
-                    let system = words::SYSTEM;
-                    this.problem = Some(format!("{system} did not show the dialog."));
-                    cx.notify();
-                }
-                _ => {}
-            });
-        })
-        .detach();
+    }
+
+    pub fn clear(&mut self, cx: &mut Context<Self>) {
+        if !self.is_working {
+            self.files.clear();
+            (self.news, self.problem) = (None, None);
+            self.look(cx);
+        }
     }
 
     fn add(&mut self, mut paths: Vec<PathBuf>, cx: &mut Context<Self>) {
@@ -180,6 +176,7 @@ impl RenameWindow {
             return;
         }
         (self.news, self.problem) = (None, None);
+        let was_empty = self.files.is_empty();
         rename::sort(&mut paths);
         let mut known: std::collections::HashSet<_> = self.files.iter().cloned().collect();
         for path in paths {
@@ -203,6 +200,7 @@ impl RenameWindow {
                 self.files.push(path);
             }
         }
+        self.begins = was_empty && !self.files.is_empty();
         self.look(cx);
     }
 
@@ -370,7 +368,7 @@ impl RenameWindow {
                 this.is_working = false;
                 after(this, result);
                 if this.closes {
-                    return cx.quit();
+                    cx.emit(Complete);
                 }
                 this.look(cx);
             });
@@ -417,66 +415,18 @@ impl RenameWindow {
         // Until the disk has answered, the old names stand alone.
         let path = self.files.get(position)?;
         let row = self.rows.get(position).filter(|row| row.path == *path);
-        let problem = row.and_then(|row| row.problem);
-        let new = row.filter(|row| row.changes()).map(|row| name_of(&row.new));
+        let new = match row {
+            Some(row) if let Some(problem) = row.problem => New::Problem(problem.into()),
+            Some(row) if row.changes() => New::Will(name_of(&row.new)),
+            Some(_) => New::Same,
+            None => New::Will(String::new()),
+        };
         let remove = dimmed(self.is_working, colors, |colors| {
-            let name = "Remove from the list";
-            icon_button(("remove", position), icons::CLOSE, name, Look::Bare, colors)
+            file_table::remove(position, colors)
                 .on_click(cx.listener(move |this, _, _, cx| this.remove(position, cx)))
         });
-        let half = || div().flex_1().min_w_0();
-        let row = div()
-            .w_full()
-            .h(px(ROW))
-            .px(px(16.0))
-            .flex()
-            .items_center()
-            .gap(px(12.0))
-            .border_b_1()
-            .border_color(colors.line)
-            .child(half().child(words(("old", position), name_of(path)).truncate()))
-            .child(
-                half()
-                    .children(new.map(|new| words(("new", position), new).truncate()))
-                    .children(problem.map(|problem| {
-                        words(("problem", position), problem)
-                            .truncate()
-                            .text_size(px(SMALL))
-                            .text_color(colors.error)
-                    })),
-            )
-            .child(remove);
+        let row = file_table::row(position, name_of(path), new, remove, colors);
         Some(row.into_any_element())
-    }
-
-    fn list(&self, colors: Colors, cx: &mut Context<Self>) -> AnyElement {
-        if self.files.is_empty() {
-            let choose = button("choose", "Choose Files…", colors)
-                .px(px(16.0))
-                .on_click(cx.listener(|this, _, _, cx| this.choose(cx)));
-            return div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_h_0()
-                .items_center()
-                .justify_center()
-                .gap(px(16.0))
-                .child(words("empty", EMPTY).text_color(colors.quiet))
-                .child(choose)
-                .into_any_element();
-        }
-        let rows = cx.processor(move |this: &mut Self, rows: Range<usize>, _, cx| {
-            rows.filter_map(|row| this.row(row, colors, cx)).collect()
-        });
-        div()
-            .flex_1()
-            .min_h_0()
-            .bg(colors.raised)
-            .border_t_1()
-            .border_color(colors.line)
-            .child(uniform_list("files", self.files.len(), rows).size_full())
-            .into_any_element()
     }
 
     /// The two fields of a kind, or the kinds of letters.
@@ -517,9 +467,6 @@ impl RenameWindow {
         let undo = button("undo", "Undo", colors)
             .px(px(16.0))
             .on_click(cx.listener(|this, _, _, cx| this.undo(cx)));
-        let add = button("add", "Add Files…", colors)
-            .px(px(16.0))
-            .on_click(cx.listener(|this, _, _, cx| this.choose(cx)));
         let start = dimmed(!self.can_start(), colors, |colors| {
             main_button("rename", count, colors)
                 .px(px(16.0))
@@ -533,15 +480,12 @@ impl RenameWindow {
             )),
         };
         let problem = self.problem.clone().or(problems);
-        let hint = self.news.clone().unwrap_or_else(|| HINT.into());
-        div()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .gap(px(16.0))
-            .p(px(16.0))
-            .border_t_1()
-            .border_color(colors.line)
+        let hint = match (self.closes, &self.news) {
+            (true, _) => "boomrust closes as soon as all files have their names.".into(),
+            (false, Some(news)) => news.clone(),
+            (false, None) => HINT.into(),
+        };
+        file_table::card(colors)
             .children(problem.map(|problem| alert(problem, colors)))
             .child(
                 div()
@@ -558,59 +502,36 @@ impl RenameWindow {
                         message("hint", hint, Urgency::WhenQuiet)
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(SMALL))
                             .text_color(colors.quiet),
                     )
                     .children((!self.done.is_empty() && !self.is_working).then_some(undo))
-                    .children((!self.files.is_empty()).then_some(add))
                     .child(start),
             )
     }
 }
 
-impl Render for RenameWindow {
+impl Render for RenamePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        #[cfg(windows)]
-        platform::graphics::tidy_soon();
         let colors = Colors::of(window);
-        // On a Mac, its three buttons are on the left.
-        let left = if cfg!(target_os = "macos") {
-            88.0
-        } else {
-            16.0
-        };
-        let bar = title_bar()
-            .h(px(BAR))
-            .pl(px(left))
-            .pr(px(16.0 + window_buttons_width(window, cx)))
-            .child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Rename Files"),
-            );
-        let page = drop::watch(root(colors), cx)
-            .key_context(RENAME)
-            .track_focus(&self.page)
-            .on_action(cx.listener(|this, _: &CloseWindow, window, _| {
-                if this.may_close() {
-                    window.remove_window();
-                }
-            }))
-            .on_action(cx.listener(|this, _: &AddImage, _, cx| this.choose(cx)))
-            .child(
-                frame::round(div(), window, true, true)
-                    .relative()
-                    .size_full()
-                    .flex()
-                    .flex_col()
-                    .bg(colors.list)
-                    .child(drop::area(cx))
-                    .child(bar)
-                    .child(self.list(colors, cx))
-                    .child(self.bottom(colors, cx)),
-            )
-            .children(window_buttons(colors, window, cx));
-        frame::around(page, colors, window)
+        let page = drop::watch(file_table::page(), cx).track_focus(&self.page);
+        let page = page.child(drop::area(cx));
+        if self.files.is_empty() {
+            let problem = self.problem.clone().map(|problem| alert(problem, colors));
+            let choose = main_button("choose", "Choose Files…", colors)
+                .px(px(16.0))
+                .on_click(cx.listener(|this, _, _, cx| this.choose(cx)));
+            let empty = nothing(icons::RENAME, EMPTY, ABOUT.into(), colors);
+            return page.children(problem).child(empty.child(choose));
+        }
+        if std::mem::take(&mut self.begins) {
+            cx.defer_in(window, |this, window, cx| this.focus(window, cx));
+        }
+        let rows = cx.processor(move |this: &mut Self, rows: Range<usize>, _, cx| {
+            rows.filter_map(|row| this.row(row, colors, cx)).collect()
+        });
+        let list = uniform_list("files", self.files.len(), rows);
+        page.child(file_table::table(list, colors))
+            .child(self.bottom(colors, cx))
     }
 }
 
@@ -619,17 +540,18 @@ mod tests {
     use gpui::{TestAppContext, VisualTestContext, size};
 
     use super::*;
-    use crate::ui::{
-        keys::bind,
-        stand_in::{check_controls, keys},
-    };
+    use crate::ui::{keys::bind, stand_in::keys};
 
-    type Opened<'a> = (Entity<RenameWindow>, &'a mut VisualTestContext);
+    type Opened<'a> = (Entity<RenamePage>, &'a mut VisualTestContext);
 
     fn open(cx: &mut TestAppContext) -> Opened<'_> {
         cx.update(bind);
-        let (view, cx) = cx.add_window_view(RenameWindow::new);
-        cx.simulate_resize(size(px(WIDTH), px(HEIGHT)));
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            let page = RenamePage::new(cx);
+            page.focus(window, cx);
+            page
+        });
+        cx.simulate_resize(size(px(680.0), px(560.0)));
         cx.run_until_parked();
         (view, cx)
     }
@@ -671,7 +593,7 @@ mod tests {
         cx.debug_bounds(name).is_some()
     }
 
-    fn add(view: &Entity<RenameWindow>, cx: &mut VisualTestContext, files: Vec<PathBuf>) {
+    fn add(view: &Entity<RenamePage>, cx: &mut VisualTestContext, files: Vec<PathBuf>) {
         view.update(cx, |view, cx| view.add(files, cx));
         cx.run_until_parked();
     }
@@ -686,7 +608,7 @@ mod tests {
     fn files_get_new_names_and_back(cx: &mut TestAppContext) {
         let (folder, files) = folder(&["a 10.txt", "a 2.txt", "b.md"]);
         let (view, cx) = open(cx);
-        assert!(sees(cx, EMPTY));
+        assert!(cx.debug_bounds("Choose Files…").is_some());
         let before = owned(&[
             ("a 10.txt", "a 10.txt"),
             ("a 2.txt", "a 2.txt"),
@@ -729,15 +651,11 @@ mod tests {
         click(cx, "Undo");
         assert_eq!(all(&folder), before);
         assert!(cx.debug_bounds("Undo").is_none());
-        check_controls(cx, 8);
         view.update(cx, |view, cx| {
             view.kind = Kind::Case;
             view.want(cx);
         });
         cx.run_until_parked();
-        check_controls(cx, 6);
-        keys(cx, "escape");
-        assert!(cx.windows().is_empty());
     }
 
     #[gpui::test]
@@ -862,15 +780,12 @@ mod tests {
     #[gpui::test]
     fn the_window_waits_for_all_files(cx: &mut TestAppContext) {
         let (view, cx) = open(cx);
-        view.update(cx, |view, _| view.is_working = true);
-        keys(cx, "escape");
-        assert_eq!(cx.windows().len(), 1);
-        view.update(cx, |view, _| {
-            assert!(view.closes);
+        view.update(cx, |view, cx| {
+            view.is_working = true;
+            assert!(!view.may_close(cx));
             view.is_working = false;
+            assert!(view.may_close(cx));
         });
-        keys(cx, "escape");
-        assert!(cx.windows().is_empty());
     }
 
     /// The real disk, which must never replace a file.

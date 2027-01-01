@@ -1,6 +1,7 @@
 //! Saves pictures again in another format or size, next to the original. An original is never changed.
 
 use std::{
+    collections::HashSet,
     fs,
     path::{Path, PathBuf},
 };
@@ -42,6 +43,27 @@ pub fn convert(from: &Path, wish: Wish) -> Result<Done, String> {
         before: fs::metadata(from).map_or(0, |data| data.len()),
         after: bytes.len() as u64,
     })
+}
+
+/// How the new files of these would be called now, if they are converted one after the other.
+pub fn names(files: &[PathBuf], format: Format) -> Vec<String> {
+    let mut given = HashSet::new();
+    let name = |file: &PathBuf| {
+        let (folder, name) = (file.parent()?, file.file_stem()?.to_string_lossy());
+        let mut all = files::NUMBERS.map(|number| {
+            let name = files::numbered(&name, number, format.extension());
+            (folder.join(&name), name)
+        });
+        let free = all.find(|(path, _)| path.symlink_metadata().is_err() && !given.contains(path));
+        let (path, name) = free?;
+        given.insert(path);
+        Some(name)
+    };
+    files
+        .iter()
+        .map(name)
+        .map(Option::unwrap_or_default)
+        .collect()
 }
 
 /// For each new pixel of a side: the first old one, and how much each counts from there on.
@@ -218,5 +240,20 @@ mod tests {
             assert_eq!(new_width.max(new_height), longest.min(width.max(height)));
             assert_eq!(new, plain(new_width, new_height, pixel));
         }
+    }
+
+    #[test]
+    fn the_names_are_known_before() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = |name: &str| folder.path().join(name);
+        fs::write(path("b.jpg"), "here already").unwrap();
+        let all = ["a.png", "a.webp", "b.png"].map(path);
+        assert_eq!(names(&all, Format::Jpeg), ["a.jpg", "a 2.jpg", "b 2.jpg"]);
+        for file in &all {
+            let bytes = files::encode(&plain(4, 4, [1, 2, 3, 255]), Format::Png, 0).unwrap();
+            fs::write(file, bytes).unwrap();
+        }
+        let made = all.map(|file| convert(&file, WISH).unwrap().path);
+        assert_eq!(made, ["a.jpg", "a 2.jpg", "b 2.jpg"].map(path));
     }
 }

@@ -257,11 +257,12 @@ there and press **Copy**, and you can paste it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/convert-dark.webp">
-  <img src="images/convert-light.webp" width="420" alt="A list of pictures with their old and new sizes">
+  <img src="images/convert-light.webp" width="640" alt="The area Files with a list of pictures, their new files, and a choice of format and size">
 </picture>
 
-Choose **Convert Pictures** in the menu, drop pictures on the window, and choose a format and a size. The new files are next to
-the old ones, which stay as they are. They don't say where a photo was taken.
+Open the area **Files**, drop pictures anywhere in the window, and choose a format and a size. The list shows how the new files will
+be called. Press **Convert**, and they are next to the old ones, which stay as they are. The folder button behind a new file shows
+it. The new files don't say where a photo was taken.
 
 ## File Check
 
@@ -280,10 +281,10 @@ download on the window, and paste that number. boomrust says whether your file i
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/rename-dark.webp">
-  <img src="images/rename-light.webp" width="420" alt="Seven files with their old and new names next to each other">
+  <img src="images/rename-light.webp" width="640" alt="Six files with their old and new names next to each other">
 </picture>
 
-Choose **Rename Files…** in the menu, drop files on the window, and choose what to change:
+Open the area **Files**, choose **Rename Files**, drop files anywhere in the window, and choose what to change:
 
 | Choice | What it does |
 | --- | --- |

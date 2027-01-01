@@ -9,6 +9,7 @@ mod clipboard;
 mod colors;
 mod compare;
 mod copies;
+mod files;
 mod gauges;
 mod home;
 mod passwords;
@@ -25,12 +26,13 @@ use gpui::{
     WindowOptions, div, point, prelude::*, px, size,
 };
 
-pub use self::captures::nothing;
+pub use self::{captures::nothing, files::Complete};
 use self::{
     captures::{Grid, Kind},
     clipboard::Part,
     colors::Chosen,
     copies::Copies,
+    files::{Files, Work},
     gauges::{Past, remember},
     passwords::Passwords,
     places::{Moving, moving},
@@ -43,7 +45,9 @@ use super::{
     News, Shared,
     controls::{BAR, CORNER, Colors, Look, SMALL, Urgency, message, pressable, title_bar},
     icons,
-    keys::{AREA_KEYS, CloseWindow, FindAnything, GoTo, MAIN, OpenSettings, symbols},
+    keys::{
+        AREA_KEYS, AddImage, CloseWindow, FindAnything, GoTo, MAIN, OpenSettings, Save, symbols,
+    },
     next_news,
     page::{Page, Title},
     snippets::SnippetsWindow,
@@ -145,6 +149,7 @@ pub struct Hub {
     resting: Option<WindowBounds>,
     /// Made when they are seen first.
     snippets: Option<Entity<SnippetsWindow>>,
+    files: Files,
     /// What the window should show next.
     wish: Option<Request>,
     problem: Option<String>,
@@ -170,6 +175,7 @@ impl Hub {
             place: Place::Left,
             resting: None,
             snippets: None,
+            files: Files::default(),
             wish: None,
             problem: loaded.problem,
             refused: None,
@@ -343,6 +349,14 @@ impl MainWindow {
             }
             Request::Snippets => {
                 self.show_part(Part::Snippets, window, cx);
+                return true;
+            }
+            Request::Convert => {
+                self.show_work(Work::Convert, window, cx);
+                return true;
+            }
+            Request::Rename => {
+                self.show_work(Work::Rename, window, cx);
                 return true;
             }
             _ => return false,
@@ -541,13 +555,11 @@ impl Render for MainWindow {
             self.follow_clock(false, false, cx);
         }
         let title = Title(area.name(), search);
-        let page = if matches!(
-            area,
-            Area::Captures | Area::Colors | Area::Clipboard | Area::Windows | Area::System
-        ) {
+        let page = if area != Area::Home {
             let content = match area {
                 Area::System => self.system(colors, window, cx).into_any_element(),
                 Area::Colors => self.colors(colors, cx).into_any_element(),
+                Area::Files => self.files(colors, cx).into_any_element(),
                 Area::Windows => self.places(colors, cx).into_any_element(),
                 Area::Clipboard => self.clipboard(colors, window, cx).into_any_element(),
                 _ => self.captures(colors, window, cx).into_any_element(),
@@ -563,10 +575,7 @@ impl Render for MainWindow {
             self.page
                 .fill(title, colors, side, content, None, window, cx)
         } else {
-            let mut sections = match area {
-                Area::Home => self.home(colors, window, cx),
-                other => self.starts(other, colors, window, cx),
-            };
+            let mut sections = self.home(colors, window, cx);
             sections.splice(0..0, problem);
             self.page
                 .show(title, colors, side, sections, None, window, cx)
@@ -583,10 +592,13 @@ impl Render for MainWindow {
                     match this.hub.read(cx).area {
                         Area::Captures => this.focus_captures(window, cx),
                         Area::Clipboard => this.focus_part(window, cx),
+                        Area::Files => this.focus_work(window, cx),
                         _ => {}
                     }
                 }
             }))
+            .on_action(cx.listener(|this, _: &AddImage, _, cx| this.add_files(cx)))
+            .on_action(cx.listener(|this, _: &Save, _, cx| this.start_work(cx)))
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
                 this.open(&Request::Settings, window, cx);
             }))
@@ -632,7 +644,7 @@ pub fn open(outside: Shared, cx: &mut gpui::App) {
             let was_last = news.is_none();
             cx.update(|cx| match news {
                 // Without the menu bar process this window can do nothing but save a snippet.
-                None if asks_to_close(cx) => {}
+                None if asks_to_close(&hub, cx) => {}
                 None => cx.quit(),
                 Some(News::Message(news @ (ToWindow::ComeForward | ToWindow::Resume))) => {
                     match hub.update(cx, |hub, _| hub.resting.take()) {
@@ -662,7 +674,11 @@ fn show(hub: &Entity<Hub>, place: WindowBounds, cx: &mut gpui::App) {
 }
 
 /// Whether a window asks something first. Then the process ends when that one is closed.
-fn asks_to_close(cx: &mut gpui::App) -> bool {
+fn asks_to_close(hub: &Entity<Hub>, cx: &mut gpui::App) -> bool {
+    // The window may be away right now.
+    if cx.windows().is_empty() {
+        return hub.update(cx, Hub::at_work).is_some();
+    }
     cx.windows().into_iter().any(|window| {
         let asked = window.update(cx, |root, window, cx| {
             let main = root.downcast::<MainWindow>().ok()?;

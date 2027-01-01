@@ -95,7 +95,11 @@ impl MainWindow {
     }
 
     /// Asks if a snippet would be lost. `false` if there is nothing to ask.
-    pub(super) fn asks_to_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(super) fn asks_about_snippet(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some(snippets) = self.hub.read(cx).snippets.clone() else {
             return false;
         };

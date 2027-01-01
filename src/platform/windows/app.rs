@@ -375,9 +375,9 @@ fn answer(request: Request) {
         Request::Change => show_area(Request::Change),
         Request::Ports => show_area(Request::Ports),
         Request::Check => show_tool("check"),
-        Request::Rename => show_tool("rename"),
+        Request::Rename => show_area(Request::Rename),
         Request::Password => show_area(Request::Password),
-        Request::Convert => show_tool("convert"),
+        Request::Convert => show_area(Request::Convert),
         Request::Search => show_tool("search"),
         Request::Snippets => show_tool("snippets"),
         Request::Monitor => show_area(Request::Monitor),
@@ -517,9 +517,9 @@ fn run_command_now(command: Command) {
         Command::ChangeText => show_area(Request::Change),
         Command::Ports => show_area(Request::Ports),
         Command::Check => show_tool("check"),
-        Command::Rename => show_tool("rename"),
+        Command::Rename => show_area(Request::Rename),
         Command::Password => show_area(Request::Password),
-        Command::Convert => show_tool("convert"),
+        Command::Convert => show_area(Request::Convert),
         Command::Search => show_tool("search"),
         Command::Snippets => show_tool("snippets"),
         Command::Monitor => show_area(Request::Monitor),
@@ -803,7 +803,7 @@ fn shortcut_pressed(id: i32) {
                 return match purpose {
                     Purpose::Change => show_area(Request::Change),
                     Purpose::Ports => show_area(Request::Ports),
-                    Purpose::Convert => show_tool("convert"),
+                    Purpose::Convert => show_area(Request::Convert),
                     Purpose::Search => show_tool("search"),
                     Purpose::Snippets => show_tool("snippets"),
                     Purpose::Monitor => show_area(Request::Monitor),
@@ -879,16 +879,7 @@ fn open_window(kind: &'static str) -> Option<WindowLink> {
     // One settings window is enough.
     let only_one = matches!(
         kind,
-        "main"
-            | "settings"
-            | "welcome"
-            | "history"
-            | "recent"
-            | "check"
-            | "rename"
-            | "convert"
-            | "search"
-            | "snippets"
+        "main" | "settings" | "welcome" | "history" | "recent" | "check" | "search" | "snippets"
     );
     let open = with_app(|app| {
         let mut open = app.windows.iter().filter(|_| only_one);

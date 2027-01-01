@@ -66,9 +66,7 @@ impl MainWindow {
         self.follow_clock(looks || runs, looks, cx);
 
         let cards = of_home().into_iter().filter(|one| one.is_on(&settings));
-        let cards: Vec<_> = cards
-            .map(|one| self.start_card(one, false, colors, cx))
-            .collect();
+        let cards: Vec<_> = cards.map(|one| self.start_card(one, colors, cx)).collect();
         let mut sections = vec![div().flex().gap(px(8.0)).children(cards)];
         let copies = self.last_copies(colors, cx);
         let captures = self.last_captures(copies.is_none(), colors, window, cx);

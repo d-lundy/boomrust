@@ -1,6 +1,6 @@
 //! What can be started from the main window: its name, its sign, its keys, and how.
 
-use gpui::{AnyElement, Context, Div, FontWeight, Role, Window, div, prelude::*, px};
+use gpui::{AnyElement, Context, FontWeight, Role, div, prelude::*, px};
 
 use super::{Area, MainWindow};
 use crate::{
@@ -110,70 +110,11 @@ pub fn of_home() -> [Start; 6] {
     ]
 }
 
-/// What an area has that does not have its own page yet.
-pub fn of_area(area: Area) -> Vec<Start> {
-    match area {
-        Area::Home => Vec::new(),
-        Area::Captures => vec![
-            start(
-                icons::IMAGES,
-                "Recent captures",
-                "Find what you captured since boomrust started",
-                Request::Recent,
-                None,
-            ),
-            start(
-                icons::SCISSORS,
-                "Cut last recording",
-                "Cut the beginning and the end off, or make a GIF",
-                Request::Trim(None),
-                None,
-            ),
-            start(
-                icons::FOLDER,
-                "Open picture…",
-                "Draw on a picture that you have already",
-                Request::Open,
-                None,
-            ),
-        ],
-        Area::Files => vec![
-            start(
-                icons::CONVERT,
-                "Convert pictures",
-                "Save them as PNG, JPEG or WebP, or smaller",
-                Request::Convert,
-                Some(Purpose::Convert),
-            ),
-            start(
-                icons::RENAME,
-                "Rename files",
-                "Give many files new names at once",
-                Request::Rename,
-                None,
-            ),
-            start(
-                icons::FILE_CHECK,
-                "Check a file",
-                "See if a download is the right file",
-                Request::Check,
-                None,
-            ),
-        ],
-        // They have their own pages.
-        Area::Colors | Area::Clipboard | Area::Windows | Area::System => vec![],
-    }
-}
-
-/// How many cards are next to each other when they also have a sentence.
-const COLUMNS: usize = 2;
-
 impl MainWindow {
-    /// A card that starts it. With `is_wide` it also says what it does.
+    /// A card that starts it.
     pub(super) fn start_card(
         &self,
         what: Start,
-        is_wide: bool,
         colors: Colors,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -204,21 +145,6 @@ impl MainWindow {
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.hub.update(cx, |hub, _| hub.start(&request, window));
             }));
-        if is_wide {
-            return card
-                .justify_start()
-                .gap(px(12.0))
-                .child(sign)
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(name)
-                        .child(small(what.note.into())),
-                )
-                .children(keys.map(|keys| small(keys).flex_none()))
-                .into_any_element();
-        }
         // Two words have to fit next to five other cards.
         card.flex_col()
             .items_start()
@@ -235,30 +161,6 @@ impl MainWindow {
             )
             .into_any_element()
     }
-
-    /// The page of an area that only starts things.
-    pub(super) fn starts(
-        &self,
-        area: Area,
-        colors: Colors,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Vec<Div> {
-        let settings = self.hub.read(cx).settings.clone();
-        let all = of_area(area).into_iter();
-        let all: Vec<_> = all.filter(|one| one.is_on(&settings)).collect();
-        let mut rows = Vec::new();
-        for some in all.chunks(COLUMNS) {
-            let cards = some
-                .iter()
-                .map(|one| self.start_card(one.clone(), true, colors, cx))
-                .collect::<Vec<_>>();
-            let missing = COLUMNS - cards.len();
-            let row = div().flex().gap(px(12.0)).pb(px(12.0)).children(cards);
-            rows.push(row.children((0..missing).map(|_| div().flex_1())));
-        }
-        rows
-    }
 }
 
 /// The tools of an area. It is there as long as one of them is on.
@@ -273,11 +175,7 @@ pub fn tools_of(area: Area) -> &'static [Switch] {
             Switch::ChangeText,
             Switch::PasswordMaker,
         ],
-        Area::Files => &[
-            Switch::ConvertPictures,
-            Switch::RenameFiles,
-            Switch::FileCheck,
-        ],
+        Area::Files => &[Switch::ConvertPictures, Switch::RenameFiles],
         Area::Windows => &[Switch::SnapWindows],
         Area::System => &[
             Switch::SystemMonitor,

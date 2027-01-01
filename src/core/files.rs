@@ -303,19 +303,25 @@ pub fn save_new(
     Ok(path)
 }
 
+/// `name`, or `name 2`, `name 3` and so on.
+pub(super) fn numbered(name: &str, number: usize, extension: &str) -> String {
+    match number {
+        1 => format!("{name}.{extension}"),
+        number => format!("{name} {number}.{extension}"),
+    }
+}
+
+/// How many of these names are tried.
+pub(super) const NUMBERS: std::ops::Range<usize> = 1..10_000;
+
 /// Creates `name`, or `name 2`, `name 3` and so on.
 pub(super) fn create_new(
     folder: &Path,
     name: &str,
     extension: &str,
 ) -> Result<(PathBuf, File), String> {
-    for number in 1..10_000 {
-        let name = if number == 1 {
-            format!("{name}.{extension}")
-        } else {
-            format!("{name} {number}.{extension}")
-        };
-        let path = folder.join(name);
+    for number in NUMBERS {
+        let path = folder.join(numbered(name, number, extension));
         match OpenOptions::new().write(true).create_new(true).open(&path) {
             Ok(file) => return Ok((path, file)),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}

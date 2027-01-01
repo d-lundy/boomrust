@@ -118,11 +118,8 @@ pub const GRID: &str = "Grid";
 pub const STEP: &str = "Step";
 /// The window that checks a file.
 pub const CHECK: &str = "Check";
-pub const RENAME: &str = "Rename";
 /// What Return copies, without a field. Return on a button presses that.
 pub const COPY_BOX: &str = "CopyBox";
-/// The window that converts pictures.
-pub const CONVERT: &str = "Convert";
 /// The quick search.
 pub const QUICK: &str = "Quick";
 /// The window with saved texts, and a field with several lines. That one is also `TYPING`.
@@ -296,6 +293,8 @@ pub fn bind(cx: &mut App) {
     // button presses that.
     bindings.push(KeyBinding::new(native("cmd-k"), FindAnything, Some(MAIN)));
     bindings.push(KeyBinding::new(native("cmd-,"), OpenSettings, Some(MAIN)));
+    bindings.push(KeyBinding::new(native("cmd-o"), AddImage, Some(MAIN)));
+    bindings.push(KeyBinding::new(native("cmd-s"), Save, Some(MAIN)));
     for (at, key) in AREA_KEYS.into_iter().enumerate() {
         bindings.push(KeyBinding::new(native(key), GoTo(at), Some(MAIN)));
     }
@@ -321,16 +320,12 @@ pub fn bind(cx: &mut App) {
     }
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(HISTORY)));
     bindings.push(KeyBinding::new("escape", GoBack, Some(STEP)));
-    bindings.push(KeyBinding::new("escape", CloseWindow, Some(CONVERT)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(CHECK)));
     bindings.push(KeyBinding::new(native("cmd-o"), AddImage, Some(CHECK)));
-    bindings.push(KeyBinding::new("escape", CloseWindow, Some(RENAME)));
     for key in ["enter", "cmd-c"] {
         bindings.push(KeyBinding::new(native(key), CopyMarked, Some(COPY_BOX)));
     }
-    bindings.push(KeyBinding::new(native("cmd-o"), AddImage, Some(RENAME)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(QUICK)));
-    bindings.push(KeyBinding::new(native("cmd-o"), AddImage, Some(CONVERT)));
     bindings.push(KeyBinding::new("escape", GoBack, Some(SNIPPETS)));
     bindings.push(KeyBinding::new(native("cmd-n"), NewSnippet, Some(SNIPPETS)));
     bindings.push(KeyBinding::new(native("cmd-s"), Save, Some(SNIPPETS)));
@@ -343,7 +338,6 @@ pub fn bind(cx: &mut App) {
             KeyBinding::new(native(key), Redo, context)
         });
     }
-    bindings.push(KeyBinding::new(native("cmd-s"), Save, Some(CONVERT)));
     macro_rules! searching {
         ($($key:literal => $action:expr,)*) => {
             $(bindings.push(KeyBinding::new(native($key), $action, Some(SEARCH)));)*

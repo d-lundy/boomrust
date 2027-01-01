@@ -92,6 +92,7 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **The small window of the clipboard history stays** for the shortcut. It opens over what somebody is doing, and is gone after one key.
 - **The comparison is our own code,** about 100 lines after a published algorithm, instead of a library. It stops after 2,000 different lines, because time and memory grow with their square, and the window says then that most of the texts is different.
 - **Change Text and Text Snippets read the clipboard on another thread.** The program that copied can hang. On Wayland it can also be the window itself, after copying from its search field, and it can't answer while it waits. Not on a Mac, where macOS has the text already.
+- **The area Files says what will happen before it happens.** Both pages have the same table with the old and the new name, so who knows one knows the other. Each keeps its own list, because pictures to convert are rarely the files to rename.
 - **Converting never replaces a file.** So nothing can be lost, and there is no question to answer.
 - **WebP is written without loss.** The library for smaller WebP files is written in C, and JPEG is there for small photos.
 - **The port finder asks the system itself.** Programs such as `lsof` are slower, write differently on each system, and are missing on some.
