@@ -191,7 +191,8 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 - A see-through window covers each display, and all of them show the same drawing. On a Mac the menu bar stays free, on Windows the
   taskbar and on Linux the panels.
 - There are a pen, arrows, lines, rectangles and numbers that count up, in six colors and three widths. The last one can be taken back,
-  and all of it can be cleared.
+  and all of it can be cleared. The bar names its tools and has four colors. Two more, the widths and a button that moves the bar to
+  the other edge are behind **More**.
 - Esc and a button on each display end it. A window that doesn't answer is ended after 1.5 seconds. It also ends with boomrust itself,
   when the displays change, and before boomrust opens any other window or message.
 - Captures and recordings show what is drawn. Nothing of it is kept.
