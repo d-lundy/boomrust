@@ -3,66 +3,36 @@
 use std::time::{Duration, SystemTime};
 
 use gpui::{
-    AnyElement, App, Context, Div, FontWeight, ObjectFit, Role, SharedString, Window, div,
-    prelude::*, px, relative,
+    AnyElement, Context, Div, FontWeight, ObjectFit, Role, SharedString, Window, div, prelude::*,
+    px, relative,
 };
 
-use super::{Area, MainWindow, captures::preview, starts::of_home};
+use super::{
+    Area, MainWindow,
+    captures::preview,
+    running::{GAP, LEAST, Runs, card, top},
+    starts::of_home,
+};
 use crate::{
     core::{
-        awake::{self, Length},
         history::{Entry, Source, ago},
         message::FromWindow,
         monitor::percent,
-        recording::time_text,
         request::Request,
         settings::{Change, Switch},
         shortcut::Then,
-        timer::{self, Span},
         vault::Key,
     },
     ui::{
-        controls::{
-            CARD_CORNER, Choice, Colors, Look, SMALL, Urgency, button, choices, heading, message,
-            pressable, words,
-        },
+        controls::{Colors, Look, SMALL, Urgency, button, message, pressable, words},
         history, icons,
     },
 };
 
-/// Between two cards.
-const GAP: f32 = 12.0;
 /// Of a picture of a capture.
 const PICTURE: f32 = 80.0;
 const CAPTURES: usize = 4;
 const COPIES: usize = 5;
-/// The cards at the bottom go below each other if they can't be this wide.
-const LEAST: f32 = 200.0;
-
-fn card(colors: Colors) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .flex_1()
-        .min_w_0()
-        .p(px(12.0))
-        .gap(px(8.0))
-        .rounded(px(CARD_CORNER))
-        .border_1()
-        .border_color(colors.line)
-        .bg(colors.raised)
-}
-
-/// The name of a card, and what is at its end.
-fn top(name: &'static str, end: impl IntoElement) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .justify_between()
-        .gap(px(8.0))
-        .child(heading(name))
-        .child(end)
-}
 
 /// A card that has nothing yet.
 fn empty(text: &'static str, colors: Colors) -> Div {
@@ -79,7 +49,7 @@ fn empty(text: &'static str, colors: Colors) -> Div {
 }
 
 impl MainWindow {
-    fn now(&self, cx: &Context<Self>) -> SystemTime {
+    pub(super) fn now(&self, cx: &Context<Self>) -> SystemTime {
         SystemTime::UNIX_EPOCH + Duration::from_secs(self.hub.read(cx).outside.now())
     }
 
@@ -92,7 +62,7 @@ impl MainWindow {
         let hub = self.hub.read(cx);
         let (settings, running) = (hub.settings.clone(), hub.running);
         let looks = settings.is_on(Switch::SystemMonitor);
-        let runs = running.awake.is_some() || running.timer.is_some();
+        let runs = running.timer.is_some();
         self.follow_clock(looks || runs, looks, cx);
 
         let cards = of_home().into_iter().filter(|one| one.is_on(&settings));
@@ -110,8 +80,12 @@ impl MainWindow {
                 .children(copies),
         );
         let running = [
-            settings.keep_awake.then(|| self.awake(colors, cx)),
-            settings.timer.then(|| self.timer(colors, cx)),
+            settings
+                .keep_awake
+                .then(|| self.runs_card(Runs::Awake, colors, cx)),
+            settings
+                .timer
+                .then(|| self.runs_card(Runs::Timer, colors, cx)),
             looks.then(|| self.load(colors, cx)),
         ];
         let running = running.into_iter().flatten();
@@ -330,101 +304,6 @@ impl MainWindow {
                 cx.notify();
             }))
             .into_any_element()
-    }
-
-    /// Keep Awake: what it does now, and for how long it should.
-    pub(super) fn awake(&self, colors: Colors, cx: &mut Context<Self>) -> Div {
-        let hub = self.hub.read(cx);
-        let running = hub.running.awake;
-        let local = hub.outside.local_time();
-        let state = running.map(|awake| awake.state(self.now(cx), local));
-        // What runs until a time of day shows that time, also if Settings has another one by now.
-        let clock = match running.map(|awake| awake.length) {
-            Some(Length::Until(clock)) => clock,
-            _ => hub.settings.awake_until,
-        };
-        let mut lengths = vec![
-            (Length::Hour, "1 hour".to_owned()),
-            (Length::Until(clock), clock.to_string()),
-            (Length::UntilStopped, "Always".into()),
-        ];
-        if running.is_some_and(|awake| awake.length == Length::TwoHours) {
-            lengths.insert(1, (Length::TwoHours, "2 hours".into()));
-        }
-        let lengths = lengths.into_iter().map(|(length, label)| {
-            let name = match length {
-                Length::Until(_) => format!("Until {label}"),
-                Length::UntilStopped => "Until I stop it".into(),
-                _ => format!("For {label}"),
-            };
-            let is_on = running.is_some_and(|awake| awake.length == length);
-            let wish = Request::Awake(awake::Wish::Start(length));
-            Choice::new(label, name, is_on, self.asks(wish))
-        });
-        let off = self.asks(Request::Awake(awake::Wish::Stop));
-        let off = Choice::new("Off", "Keep awake: off", running.is_none(), off);
-        let all = std::iter::once(off).chain(lengths).collect();
-        Self::running(
-            "Keep awake",
-            state,
-            choices("Keep awake for", all, colors),
-            colors,
-        )
-    }
-
-    pub(super) fn timer(&self, colors: Colors, cx: &mut Context<Self>) -> Div {
-        let running = self.hub.read(cx).running.timer;
-        let state = running.map(|timer| format!("{} left", time_text(timer.left(self.now(cx)))));
-        let mut spans = Span::FEW.to_vec();
-        if let Some(timer) = running
-            && !spans.contains(&timer.span)
-        {
-            spans.push(timer.span);
-        }
-        let spans = spans.into_iter().map(|span| {
-            let is_on = running.is_some_and(|timer| timer.span == span);
-            let wish = Request::Timer(timer::Wish::Start(span));
-            Choice::new(
-                span.short(),
-                format!("Timer: {span}"),
-                is_on,
-                self.asks(wish),
-            )
-        });
-        let off = self.asks(Request::Timer(timer::Wish::Stop));
-        let off = Choice::new("Off", "Timer: off", running.is_none(), off);
-        let all = std::iter::once(off).chain(spans).collect();
-        Self::running("Timer", state, choices("Timer for", all, colors), colors)
-    }
-
-    /// The menu bar process does it, and says what runs then.
-    fn asks(&self, request: Request) -> impl Fn(&(), &mut Window, &mut App) + 'static {
-        let hub = self.hub.clone();
-        move |(), _, cx| {
-            let outside = &hub.read(cx).outside;
-            outside.send(FromWindow::Now(request.clone()));
-        }
-    }
-
-    fn running(
-        name: &'static str,
-        state: Option<String>,
-        choices: impl IntoElement,
-        colors: Colors,
-    ) -> Div {
-        let color = if state.is_some() {
-            colors.focus
-        } else {
-            colors.quiet
-        };
-        let state = state.unwrap_or_else(|| "Off".into());
-        let state = words(format!("{name} now"), state)
-            .truncate()
-            .text_color(color);
-        card(colors)
-            .min_w(px(LEAST))
-            .child(top(name, state))
-            .child(div().flex().child(choices))
     }
 
     /// How busy the computer is. More is in its area.

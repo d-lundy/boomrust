@@ -44,6 +44,10 @@ impl Span {
             .then_some(Self(seconds))
     }
 
+    pub fn time(self) -> Duration {
+        Duration::from_secs(self.0.into())
+    }
+
     fn parts(self) -> [(u32, &'static str); 3] {
         [
             (self.0 / 3600, "hour"),

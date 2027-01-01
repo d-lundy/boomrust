@@ -4,10 +4,7 @@ use gpui::{Modifiers, TestAppContext, VisualTestContext};
 
 use super::*;
 use crate::{
-    core::{
-        settings::Change,
-        shortcut::{Purpose, Then},
-    },
+    core::{settings::Change, shortcut::Then},
     ui::{
         keys::bind,
         outside::Outside,
@@ -104,9 +101,6 @@ fn cards_have_the_keys_of_their_tool() {
             let tool = one.request.tool();
             if let Some(purpose) = one.purpose {
                 assert_eq!(Some(purpose.tool()), tool, "{}", one.name);
-            }
-            if area != Area::Home && one.request == Request::Ports {
-                assert_eq!(one.purpose, Some(Purpose::Ports));
             }
         }
     }
@@ -445,7 +439,361 @@ mod home {
         assert!(wait(cx) > 2);
         click(cx, "Load");
         hub.read_with(cx, |hub, _| assert_eq!(hub.area, Area::System));
+        click(cx, "Captures");
         let before = LOOKS.get();
         assert_eq!(wait(cx), before);
+    }
+}
+
+mod system {
+    use std::{cell::Cell, sync::OnceLock, thread::available_parallelism, time::Instant};
+
+    use super::*;
+    use crate::{
+        core::{
+            awake::{self, Length},
+            monitor::{Part, Process},
+            ports::Open,
+            timer,
+        },
+        ui::main_window::system::{BETWEEN, LOOKS, port_name},
+    };
+
+    thread_local! {
+        static LOOK: Cell<u64> = const { Cell::new(0) };
+        static ONLY_SYSTEM: Cell<bool> = const { Cell::new(false) };
+    }
+
+    const TOOLS: [Switch; 4] = [
+        Switch::SystemMonitor,
+        Switch::PortFinder,
+        Switch::KeepAwake,
+        Switch::Timer,
+    ];
+    const END: &str = if cfg!(target_os = "macos") {
+        "cmd-backspace"
+    } else {
+        "ctrl-backspace"
+    };
+
+    /// Each look is a second after the last one, and half of the computer was busy.
+    fn made_up() -> Result<Counters, String> {
+        static START: OnceLock<Instant> = OnceLock::new();
+        let look = LOOK.replace(LOOK.get() + 1);
+        let cores = available_parallelism().map_or(1, usize::from) as u64;
+        let one = |number: u32, name: &str, busy, memory| Process {
+            number,
+            name: name.into(),
+            busy: Duration::from_millis(look * busy * cores),
+            memory,
+        };
+        let mut processes = vec![one(3, "Services", 2, 1 << 20)];
+        if !ONLY_SYSTEM.get() {
+            processes.push(one(1, "Browser", 100, 3 << 30));
+            processes.push(one(2, "Compiler", 300, 1 << 30));
+        }
+        processes.push(one(4, "boomrust", 1, 1 << 21));
+        let long = "a very long name ".repeat(20);
+        processes.extend((5..60).map(|number| one(number, &format!("{long}{number}"), 1, 1 << 20)));
+        Ok(Counters {
+            time: *START.get_or_init(Instant::now) + Duration::from_secs(look),
+            busy: look * 50,
+            all: look * 100,
+            memory: Part {
+                used: 8 << 30,
+                all: 16 << 30,
+            },
+            disk: Part {
+                used: 250_000_000_000,
+                all: 1_000_000_000_000,
+            },
+            received: look * 2_500_000,
+            sent: look * 40_000,
+            processes,
+        })
+    }
+
+    fn port(port: u16, number: u32, name: &str) -> Open {
+        Open {
+            port,
+            process: Some((number, name.into())),
+            is_public: port < 5000,
+        }
+    }
+
+    fn some_ports() -> Vec<Open> {
+        let other = Open {
+            process: None,
+            ..port(22, 0, "")
+        };
+        vec![
+            other,
+            port(3000, 7, "node"),
+            port(3001, 7, "node"),
+            port(5432, 9, "postgres"),
+        ]
+    }
+
+    /// As the menu opens it.
+    fn open_at<'a>(wish: Request, tools: &[Switch], cx: &'a mut TestAppContext) -> Opened<'a> {
+        LOOK.set(0);
+        ONLY_SYSTEM.set(false);
+        let (hub, outside, cx) = open(tools, cx);
+        *outside.counters.borrow_mut() = made_up;
+        *outside.ports.borrow_mut() = some_ports();
+        let news = News::Message(ToWindow::Show(wish));
+        hub.update(cx, |hub, cx| hub.hear(news, cx));
+        cx.run_until_parked();
+        hub.read_with(cx, |hub, _| assert_eq!(hub.area, Area::System));
+        (hub, outside, cx)
+    }
+
+    fn wait(cx: &mut VisualTestContext, time: Duration) {
+        cx.executor().advance_clock(time);
+        cx.run_until_parked();
+    }
+
+    fn sees(cx: &mut VisualTestContext, text: &str) -> bool {
+        let name: &'static str = crate::ui::controls::text_name(text).leak();
+        cx.debug_bounds(name).is_some()
+    }
+
+    #[gpui::test]
+    fn it_shows_what_the_computer_does(cx: &mut TestAppContext) {
+        let (hub, outside, cx) = open_at(Request::Monitor, &TOOLS, cx);
+        // One look alone says nothing.
+        assert!(sees(cx, "Looking…"));
+        for _ in 0..3 {
+            wait(cx, Duration::from_secs(1));
+        }
+        let window = px(HEIGHT);
+        for name in ["gauge Processor", "gauge Network", "End Program…", "Other…"] {
+            let bounds = cx.debug_bounds(name);
+            assert!(bounds.is_none_or(|at| at.bottom() < window), "{name}");
+        }
+        // The first one works most, and then the one that needs most memory.
+        click(cx, "row 0");
+        keys(cx, END);
+        assert_eq!(cx.pending_prompt().unwrap().0, "End Compiler?");
+        cx.simulate_prompt_answer("Cancel");
+        cx.run_until_parked();
+        click(cx, "Most memory first");
+        click(cx, "row 0");
+        keys(cx, END);
+        assert_eq!(cx.pending_prompt().unwrap().0, "End Browser?");
+        cx.simulate_prompt_answer("Cancel");
+        cx.run_until_parked();
+        assert!(outside.ended_all.borrow().is_empty());
+        check_controls(cx, 13);
+
+        // A problem is said, and goes away again.
+        *outside.counters.borrow_mut() = || Err("Nobody knows.".into());
+        wait(cx, Duration::from_secs(2));
+        assert!(sees(cx, "Nobody knows."));
+        *outside.counters.borrow_mut() = made_up;
+        wait(cx, Duration::from_secs(2));
+        assert!(!sees(cx, "Nobody knows."));
+
+        // It looks every two seconds, and only as long as somebody can see it.
+        let before = LOOK.get();
+        for _ in 0..20 {
+            wait(cx, Duration::from_secs(1));
+        }
+        assert_eq!(LOOK.get(), before + 10);
+        click(cx, "Captures");
+        let before = LOOK.get();
+        for _ in 0..5 {
+            wait(cx, Duration::from_secs(1));
+        }
+        assert!(LOOK.get() <= before + 1);
+        hub.read_with(cx, |hub, _| assert_eq!(hub.area, Area::Captures));
+    }
+
+    #[gpui::test]
+    fn a_program_is_found_and_ended(cx: &mut TestAppContext) {
+        let (_, outside, cx) = open_at(Request::Monitor, &TOOLS, cx);
+        for _ in 0..3 {
+            wait(cx, Duration::from_secs(1));
+        }
+        // The keyboard is in the field already.
+        cx.simulate_input("brow");
+        assert!(cx.debug_bounds("row 1").is_none());
+        keys(cx, END);
+        cx.simulate_prompt_answer("End");
+        cx.run_until_parked();
+        let asked = ("Browser".to_owned(), false);
+        assert_eq!(outside.ended_all.borrow()[0], asked);
+        assert!(sees(cx, "Ending Browser…"));
+        for _ in 0..LOOKS {
+            wait(cx, BETWEEN);
+        }
+        if cfg!(windows) {
+            assert!(cx.debug_bounds("End at Once").is_none());
+        } else {
+            assert!(sees(cx, "Browser was asked to end, but it still runs."));
+            ONLY_SYSTEM.set(true);
+            click(cx, "End at Once");
+            let at_once = ("Browser".to_owned(), true);
+            assert_eq!(*outside.ended_all.borrow(), [asked, at_once]);
+            assert!(sees(cx, "Browser has ended"));
+        }
+        // boomrust itself is ended in its menu.
+        keys(cx, "backspace backspace backspace backspace");
+        cx.simulate_input("boomrust");
+        keys(cx, END);
+        assert!(!cx.has_pending_prompt());
+        assert!(sees(cx, "To end boomrust, choose Quit in its menu."));
+        cx.simulate_input("nothing");
+        assert!(sees(cx, "Nothing here has this name."));
+    }
+
+    #[gpui::test]
+    fn an_address_is_found_and_copied(cx: &mut TestAppContext) {
+        let (_, outside, cx) = open_at(Request::Ports, &TOOLS, cx);
+        // Nothing is chosen yet.
+        keys(cx, "enter");
+        assert!(outside.copied_text.borrow().is_empty());
+        cx.simulate_input("node");
+        assert!(cx.debug_bounds("row 1").is_some() && cx.debug_bounds("row 2").is_none());
+        keys(cx, "down down down up down enter");
+        assert_eq!(*outside.copied_text.borrow(), ["localhost:3001"]);
+        assert!(sees(cx, "Copied localhost:3001"));
+        check_controls(cx, 12);
+        *outside.fails.borrow_mut() = true;
+        keys(cx, "enter");
+        assert!(sees(cx, "This could not be copied. it is only a test"));
+        // The search of the whole window still opens from here.
+        outside.sent.borrow_mut().clear();
+        keys(cx, "cmd-,");
+        assert_eq!(*outside.sent.borrow(), [FromWindow::Now(Request::Settings)]);
+    }
+
+    #[gpui::test]
+    fn who_has_a_port_is_ended_after_a_question(cx: &mut TestAppContext) {
+        let (_, outside, cx) = open_at(Request::Ports, &TOOLS, cx);
+        // Nobody knows whose the first one is.
+        keys(cx, "down");
+        keys(cx, END);
+        assert!(!cx.has_pending_prompt());
+        assert!(sees(cx, "This one can only be ended by who started it."));
+        cx.simulate_input("3000");
+        keys(cx, END);
+        let (title, text) = cx.pending_prompt().unwrap();
+        assert_eq!(title, "End node?");
+        assert!(text.contains("the ports 3000 and 3001"), "{text}");
+        cx.simulate_prompt_answer("Cancel");
+        cx.run_until_parked();
+        assert!(outside.ended.borrow().is_empty());
+        keys(cx, END);
+        cx.simulate_prompt_answer("End");
+        cx.run_until_parked();
+        assert_eq!(*outside.ended.borrow(), [port(3000, 7, "node")]);
+        assert!(sees(cx, "node has ended"));
+
+        // What does not end is said, and why it could not.
+        *outside.stays.borrow_mut() = true;
+        for _ in 0..4 {
+            keys(cx, "backspace");
+        }
+        cx.simulate_input("postgres");
+        keys(cx, END);
+        cx.simulate_prompt_answer("End");
+        for _ in 0..LOOKS {
+            wait(cx, BETWEEN);
+        }
+        if !cfg!(windows) {
+            assert!(sees(cx, "postgres was asked to end, but it still runs."));
+            click(cx, "End at Once");
+            assert!(sees(cx, "postgres has ended"));
+        }
+        *outside.ports.borrow_mut() = some_ports();
+        click(cx, "Programs");
+        click(cx, "Open ports");
+        keys(cx, "down down");
+        *outside.fails.borrow_mut() = true;
+        keys(cx, END);
+        cx.simulate_prompt_answer("End");
+        cx.run_until_parked();
+        assert!(sees(cx, "postgres could not be ended. it is only a test"));
+    }
+
+    #[gpui::test]
+    fn a_long_list_can_be_reached(cx: &mut TestAppContext) {
+        let (_, outside, cx) = open_at(Request::Ports, &TOOLS, cx);
+        let long = "a very long name ".repeat(20);
+        *outside.ports.borrow_mut() = (1..60).map(|number| port(number, 1, &long)).collect();
+        click(cx, "Programs");
+        click(cx, "Open ports");
+        for size in [(WIDTH, HEIGHT), LEAST] {
+            cx.simulate_resize(gpui::size(px(size.0), px(size.1)));
+            for _ in 0..70 {
+                keys(cx, "down");
+            }
+            let list = cx.debug_bounds("rows").unwrap();
+            let row = cx.debug_bounds("row 58").unwrap();
+            assert!(
+                row.bottom() <= list.bottom() && row.right() <= list.right(),
+                "{row:?} {list:?}"
+            );
+            assert!(list.size.height > px(64.0), "{list:?}");
+            let end = cx.debug_bounds("Other time for the timer").unwrap();
+            assert!(end.bottom() < px(size.1) && end.right() < px(size.0));
+            for _ in 0..70 {
+                keys(cx, "up");
+            }
+        }
+    }
+
+    #[gpui::test]
+    fn any_time_can_be_typed(cx: &mut TestAppContext) {
+        let (hub, outside, cx) = open_at(Request::Monitor, &TOOLS, cx);
+        outside.sent.borrow_mut().clear();
+        click(cx, "Other time for the timer");
+        check_controls(cx, 14);
+        cx.simulate_input("soon");
+        keys(cx, "enter");
+        assert!(sees(cx, "Type a time such as 45 min, or 1h30m."));
+        assert!(outside.sent.borrow().is_empty());
+        keys(cx, "backspace backspace backspace backspace");
+        assert!(!sees(cx, "Type a time such as 45 min, or 1h30m."));
+        cx.simulate_input("1h30m");
+        keys(cx, "enter");
+        let wish = timer::Wish::Start("1h30m".parse().unwrap());
+        assert_eq!(outside.sent.take(), [FromWindow::Now(Request::Timer(wish))]);
+        assert!(cx.debug_bounds("Start").is_none());
+
+        // Escape leaves it as it was.
+        click(cx, "Other time to keep awake");
+        keys(cx, "escape");
+        assert!(cx.debug_bounds("Start").is_none());
+        assert_eq!(cx.windows().len(), 1);
+        click(cx, "Other time to keep awake");
+        cx.simulate_input("20:15");
+        click(cx, "Start");
+        let clock = "20:15".parse().unwrap();
+        let wish = awake::Wish::Start(Length::Until(clock));
+        let sent = outside.sent.take();
+        assert_eq!(sent.last(), Some(&FromWindow::Now(Request::Awake(wish))));
+        // It is offered the next time as well.
+        hub.read_with(cx, |hub, _| assert_eq!(hub.settings.awake_until, clock));
+        assert!(cx.debug_bounds("Until 20:15").is_some());
+    }
+
+    #[gpui::test]
+    fn only_what_is_on_is_there(cx: &mut TestAppContext) {
+        let (_, _, cx) = open_at(Request::Ports, &[Switch::PortFinder], cx);
+        wait(cx, Duration::from_secs(5));
+        assert_eq!(LOOK.get(), 0, "the system monitor is off");
+        for name in ["gauge Processor", "Programs", "Keep awake for", "Timer for"] {
+            assert!(cx.debug_bounds(name).is_none(), "{name}");
+        }
+        assert!(cx.debug_bounds("row 3").is_some());
+    }
+
+    #[test]
+    fn a_screen_reader_hears_everything() {
+        let web = |number| port_name(&port(number, 1, "web"));
+        assert_eq!(web(80), "80, web, open to other computers");
+        assert_eq!(web(8080), "8080, web");
     }
 }

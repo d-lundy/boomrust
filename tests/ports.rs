@@ -6,7 +6,10 @@ use std::{
     process::{Command, Stdio},
 };
 
-use boomrust::{core::ports::Open, platform::ports};
+use boomrust::{
+    core::ports::Open,
+    platform::{ending::end_all, ports},
+};
 
 const LISTEN: &str = "listen";
 
@@ -62,25 +65,44 @@ fn main() {
     assert!(find(port).is_empty(), "a closed port is gone");
     println!("ok: open ports are found, with their program");
 
-    let mut child = Command::new(&program)
-        .arg(LISTEN)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let start = || {
+        let mut command = Command::new(&program);
+        let command = command.arg(LISTEN).stdin(Stdio::piped());
+        command.stdout(Stdio::piped()).spawn().unwrap()
+    };
+    let mut child = start();
     let mut line = String::new();
     let mut said = BufReader::new(child.stdout.take().unwrap());
     said.read_line(&mut line).unwrap();
     let open = find(line.trim().parse().unwrap()).remove(0);
-    assert_eq!(open.process, Some((child.id(), name)));
+    assert_eq!(open.process, Some((child.id(), name.clone())));
     let other = Open {
         port: open.port ^ 1,
         ..open.clone()
     };
-    assert!(ports::end(&other).is_err(), "only who has this very port");
+    assert!(
+        ports::end(&other, false).is_err(),
+        "only who has this very port"
+    );
     assert!(child.try_wait().unwrap().is_none());
-    ports::end(&open).unwrap();
+    ports::end(&open, false).unwrap();
     assert!(!child.wait().unwrap().success());
-    assert!(ports::end(&open).is_err(), "it is already gone");
+    assert!(ports::end(&open, false).is_err(), "it is already gone");
     println!("ok: a program is ended, and only the right one");
+
+    // All with this name, but not this one.
+    for at_once in [false, true] {
+        let mut children = [start(), start()];
+        for child in &mut children {
+            // It has its name as soon as it says something.
+            let mut said = BufReader::new(child.stdout.take().unwrap());
+            said.read_line(&mut String::new()).unwrap();
+        }
+        end_all(&name, at_once).unwrap();
+        for mut child in children {
+            assert!(!child.wait().unwrap().success());
+        }
+    }
+    assert!(end_all("no program has this name", false).is_err());
+    println!("ok: a program that runs several times is ended");
 }

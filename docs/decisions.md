@@ -23,6 +23,10 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
   next window of the app would bring it back, and Wayland can't hide windows. So it closes, and opens again in the same place
   with the same area when the tray process says that nothing is open any more. That takes a fifth of a second.
 - **Only what looks at the screen sends it away.** Searching or converting pictures leaves it where it is.
+- **Ending a program belongs to the list of programs.** At first the system monitor only showed them. But who finds the one that hangs
+  wants to end it, and the ports next to it could do that already. It asks first, and never forces a program before it was asked to end.
+- **All copies of a program end together.** The list shows them as one line, and most programs start some of their own.
+- **In System the keyboard is in the search, also after a click in the list.** So the arrow keys, typing and `Return` always work.
 - **Home offers the clipboard history, but does not turn it on.** It is the only part of Home that remembers something, so the user has to
   want it. The text next to the button says what happens with it.
 - **Captures lists what boomrust saved, and is on at first.** It keeps only where the files are and when they were saved, in a file next to

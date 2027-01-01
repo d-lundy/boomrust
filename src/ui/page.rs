@@ -2,8 +2,8 @@
 //! stays at the bottom.
 
 use gpui::{
-    AnyElement, Context, Div, FocusHandle, FontWeight, Pixels, Role, ScrollHandle, Window, div,
-    point, prelude::*, px,
+    AnyElement, App, Context, Div, FocusHandle, FontWeight, Pixels, Role, ScrollHandle, Window,
+    div, point, prelude::*, px,
 };
 
 use super::{
@@ -173,6 +173,11 @@ impl Page {
         let content = px(TOP) + (last.bottom() - first.top()) + px(self.below);
         let around = window.viewport_size().height - self.scroll.bounds().size.height;
         Some((around + content).ceil())
+    }
+
+    /// For when what had it is gone.
+    pub fn take_focus(&self, window: &mut Window, cx: &mut App) {
+        window.focus(&self.focus, cx);
     }
 
     /// Another page starts at its top.

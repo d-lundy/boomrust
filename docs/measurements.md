@@ -130,6 +130,10 @@ Quick search, measured on 2026-12-27 on the same Mac: reading the names of 91 pr
 
 The system monitor, measured on 2026-12-27 on the same Mac: one look takes 1.3 ms. Its open window needed 0.04 s of processor time in 30 seconds, which is 0.1% of one core, and 22 MB. The menu bar process needed 12.6 to 13.0 MB, against 12.6 to 13.3 before, with all tools on and with none (3 starts each).
 
+System in the main window, measured on 2027-01-01 with a debug build on a Mac with 14 cores: the window needs 43 MB between two looks. While it draws, macOS
+counts 200 MB more for the graphics card, and takes them back as soon as nothing has been drawn for about a second. So the page only
+draws when it has something new: every two seconds, or every second while a timer runs. An empty Home needs 33 MB.
+
 Text snippets, measured on 2026-12-27 on the same Mac: the menu bar process needed 12.7 to 13.1 MB, against 13.0 to 13.3 before, with all tools on and with none (3 starts each).
 
 The port finder, measured on 2026-12-27 on the same Mac: the menu bar process needed 12.8 to 13.0 MB before and after, with all tools on and with none (3 starts each). Reading the list took 2 ms with 70 open ports. The window needs 29 MB.

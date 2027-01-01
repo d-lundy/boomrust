@@ -335,35 +335,41 @@ Write the month as a name or the whole date as `2027-12-24`.
 ## System Monitor
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/monitor-dark.webp">
-  <img src="images/monitor-light.webp" width="420" alt="How busy processor, memory, disk and network are, and the programs that use most">
+  <source media="(prefers-color-scheme: dark)" srcset="images/system-dark.webp">
+  <img src="images/system-light.webp" width="640" alt="System: cards for processor, memory, disk and network, a list of programs, and Keep Awake and the timer with their choices">
 </picture>
 
-The computer is slow, or its fan is loud? **System Monitor** in the menu shows how much of the processor, the memory, the disk and
-the network is in use, with the last two minutes, and which programs use most. boomrust looks every two seconds, and only while the
-window is open.
+The computer is slow, or its fan is loud? Open **System** in the main window, or choose **System Monitor** in the menu. It shows how much
+of the processor, the memory, the disk and the network is in use, with the last two minutes, and which programs use most. Click
+**Memory** or **Processor** above the list to bring the largest to the top. boomrust looks every two seconds, and only while you see it.
+
+A program hangs? Click it and choose **End Program…**. boomrust asks first. If the program doesn't end by itself, **End at Once** ends
+it, and what it has not saved is lost. On Windows, programs always end at once.
 
 ## Port Finder
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/ports-dark.webp">
-  <img src="images/ports-light.webp" width="420" alt="A list of open ports with their programs">
+  <img src="images/ports-light.webp" width="640" alt="The list of open ports in System, with their programs">
 </picture>
 
-Is port 3000 already in use? Choose **Open Ports** in the menu and type `3000`. You see which program has it, and whether other
-computers can reach it. `Return` copies the address, such as `localhost:3000`. **End Program** ends the program, after a question.
+Is port 3000 already in use? Choose **Open ports** in **System**, or **Open Ports** in the menu, and type `3000`. You see which program
+has it, and whether other computers can reach it. `Return` or **Copy Address** copies the address, such as `localhost:3000`. **End
+Program…** ends the program, after a question.
 
 On a Mac you see only the programs that you started. Linux shows the others without a name.
 
 ## Keep Awake
 
-Keeps the computer awake for an hour, for two, until a time of day such as 18:00, or until you stop it. Settings has the time
-of day for the menu, and the command line takes any: `boomrust awake 21:30`. The menu shows how long it still takes.
+Keeps the computer awake for an hour, until a time of day such as 18:00, or until you stop it. Click what you want on **Home** or in
+**System**, and **Off** to stop it. **Other…** in **System** takes any time of day, such as `21:30`, or how long, such as `3 hours`. You
+see there how long it still takes. The menu and the command `boomrust awake 21:30` do the same.
 
 ## Timer
 
-Choose **Timer** in the menu, and for how long. For any other time, type `timer 25` in [Quick Search](#quick-search), or use the
-command line. The menu shows how long it still takes. When the time is up, you hear a sound, and a message stays until you close it.
+Click 5, 10 or 25 minutes on **Home** or in **System**, and **Off** to stop it. **Other…** in **System** takes any other time, such as
+`45 min` or `1h30m`. You see there what is left. The menu, the command line and `timer 25` in [Quick Search](#quick-search) start one too.
+When the time is up, you hear a sound, and a message stays until you close it.
 
 The timer doesn't keep the computer awake. If it is asleep at the end, the message comes when it wakes up. For a long timer, turn on
 [Keep Awake](#keep-awake) as well.

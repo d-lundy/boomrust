@@ -340,14 +340,14 @@ fn answer(request: Request) {
         Request::Timer(wish) => timer::answer(wish),
         Request::History => show_history(Source::Copied),
         Request::Change => show_tool("change"),
-        Request::Ports => show_tool("ports"),
+        Request::Ports => show_area(Request::Ports),
         Request::Check => show_tool("check"),
         Request::Rename => show_tool("rename"),
         Request::Password => show_tool("password"),
         Request::Convert => show_tool("convert"),
         Request::Search => show_tool("search"),
         Request::Snippets => show_tool("snippets"),
-        Request::Monitor => show_tool("monitor"),
+        Request::Monitor => show_area(Request::Monitor),
         Request::Draw => draw(),
         Request::Snap(place) => snap(place),
         Request::Recent => show_history(Source::Recent),
@@ -472,14 +472,14 @@ fn run_command_now(command: Command) {
         Command::AwakeUntil => awake::until(settings().awake_until),
         Command::History => show_history(Source::Copied),
         Command::ChangeText => show_tool("change"),
-        Command::Ports => show_tool("ports"),
+        Command::Ports => show_area(Request::Ports),
         Command::Check => show_tool("check"),
         Command::Rename => show_tool("rename"),
         Command::Password => show_tool("password"),
         Command::Convert => show_tool("convert"),
         Command::Search => show_tool("search"),
         Command::Snippets => show_tool("snippets"),
-        Command::Monitor => show_tool("monitor"),
+        Command::Monitor => show_area(Request::Monitor),
         Command::Draw => draw(),
         Command::Recent => show_history(Source::Recent),
         Command::Trim => trim(None),
@@ -831,11 +831,11 @@ fn capture_for(purpose: Purpose, token: Option<String>) {
         let Some(then) = settings.then_for(purpose) else {
             return match purpose {
                 Purpose::Change => show_tool("change"),
-                Purpose::Ports => show_tool("ports"),
+                Purpose::Ports => show_area(Request::Ports),
                 Purpose::Convert => show_tool("convert"),
                 Purpose::Search => show_tool("search"),
                 Purpose::Snippets => show_tool("snippets"),
-                Purpose::Monitor => show_tool("monitor"),
+                Purpose::Monitor => show_area(Request::Monitor),
                 Purpose::Draw => draw(),
                 _ => match purpose.place() {
                     Some(place) => snap(place),
@@ -910,14 +910,12 @@ fn open_window(kind: &'static str) -> Option<WindowLink> {
             | "history"
             | "recent"
             | "change"
-            | "ports"
             | "check"
             | "rename"
             | "password"
             | "convert"
             | "search"
             | "snippets"
-            | "monitor"
     );
     let open = with_app(|app| {
         let mut open = app.windows.iter().filter(|_| only_one);
@@ -1208,6 +1206,12 @@ fn show_tool(kind: &'static str) {
     if with_app(|app| matches!(app.capture, Capture::Selecting(_))) != Some(true) {
         open_window(kind);
     }
+}
+
+/// Opens the main window where this is done.
+fn show_area(request: Request) {
+    show_tool("main");
+    with_app(|app| app.tell_main(&ToWindow::Show(request)));
 }
 
 /// Opens a picture of the history in the editor. The new process reads the file, not this one.

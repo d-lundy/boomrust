@@ -64,8 +64,11 @@ pub trait Outside {
     /// The function that looks for programs. It runs on a thread of its own.
     fn programs(&self) -> fn() -> Vec<Program>;
     fn start_program(&self, program: &Program) -> Result<(), String>;
-    /// Ends the program, if it still has this port.
-    fn end_program(&self, open: &Open) -> Result<(), String>;
+    /// Ends the program, if it still has this port. Unless it has to be `at_once`, it can still save something,
+    /// where the system has a way for that.
+    fn end_program(&self, open: &Open, at_once: bool) -> Result<(), String>;
+    /// Ends all that runs under this name.
+    fn end_all(&self, name: &str, at_once: bool) -> Result<(), String>;
     fn copy_with_look(&self, text: &str, look: Option<&Look>) -> Result<(), String>;
     /// A whole picture that was copied or captured.
     fn kept_picture(&self, source: Source, key: &Key, id: u64) -> Option<Picture>;
@@ -207,8 +210,12 @@ impl Outside for Computer {
         platform::programs::start(program)
     }
 
-    fn end_program(&self, open: &Open) -> Result<(), String> {
-        platform::ports::end(open)
+    fn end_program(&self, open: &Open, at_once: bool) -> Result<(), String> {
+        platform::ports::end(open, at_once)
+    }
+
+    fn end_all(&self, name: &str, at_once: bool) -> Result<(), String> {
+        platform::ending::end_all(name, at_once)
     }
 
     fn copy_with_look(&self, text: &str, look: Option<&Look>) -> Result<(), String> {

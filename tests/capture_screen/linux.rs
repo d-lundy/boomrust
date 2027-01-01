@@ -911,11 +911,16 @@ fn windows(desktop: &Desktop, program: &Program) {
     sleep(Duration::from_secs(4));
     desktop.keep("6-main");
     tell_memory("main", program.helper("--window main").unwrap());
+    close_main(desktop, program);
+    println!("ok: a second start shows the window of the first");
+}
+
+fn close_main(desktop: &Desktop, program: &Program) {
     desktop.keys(&[CONTROL, W]);
     wait_until("the main window to close", || {
         program.helper("--window main").is_none()
     });
-    println!("ok: a second start shows the window of the first");
+    wait_until("the end of the window", || desktop.is_free());
 }
 
 /// From the moment the last key goes down, or the command starts. Looks again and again without a
@@ -1318,23 +1323,21 @@ fn port_finder(desktop: &Desktop, program: &Program) {
     let at = ports::list().unwrap().iter().position(mine);
     program.run(&["ports"]);
     wait_until("the window", || {
-        program.helper("--window ports").is_some() && has_window(desktop)
+        program.helper("--window main").is_some() && has_window(desktop)
     });
     sleep(Duration::from_secs(3));
-    for _ in 0..at.unwrap() {
+    // The first step chooses the first one.
+    for _ in 0..=at.unwrap() {
         desktop.keys(&[DOWN]);
     }
     sleep(Duration::from_millis(500));
     desktop.keep("5-ports");
     desktop.keys(&[ENTER]);
-    wait_until("the window to close", || {
-        program.helper("--window ports").is_none()
-    });
-    wait_until("the end of the window", || desktop.is_free());
     let address = format!("localhost:{port}");
     wait_until("the address", || {
         clipboard::text().is_some_and(|text| text == address)
     });
+    close_main(desktop, program);
     println!("ok: an open port is found");
 }
 
@@ -1395,15 +1398,11 @@ fn text_snippets(desktop: &Desktop, program: &Program) {
 fn system_monitor(desktop: &Desktop, program: &Program) {
     program.run(&["monitor"]);
     wait_until("the window", || {
-        program.helper("--window monitor").is_some() && has_window(desktop)
+        program.helper("--window main").is_some() && has_window(desktop)
     });
     sleep(Duration::from_secs(6));
     desktop.keep("5-monitor");
-    desktop.keys(&[ESCAPE]);
-    wait_until("the window to close", || {
-        program.helper("--window monitor").is_none()
-    });
-    wait_until("the end of the window", || desktop.is_free());
+    close_main(desktop, program);
     println!("ok: the system monitor opens and closes");
 }
 

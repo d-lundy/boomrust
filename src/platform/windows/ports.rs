@@ -4,7 +4,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, ERROR_INSUFFICIENT_BUFFER, HANDLE},
+        Foundation::{CloseHandle, ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_PARAMETER, HANDLE},
         NetworkManagement::IpHelper::{
             GetExtendedTcpTable, MIB_TCP6ROW_OWNER_PID, MIB_TCPROW_OWNER_PID,
             TCP_TABLE_OWNER_PID_LISTENER,
@@ -120,8 +120,8 @@ fn name(process: u32) -> Option<String> {
         .name()
 }
 
-/// Windows has no way to ask any program to end, so this one ends at once.
-pub fn end(open: &Open) -> Result<(), String> {
+/// Windows has no way to ask any program to end, so this one always ends at once.
+pub fn end(open: &Open, _: bool) -> Result<(), String> {
     const GONE: &str = "It no longer has this port.";
     let (number, _) = open.process.as_ref().ok_or(GONE)?;
     let reason = |error: windows::core::Error| error.message();
@@ -129,6 +129,26 @@ pub fn end(open: &Open) -> Result<(), String> {
     let process = Process::new(*number, PROCESS_TERMINATE).map_err(reason)?;
     if !list()?.contains(open) {
         return Err(GONE.into());
+    }
+    // SAFETY: it is open, with the right to do this.
+    unsafe { TerminateProcess(process.0, 1) }.map_err(reason)
+}
+
+/// The same for a program that `look` has found with this number and name.
+pub fn end_named(number: u32, name: &str, _: bool) -> Result<(), String> {
+    let reason = |error: windows::core::Error| error.message();
+    let process = match Process::new(
+        number,
+        PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION,
+    ) {
+        Ok(process) => process,
+        // Nobody has this number any more.
+        Err(error) if error.code() == ERROR_INVALID_PARAMETER.to_hresult() => return Ok(()),
+        Err(error) => return Err(reason(error)),
+    };
+    // Another program can have it by now.
+    if process.name().as_deref() != Some(name) {
+        return Ok(());
     }
     // SAFETY: it is open, with the right to do this.
     unsafe { TerminateProcess(process.0, 1) }.map_err(reason)

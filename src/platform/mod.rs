@@ -5,6 +5,7 @@
 
 #[doc(hidden)]
 pub mod awake;
+pub mod ending;
 mod helper;
 pub mod history;
 pub mod library;

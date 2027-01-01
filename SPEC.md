@@ -54,7 +54,8 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
   their choices and what is left, and how busy the processor and the memory are. Each part is there only while its tool is on.
 - Without the clipboard history, Home says what it would do and offers to turn it on.
 - boomrust looks at the computer's load only while it is on the screen. Each area has what belongs to it. An area disappears when none of its tools is on.
-- For something that looks at the screen, the window goes away, and comes back when that is over. Shortcuts never open it.
+- For something that looks at the screen, the window goes away, and comes back when that is over. Shortcuts open it
+  only for what has its place there.
 - It is one process, which ends when the window closes.
 - **Captures** shows the pictures and videos that boomrust saved, and the recent ones if they are kept, the newest first. All, only
   pictures or only videos. Next to them is a card for the chosen one: edit, copy, copy its text, pin, save as another file, show the
@@ -276,14 +277,13 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Port finder
 
-- It is off at first. The menu, a shortcut of its own or the command line opens its window.
-- The window lists the TCP ports on which programs wait for others: the port, the program with its number, and whether other
-  computers can reach it. A firewall can still be in between, and boomrust does not look for one. The search finds the beginning
-  of a port, a part of a name, or an address such as `localhost:3000`.
-- `Return` copies the address. **End Program** asks first, and names all ports of the program. On macOS and Linux the program
-  is asked to end, so it can still save something. If it still runs after 3 seconds, the window says so. On Windows it ends at once.
+- It is off at first. **Open ports** in the area System lists the TCP ports on which programs wait for others. The menu, a shortcut of its
+  own and the command line open it there, with the keyboard in the search.
+- Each line has the port, the program with its number, and whether other computers can reach it. A firewall can still be in between, and
+  boomrust does not look for one. The search finds the beginning of a port, a part of a name, or an address such as `localhost:3000`.
+- `Return` or a button copies the address, and the page says so. **End Program** asks first, and names all ports of the program.
 - Right before that, boomrust looks whether this program still has this port, so it never ends another one.
-- The list is read when the window opens, when it comes to the front, and after a program was ended.
+- The list is read when it is shown, when the window comes to the front, and after a program was ended.
 - What the system does not tell is left out: macOS shows only the programs of the user, and Linux shows the ports of others
   without a name.
 
@@ -319,14 +319,16 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### System monitor
 
-- It is off at first. The menu, a shortcut of its own or the command line opens its window.
+- It is off at first. The area System shows it, and the menu, a shortcut of its own and the command line open it there.
 - It shows the processor, the memory, the disk with the user's files, and the network, received and sent. Small charts show the last
-  two minutes, except for the disk.
-- It shows the eight programs that use most, by processor or by memory. All copies of a program count together. The share of the
-  processor is of the whole computer, so all programs together have at most 100%.
+  two minutes, except for the disk. A low window has no charts, so that the list keeps its room.
+- It shows the 40 programs that use most, by processor or by memory. The search finds the others. All copies of a program count
+  together. The share of the processor is of the whole computer, so all programs together have at most 100%.
 - macOS and Windows say nothing about some programs of the system or of other users. They are not in the list, but count above it.
-- It only shows. It ends no program and changes nothing.
-- It looks every two seconds while its window is open, and keeps and sends nothing.
+- **End Program** asks first, and ends all copies of the program. On macOS and Linux they are asked to end, so they can still save
+  something. If one still runs after 3 seconds, the page says so and offers to end it at once. On Windows it always ends at once.
+  boomrust does not end itself this way.
+- It looks every two seconds while System or Home is on the screen, and keeps and sends nothing.
 
 ### Scrolling capture
 
@@ -519,8 +521,8 @@ What keeps boomrust inside them:
 
 - The process in the menu bar or taskbar never loads GPUI. Each window is a process of its own, so closing it gives all its
   memory back.
-- Nothing polls, except for the clipboard history on a Mac, only while it is on, and the system monitor, only while its window is open. After it ended a program, the port finder looks
-  for three seconds whether its port is free. The app sleeps until a key, click or system event. With the check for updates on, one timer a day wakes it
+- Nothing polls, except for the clipboard history on a Mac, only while it is on, and the system monitor, only while System or Home is on the screen. After ending a program, boomrust looks
+  for three seconds whether it is gone. The app sleeps until a key, click or system event. With the check for updates on, one timer a day wakes it
   too, or one an hour while GitHub can't be reached.
 - It bundles only the icons it shows, and uses the system's font.
 - The release build fails if a download or an app is too big. Memory and speed are measured by hand before a release.
