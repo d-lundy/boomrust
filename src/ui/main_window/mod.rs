@@ -15,6 +15,7 @@ mod home;
 mod passwords;
 mod places;
 mod running;
+mod searching;
 mod shelf;
 mod starts;
 mod system;
@@ -37,6 +38,7 @@ use self::{
     passwords::Passwords,
     places::{Moving, moving},
     running::Other,
+    searching::Searching,
     shelf::{Item, Shelf},
     starts::{Start, tools_of},
     system::{System, View},
@@ -255,6 +257,8 @@ pub struct MainWindow {
     passwords: Passwords,
     /// A time that is being typed.
     other: Option<Other>,
+    /// The search, while it lies over the page.
+    search: Option<Searching>,
     /// The place under the mouse pointer.
     seen_place: Option<Place>,
     moving: Moving,
@@ -269,6 +273,7 @@ impl MainWindow {
         cx.observe_in(&hub, window, |this, _, window, cx| {
             this.follow_wish(window, cx);
             this.find_copies(cx);
+            this.tell_search(cx);
         })
         .detach();
         // Files can have moved while another program was in front.
@@ -308,6 +313,7 @@ impl MainWindow {
             copies: Copies::new(cx),
             passwords: Passwords::new(cx),
             other: None,
+            search: None,
             seen_place: None,
             moving,
             copied_color: None,
@@ -531,7 +537,7 @@ impl MainWindow {
                     .child(symbols("cmd-k")),
             )
             .on_click(cx.listener(|this, _, window, cx| {
-                this.open(&Request::Search, window, cx);
+                this.show_search(window, cx);
             }))
     }
 }
@@ -544,12 +550,11 @@ impl Render for MainWindow {
         // The history says it next to what was clicked.
         let refused = hub.refused.as_ref().filter(|_| area != Area::Clipboard);
         let problem = hub.problem.as_ref().or(refused).cloned();
-        let can_search = hub.settings.is_on(Switch::QuickSearch);
         let problem = problem.map(|problem| {
             let problem = message("problem", problem, Urgency::AtOnce).text_color(colors.error);
             div().pb(px(12.0)).child(problem)
         });
-        let search = can_search.then(|| Self::search(colors, cx).into_any_element());
+        let search = Some(Self::search(colors, cx).into_any_element());
         let side = Some(self.side(colors, cx));
         if !matches!(area, Area::Home | Area::System) {
             self.follow_clock(false, false, cx);
@@ -580,13 +585,17 @@ impl Render for MainWindow {
             self.page
                 .show(title, colors, side, sections, None, window, cx)
         };
+        let over = self.search.as_ref().map(Searching::shown);
+        let page = page.children(over);
         page.key_context(MAIN)
             .capture_action(cx.listener(|this, _: &CloseWindow, window, cx| {
-                if this.asks_to_close(window, cx) {
+                // With the search open, it is the one that closes.
+                if this.close_search(window, cx) || this.asks_to_close(window, cx) {
                     cx.stop_propagation();
                 }
             }))
             .on_action(cx.listener(|this, go: &GoTo, window, cx| {
+                this.close_search(window, cx);
                 if let Some(area) = Area::ALL.get(go.0) {
                     this.go_to(*area, cx);
                     match this.hub.read(cx).area {
@@ -597,15 +606,21 @@ impl Render for MainWindow {
                     }
                 }
             }))
-            .on_action(cx.listener(|this, _: &AddImage, _, cx| this.add_files(cx)))
-            .on_action(cx.listener(|this, _: &Save, _, cx| this.start_work(cx)))
+            .on_action(cx.listener(|this, _: &AddImage, _, cx| {
+                if this.search.is_none() {
+                    this.add_files(cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &Save, _, cx| {
+                if this.search.is_none() {
+                    this.start_work(cx);
+                }
+            }))
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
                 this.open(&Request::Settings, window, cx);
             }))
-            .on_action(cx.listener(move |this, _: &FindAnything, window, cx| {
-                if can_search {
-                    this.open(&Request::Search, window, cx);
-                }
+            .on_action(cx.listener(|this, _: &FindAnything, window, cx| {
+                this.show_search(window, cx);
             }))
     }
 }
