@@ -43,8 +43,6 @@ pub struct ShortcutField {
     outside: Shared,
     /// The ones to show here.
     purposes: Vec<Purpose>,
-    /// Whether only the main one belongs here.
-    is_short: bool,
     shortcuts: [Option<Shortcut>; Purpose::COUNT],
     /// The one that the step is about.
     changing: Purpose,
@@ -60,12 +58,7 @@ pub struct ShortcutField {
 }
 
 impl ShortcutField {
-    pub fn new(
-        outside: Shared,
-        is_short: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(outside: Shared, window: &mut Window, cx: &mut Context<Self>) -> Self {
         // The user comes back to this window after changing the system's settings.
         cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
@@ -79,7 +72,6 @@ impl ShortcutField {
             keeper: outside.keeper(),
             kept: None,
             purposes: Vec::new(),
-            is_short,
             shortcuts: Purpose::ALL.map(|purpose| settings.shortcut_for(purpose)),
             changing: Purpose::Choose,
             outside,
@@ -93,9 +85,7 @@ impl ShortcutField {
 
     /// Shows the shortcuts of the tools that are on.
     pub fn follow(&mut self, settings: &Settings, cx: &mut Context<Self>) {
-        let is_shown = |purpose: &Purpose| {
-            settings.is_on(purpose.tool()) && (!self.is_short || *purpose == Purpose::Choose)
-        };
+        let is_shown = |purpose: &Purpose| settings.is_on(purpose.tool());
         let purposes: Vec<_> = Purpose::ALL.into_iter().filter(is_shown).collect();
         if self.purposes != purposes {
             self.purposes = purposes;
@@ -485,6 +475,21 @@ impl ShortcutField {
             .collect()
     }
 
+    /// Which of the `sections` has the name of this area, if it has any keys.
+    pub fn place_of(&self, area: Area) -> Option<usize> {
+        // What is above the first name.
+        let above = match self.keeper {
+            Keeper::Boomrust => 1 + usize::from(self.taken.is_some()),
+            Keeper::Desktop => 1,
+            Keeper::User => return None,
+        };
+        let groups = self.groups();
+        let at = groups.iter().position(|(name, _)| *name == area.name())?;
+        // Each has its name and one line for each thing.
+        let before = groups[..at].iter().map(|(_, some)| 1 + some.len());
+        Some(above + before.sum::<usize>())
+    }
+
     /// Everything about shortcuts, in parts that a page can scroll to.
     pub fn sections(&self, colors: Colors, cx: &mut Context<Self>) -> Vec<Div> {
         if self.purposes.is_empty() {
@@ -517,12 +522,10 @@ impl ShortcutField {
         });
         let row = |purpose: Purpose| self.row(purpose, colors, cx).into_any_element();
         let mut row = row;
-        let lists = grouped(self.groups(), !self.is_short, colors, &mut row);
-        let hint = (!self.is_short).then(|| {
-            let text = "Click the keys to choose others. They work in every program.";
-            let text = words("shortcut-hint", text).text_color(colors.quiet);
-            div().pb(px(12.0)).child(text)
-        });
+        let lists = grouped(self.groups(), colors, &mut row);
+        let hint = "Click the keys to choose others. They work in every program.";
+        let hint = words("shortcut-hint", hint).text_color(colors.quiet);
+        let hint = Some(div().pb(px(12.0)).child(hint));
         taken.into_iter().chain(hint).chain(lists).collect()
     }
 }
@@ -530,16 +533,13 @@ impl ShortcutField {
 /// One card for each area, with its name above.
 fn grouped(
     groups: Vec<(&'static str, Vec<Purpose>)>,
-    has_names: bool,
     colors: Colors,
     row: &mut dyn FnMut(Purpose) -> AnyElement,
 ) -> Vec<Div> {
     let mut all = Vec::new();
     for (at, (name, purposes)) in groups.into_iter().enumerate() {
-        if has_names {
-            let above = if at == 0 { 0.0 } else { 20.0 };
-            all.push(div().pt(px(above)).pb(px(8.0)).child(heading(name)));
-        }
+        let above = if at == 0 { 0.0 } else { 20.0 };
+        all.push(div().pt(px(above)).pb(px(8.0)).child(heading(name)));
         let rows = purposes.into_iter().map(&mut *row).collect();
         all.extend(controls::rows(rows, colors));
     }
@@ -582,7 +582,7 @@ impl ShortcutField {
         };
         let advice = words("shortcut-advice", advice).text_color(colors.quiet);
         let mut all = vec![div().pb(px(12.0)).child(advice)];
-        all.extend(grouped(self.groups(), !self.is_short, colors, &mut row));
+        all.extend(grouped(self.groups(), colors, &mut row));
         all
     }
 

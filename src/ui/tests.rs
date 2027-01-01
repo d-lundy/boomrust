@@ -1,4 +1,4 @@
-//! Drives the settings and first-run windows.
+//! Drives the page Settings.
 
 use std::{fs, path::Path, rc::Rc};
 
@@ -11,7 +11,6 @@ use super::{
     settings::{SettingsPage, UPDATES},
     shortcut_field::Step,
     stand_in::{StandIn, check_controls},
-    welcome::Welcome,
     *,
 };
 use crate::core::{
@@ -385,12 +384,6 @@ fn keeping_awake_needs_no_screen(cx: &mut TestAppContext) {
     assert!(!shown(cx).contains("Screen & System"));
     click(cx, "Let the display turn off");
     assert!(saved(&outside).display_sleeps);
-
-    let shared: Shared = outside.clone();
-    let (_, cx) = cx.add_window_view(|window, cx| Welcome::new(shared, window, cx));
-    cx.simulate_resize(size(px(welcome::WIDTH), px(900.0)));
-    let tree = shown(cx);
-    assert!(!tree.contains("see the screen"));
 }
 
 #[gpui::test]
@@ -511,32 +504,6 @@ fn two_shortcuts_can_not_have_the_same_keys(cx: &mut TestAppContext) {
         step(&view, cx),
         Step::Asking("cmd+shift+j".parse().unwrap())
     );
-}
-
-#[gpui::test]
-fn the_welcome_window_follows_the_tools(cx: &mut TestAppContext) {
-    cx.update(keys::bind);
-    for mix in MIXES {
-        let (screenshots, recording) = mix;
-        let outside = with_tools(mix);
-        *outside.permission.borrow_mut() = || Permission::Missing;
-        let shared: Shared = outside.clone();
-        let (_, cx) = cx.add_window_view(|window, cx| Welcome::new(shared, window, cx));
-        cx.simulate_resize(size(px(welcome::WIDTH), px(900.0)));
-        let tree = shown(cx);
-        let any = screenshots || recording;
-        for tool in Switch::TOOLS {
-            assert!(tree.contains(tool.tool_name()), "{mix:?}: {tool:?}");
-        }
-        assert_eq!(tree.contains("Change the shortcut"), screenshots, "{mix:?}");
-        assert_eq!(tree.contains("Let boomrust see the screen"), any, "{mix:?}");
-        assert_eq!(tree.contains("While all tools are off"), !any);
-        check_controls(cx, 4);
-        check_texts(cx, &format!("{mix:?}"));
-        click(cx, "Recording");
-        assert_eq!(saved(&outside).recording, !recording);
-        assert_eq!(outside.sent.borrow()[..], [FromWindow::SettingsChanged]);
-    }
 }
 
 #[gpui::test]
@@ -701,12 +668,8 @@ fn a_shortcut_of_the_system_is_explained_until_it_is_free(cx: &mut TestAppContex
     cx.update(keys::bind);
     let outside = StandIn::new();
     *outside.used_by_system.borrow_mut() = Some(Settings::default().shortcut);
-    let shared: Shared = outside.clone();
-    let (_, cx) = cx.add_window_view(|window, cx| Welcome::new(shared, window, cx));
-    cx.simulate_resize(size(px(480.0), px(700.0)));
-    cx.run_until_parked();
-    let written = std::fs::read_to_string(outside.settings_file().path()).unwrap();
-    assert_eq!(written, "", "nobody has chosen anything yet");
+    // It opens with that page.
+    let (_, cx) = open_with(&outside, cx);
     assert!(shown(cx));
     click(cx, "Open Keyboard Settings");
     assert_eq!(*outside.requests.borrow(), 1);
@@ -732,12 +695,10 @@ fn where_boomrust_has_no_shortcut_it_says_what_to_do(cx: &mut TestAppContext) {
     let outside = StandIn::new();
     *outside.keeper.borrow_mut() = Keeper::User;
     *outside.has_no_tray.borrow_mut() = true;
-    let shared: Shared = outside.clone();
-    let (_, cx) = cx.add_window_view(|window, cx| Welcome::new(shared, window, cx));
-    cx.simulate_resize(size(px(480.0), px(700.0)));
-    cx.run_until_parked();
+    let (_, cx) = open_with(&outside, cx);
+    click(cx, "Shortcuts");
     let shown = tree(cx);
-    assert!(shown.contains("boomrust capture") && shown.contains("no place"));
+    assert!(shown.contains("boomrust capture"));
     assert!(shown.contains("Add it in the settings"));
     assert!(!shown.contains("Press these keys") && !shown.contains("click a window"));
     click(cx, "Copy the command");
@@ -745,9 +706,8 @@ fn where_boomrust_has_no_shortcut_it_says_what_to_do(cx: &mut TestAppContext) {
 
     let outside = StandIn::new();
     *outside.keeper.borrow_mut() = Keeper::Desktop;
-    let shared: Shared = outside.clone();
-    let (view, cx) = cx.add_window_view(|window, cx| Welcome::new(shared, window, cx));
-    cx.run_until_parked();
+    let (view, cx) = open_with(&outside, cx);
+    click(cx, "Shortcuts");
     assert!(tree(cx).contains("Asking the desktop"));
     let keys = ToWindow::ShortcutIs(Purpose::Choose, Some("Meta+Print".into()));
     view.update(cx, |view, cx| view.hear(keys, cx));
@@ -773,32 +733,6 @@ fn settings_say_what_wayland_does_not_allow(cx: &mut TestAppContext) {
             is_wayland
         );
     }
-}
-
-/// Windows needs no permission for this.
-#[cfg(target_os = "macos")]
-#[gpui::test]
-fn the_welcome_window_leads_to_the_permission(cx: &mut TestAppContext) {
-    use crate::platform::permission::Permission;
-    cx.update(keys::bind);
-    let outside = StandIn::new();
-    *outside.permission.borrow_mut() = || Permission::Missing;
-    let shared: Shared = outside.clone();
-    let (_, cx) = cx.add_window_view(|window, cx| Welcome::new(shared, window, cx));
-    cx.run_until_parked();
-    assert!(outside.settings_file().exists(), "it shows only once");
-    click(cx, "Open System Settings");
-    assert_eq!(*outside.requests.borrow(), 1);
-
-    // The user comes back from System Settings.
-    *outside.permission.borrow_mut() = || Permission::NeedsRestart;
-    cx.deactivate_window();
-    cx.update(|window, _| window.activate_window());
-    cx.run_until_parked();
-    click(cx, "Restart boomrust");
-    assert_eq!(outside.sent.borrow()[..], [FromWindow::Restart]);
-    click(cx, "Done");
-    assert!(cx.windows().is_empty());
 }
 
 /// Only macOS asks.
@@ -836,9 +770,7 @@ fn the_answer_of_the_desktop_shows_without_a_click(cx: &mut TestAppContext) {
     cx.update(keys::bind);
     let outside = StandIn::new();
     *outside.permission.borrow_mut() = || Permission::Missing;
-    let shared: Shared = outside.clone();
-    let (view, cx) = cx.add_window_view(|window, cx| Welcome::new(shared, window, cx));
-    cx.run_until_parked();
+    let (view, cx) = open_with(&outside, cx);
     let needs_help = |cx: &mut VisualTestContext| {
         cx.executor()
             .advance_clock(std::time::Duration::from_secs(2));
@@ -907,21 +839,6 @@ fn updates_are_offered_and_never_forced(cx: &mut TestAppContext) {
     let shown = shown(cx);
     assert!(shown.contains("Version "));
     assert!(!shown.contains(UPDATES) && !shown.contains("Check Now"));
-}
-
-#[gpui::test]
-fn the_welcome_window_asks_about_updates(cx: &mut TestAppContext) {
-    cx.update(keys::bind);
-    let outside = StandIn::new();
-    let shared: Shared = outside.clone();
-    let (_, cx) = cx.add_window_view(|window, cx| Welcome::new(shared, window, cx));
-    cx.run_until_parked();
-    assert!(!saved(&outside).updates);
-    click(cx, "Check for updates");
-    assert!(saved(&outside).updates);
-    assert_eq!(outside.sent.borrow()[..], [FromWindow::SettingsChanged]);
-    click(cx, "Check for updates");
-    assert!(!saved(&outside).updates);
 }
 
 #[gpui::test]
@@ -1052,7 +969,7 @@ fn a_question_fits_and_listens_to_the_keyboard(cx: &mut TestAppContext) {
     assert_eq!(answered.try_recv(), Ok(Some(1)));
 
     // The smallest window.
-    cx.simulate_resize(size(px(welcome::WIDTH), px(320.0)));
+    cx.simulate_resize(size(px(760.0), px(320.0)));
     let _answer = ask(cx);
     let card = bounds(cx, "question");
     let text = controls::text_name(TEXT).leak();
@@ -1111,90 +1028,15 @@ fn no_text_is_cut_off(cx: &mut TestAppContext) {
             *outside.keeper.borrow_mut() = keeper;
             *outside.has_no_tray.borrow_mut() = true;
             *outside.permission.borrow_mut() = permission;
-            let shared: Shared = outside.clone();
-            let (_, cx) = cx.add_window_view(|window, cx| Welcome::new(shared, window, cx));
-            // Narrower than it opens, because some fonts are wider than others.
-            cx.simulate_resize(size(px(400.0), px(900.0)));
-            cx.run_until_parked();
-            assert!(check_texts(cx, &format!("{keeper:?}, {:?}", permission())) > 1);
+            let (_, cx) = open_with(&outside, cx);
+            // Narrower than it can be, because some fonts are wider than others.
+            cx.simulate_resize(size(px(480.0), px(900.0)));
+            let state = format!("{keeper:?}, {:?}", permission());
+            click(cx, "Areas of boomrust");
+            check_texts(cx, &state);
+            click(cx, "Shortcuts");
+            assert!(check_texts(cx, &state) > 0);
         }
-    }
-}
-
-#[gpui::test]
-async fn the_welcome_window_fits_what_it_shows(cx: &mut TestAppContext) {
-    cx.update(keys::bind);
-    let empty = |cx: &mut VisualTestContext| {
-        cx.run_until_parked();
-        for _ in 0..3 {
-            // The stand-in for a window tells nobody that it was resized.
-            cx.update(|window, cx| window.bounds_changed(cx));
-            cx.run_until_parked();
-        }
-        let height = cx.update(|window, _| window.viewport_size().height);
-        height - cx.debug_bounds("Done").unwrap().bottom()
-    };
-    for (no_tray, no_updates) in [(false, false), (true, false), (false, true), (true, true)] {
-        let outside = StandIn::new();
-        *outside.has_no_tray.borrow_mut() = no_tray;
-        *outside.has_no_updates.borrow_mut() = no_updates;
-        *outside.permission.borrow_mut() = || Permission::Missing;
-        // With their shortcut, it would be higher than the screen of this test.
-        let off = Change::Switch(Switch::Screenshots, false);
-        outside.settings_file().save(&off).unwrap();
-        let shared: Shared = outside.clone();
-        let opens = welcome::height(&shared);
-        let bounds = Bounds::new(point(px(0.0), px(0.0)), size(px(welcome::WIDTH), px(opens)));
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            ..Default::default()
-        };
-        let window = cx.update(|cx| {
-            let build =
-                |window: &mut Window, cx: &mut App| cx.new(|cx| Welcome::new(shared, window, cx));
-            cx.open_window(options, build)
-        });
-        let window = window.await.unwrap();
-        let view = window.root(cx).unwrap();
-        let cx = &mut VisualTestContext::from_window(window.into(), cx);
-        let around = px(24.0)..px(26.0);
-        assert!(around.contains(&empty(cx)), "{:?}", empty(cx));
-        let asks = cx.update(|window, _| window.viewport_size().height);
-
-        *outside.permission.borrow_mut() = || Permission::Granted;
-        cx.deactivate_window();
-        cx.update(|window, _| window.activate_window());
-        assert!(around.contains(&empty(cx)), "{:?}", empty(cx));
-        let ready = cx.update(|window, _| window.viewport_size().height);
-        assert!(ready < asks);
-
-        // A desktop that answers late with a size from before is told again, but not forever.
-        for (wide, late) in [
-            (welcome::WIDTH, asks),
-            (welcome::WIDTH, px(opens)),
-            (welcome::WIDTH + 24.0, px(opens) + px(24.0)),
-            (welcome::WIDTH, asks),
-            (welcome::WIDTH, ready + px(1.0)),
-        ] {
-            cx.simulate_resize(size(px(wide), late));
-            assert!(around.contains(&empty(cx)), "{:?}", empty(cx));
-        }
-        cx.executor()
-            .advance_clock(std::time::Duration::from_secs(2));
-        cx.simulate_resize(size(px(welcome::WIDTH), asks));
-        empty(cx);
-        assert_eq!(cx.update(|window, _| window.viewport_size().height), asks);
-
-        // On a low window, the button is still in sight.
-        cx.simulate_resize(size(px(welcome::WIDTH), px(400.0)));
-        assert!(around.contains(&empty(cx)), "{:?}", empty(cx));
-
-        // From then on it is as large as the user makes it.
-        cx.simulate_resize(size(px(600.0), px(800.0)));
-        view.update(cx, |_, cx| cx.notify());
-        empty(cx);
-        let now = cx.update(|window, _| window.viewport_size());
-        assert_eq!(now, size(px(600.0), px(800.0)));
     }
 }
 

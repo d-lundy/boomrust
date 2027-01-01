@@ -19,6 +19,18 @@ mod updates;
 
 pub use updates::exist as updates_exist;
 
+use crate::core::settings::Switch;
+
+/// Why a tool can't work on this computer.
+pub fn tool_problem(tool: Switch) -> Option<&'static str> {
+    match tool {
+        Switch::ClipboardHistory => clipboard_watch::problem(),
+        Switch::DrawOnScreen => drawing::problem(),
+        Switch::SnapWindows => front_window::problem(),
+        _ => None,
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod linux;
 

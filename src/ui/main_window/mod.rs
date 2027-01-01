@@ -10,6 +10,7 @@ mod colors;
 mod compare;
 mod copies;
 mod files;
+mod first;
 mod gauges;
 mod home;
 mod passwords;
@@ -50,13 +51,14 @@ use self::{
 };
 use super::{
     News, Shared,
-    controls::{BAR, CORNER, Colors, Look, SMALL, Urgency, message, pressable, title_bar},
+    controls::{BAR, CORNER, Colors, Look, SMALL, Urgency, callout, message, pressable, title_bar},
     icons,
     keys::{
         AREA_KEYS, AddImage, CloseWindow, FindAnything, GoTo, MAIN, OpenSettings, Save, symbols,
     },
     next_news,
     page::{Page, Title},
+    permission_field::{self, PermissionField},
     settings::SettingsPage,
     snippets::SnippetsWindow,
 };
@@ -158,6 +160,8 @@ pub struct Hub {
     color: Option<Chosen>,
     /// Where another window was sent last.
     place: Place,
+    /// Whether Home asks somebody new what to do first.
+    is_new: bool,
     /// Where the window was when it went away for a moment.
     resting: Option<WindowBounds>,
     /// Made when they are seen first.
@@ -177,7 +181,7 @@ pub struct Hub {
 }
 
 impl Hub {
-    fn new(outside: Shared) -> Self {
+    fn new(outside: Shared, is_new: bool) -> Self {
         let loaded = outside.settings_file().load();
         Self {
             outside,
@@ -192,6 +196,7 @@ impl Hub {
             colors: Vec::new(),
             color: None,
             place: Place::Left,
+            is_new,
             resting: None,
             snippets: None,
             files: Files::default(),
@@ -271,6 +276,7 @@ impl Hub {
 
     /// Starts a tool. If this window would be in its way, it goes away until that is over.
     fn start(&mut self, request: &Request, window: &mut Window) {
+        self.is_new = false;
         if !Start::needs_screen(request) {
             return self.outside.send(FromWindow::Now(request.clone()));
         }
@@ -306,6 +312,10 @@ pub struct MainWindow {
     /// The place under the mouse pointer.
     seen_place: Option<Place>,
     moving: Moving,
+    /// Whether boomrust may see the screen.
+    seeing: Entity<PermissionField>,
+    /// Somebody wanted to capture, and it may not.
+    asks_to_see: bool,
     /// What was copied last in the area Colors, or why not.
     copied_color: Option<Result<(ColorFormat, String), String>>,
     /// What happened to an entry of the clipboard.
@@ -344,6 +354,15 @@ impl MainWindow {
         if let Some(moving) = &moving {
             cx.observe(moving, |_, _, cx| cx.notify()).detach();
         }
+        let seeing = cx.new(|cx| {
+            PermissionField::new(
+                outside.clone(),
+                permission_field::Kind::SeeScreen,
+                window,
+                cx,
+            )
+        });
+        cx.observe(&seeing, |_, _, cx| cx.notify()).detach();
         let mut this = Self {
             hub,
             page: Page::new(window, cx),
@@ -362,6 +381,8 @@ impl MainWindow {
             settings: None,
             seen_place: None,
             moving,
+            seeing,
+            asks_to_see: false,
             copied_color: None,
             copied: None,
         };
@@ -433,11 +454,14 @@ impl MainWindow {
     fn go_to(&mut self, area: Area, cx: &mut Context<Self>) {
         let is_new = self.hub.update(cx, |hub, cx| {
             cx.notify();
+            // Whoever has looked around knows what to do. Home is then as it always is.
+            hub.is_new = false;
             area.is_shown(&hub.settings) && std::mem::replace(&mut hub.area, area) != area
         });
         if is_new {
             self.leave_settings(cx);
             self.page.to_top();
+            self.asks_to_see = false;
             self.copied = None;
             self.copied_color = None;
             self.seen_place = None;
@@ -517,8 +541,20 @@ impl MainWindow {
 
     fn open(&mut self, request: &Request, window: &mut Window, cx: &mut Context<Self>) {
         if !self.show_place(request, window, cx) {
-            self.hub.update(cx, |hub, _| hub.start(request, window));
+            self.start(request, window, cx);
         }
+    }
+
+    /// Without the permission, this window stays and asks for it. GNOME shows its question only above a window of
+    /// boomrust, so a capture could not do that.
+    fn start(&mut self, request: &Request, window: &mut Window, cx: &mut Context<Self>) {
+        let captures = matches!(request, Request::Capture(_));
+        self.asks_to_see = captures && self.seeing.read(cx).needs_help();
+        if self.asks_to_see {
+            self.page.to_top();
+            return cx.notify();
+        }
+        self.hub.update(cx, |hub, _| hub.start(request, window));
     }
 
     /// The areas, and Settings at the bottom. The three buttons of the window are above it.
@@ -629,14 +665,21 @@ impl Render for MainWindow {
             let problem = message("problem", problem, Urgency::AtOnce).text_color(colors.error);
             div().pb(px(12.0)).child(problem)
         });
+        let permission = self.asks_to_see.then(|| {
+            let field = div().w_full().child(self.seeing.clone());
+            div().pb(px(12.0)).child(callout(colors).child(field))
+        });
+        let above = [problem, permission].into_iter().flatten();
         let search = Some(Self::search(colors, cx).into_any_element());
         let side = Some(self.side(colors, cx));
         if !matches!(area, Area::Home | Area::System) {
             self.follow_clock(false, false, cx);
         }
         let title = Title(area.name(), search);
-        let page = if area != Area::Home {
+        let asks = self.is_first(cx);
+        let page = if area != Area::Home || asks {
             let content = match area {
+                Area::Home => self.first(colors, cx).into_any_element(),
                 Area::System => self.system(colors, window, cx).into_any_element(),
                 Area::Colors => self.colors(colors, cx).into_any_element(),
                 Area::Files => self.files(colors, cx).into_any_element(),
@@ -645,19 +688,19 @@ impl Render for MainWindow {
                 Area::Settings => self.settings(window, cx).into_any_element(),
                 _ => self.captures(colors, window, cx).into_any_element(),
             };
-            let problem = problem.map(|problem| problem.px(px(24.0)));
+            let above = above.map(|one| one.flex_none().px(px(24.0)));
             let content = div()
                 .flex()
                 .flex_col()
                 .flex_1()
                 .min_h_0()
-                .children(problem)
+                .children(above)
                 .child(content);
             self.page
                 .fill(title, colors, side, content, None, window, cx)
         } else {
             let mut sections = self.home(colors, window, cx);
-            sections.splice(0..0, problem);
+            sections.splice(0..0, above);
             self.page
                 .show(title, colors, side, sections, None, window, cx)
         };
@@ -715,8 +758,8 @@ fn options(bounds: WindowBounds) -> WindowOptions {
 }
 
 /// Opens the window, and again each time it was away.
-pub fn open(outside: Shared, cx: &mut gpui::App) {
-    let hub = cx.new(|_| Hub::new(outside));
+pub fn open(outside: Shared, is_new: bool, cx: &mut gpui::App) {
+    let hub = cx.new(|_| Hub::new(outside, is_new));
     // The window may be gone for a while.
     cx.set_quit_mode(QuitMode::Explicit);
     let rests = hub.clone();

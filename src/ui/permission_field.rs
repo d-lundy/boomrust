@@ -11,7 +11,7 @@ use super::{
 };
 use crate::{core::message::FromWindow, platform::permission::Permission};
 
-const ASK: &str = if cfg!(target_os = "linux") {
+pub const ASK: &str = if cfg!(target_os = "linux") {
     "Ask now"
 } else {
     "Open System Settings"
@@ -86,10 +86,6 @@ impl PermissionField {
 }
 
 impl PermissionField {
-    pub fn is_known(&self) -> bool {
-        self.state.is_some()
-    }
-
     pub fn needs_help(&self) -> bool {
         matches!(
             self.state,

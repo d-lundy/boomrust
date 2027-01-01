@@ -12,6 +12,7 @@ use crate::{
     ui::{
         keys::bind,
         outside::Outside,
+        permission_field::ASK,
         stand_in::{StandIn, check_controls, keys},
     },
 };
@@ -19,7 +20,6 @@ use crate::{
 type Opened<'a> = (Entity<Hub>, Rc<StandIn>, &'a mut VisualTestContext);
 
 fn open<'a>(tools: &[Switch], cx: &'a mut TestAppContext) -> Opened<'a> {
-    cx.update(bind);
     let outside = StandIn::new();
     for tool in tools {
         outside
@@ -27,7 +27,21 @@ fn open<'a>(tools: &[Switch], cx: &'a mut TestAppContext) -> Opened<'a> {
             .save(&Change::Switch(*tool, true))
             .unwrap();
     }
-    let hub = cx.new(|_| Hub::new(outside.clone()));
+    open_for(outside, false, cx)
+}
+
+/// What somebody new gets to see, with the settings that the menu bar process has made.
+fn open_first<'a>(change: impl Fn(&StandIn), cx: &'a mut TestAppContext) -> Opened<'a> {
+    let outside = StandIn::new();
+    change(&outside);
+    let can = |tool| outside.tool_problem(tool).is_none();
+    outside.settings_file().begin(can).unwrap();
+    open_for(outside, true, cx)
+}
+
+fn open_for(outside: Rc<StandIn>, is_new: bool, cx: &mut TestAppContext) -> Opened<'_> {
+    cx.update(bind);
+    let hub = cx.new(|_| Hub::new(outside.clone(), is_new));
     let shared = hub.clone();
     let (_, cx) = cx.add_window_view(|window, cx| MainWindow::new(shared, window, cx));
     cx.simulate_resize(size(px(WIDTH), px(HEIGHT)));
@@ -141,6 +155,124 @@ fn the_keyboard_works_after_a_button_is_gone(cx: &mut TestAppContext) {
     click(cx, "Home");
     keys(cx, "cmd-w");
     assert!(cx.windows().is_empty());
+}
+
+mod first {
+    use super::*;
+
+    const CARDS: [&str; 3] = [
+        "Capture the screen",
+        "Find what you copied",
+        "Arrange your windows",
+    ];
+
+    #[gpui::test]
+    fn somebody_new_is_asked_what_to_do(cx: &mut TestAppContext) {
+        let (hub, outside, cx) = open_first(|_| {}, cx);
+        for name in Area::ALL.map(Area::name).iter().chain(&CARDS) {
+            assert!(cx.debug_bounds(name).is_some(), "{name}");
+        }
+        // Nothing listens, and nothing uses the network.
+        let settings = outside.settings_file().load().settings;
+        assert!(!settings.clipboard_history && !settings.updates);
+        // Seven areas, Settings, the search, three cards and the updates.
+        check_controls(cx, 13);
+        click(cx, "switch Check for updates");
+        assert!(outside.settings_file().load().settings.updates);
+        outside.sent.take();
+
+        // A try, and then Home has what came of it.
+        click(cx, CARDS[0]);
+        let sent = [FromWindow::Do(Request::Capture(Then::Choose))];
+        assert_eq!(*outside.sent.borrow(), sent);
+        hub.read_with(cx, |hub, _| assert!(!hub.is_new));
+    }
+
+    /// The window has to stay for the question, because GNOME shows it above that.
+    #[gpui::test]
+    fn a_capture_asks_for_the_permission_first(cx: &mut TestAppContext) {
+        use crate::platform::permission::Permission;
+        let missing = |outside: &StandIn| {
+            *outside.permission.borrow_mut() = || Permission::Missing;
+        };
+        let (_, outside, cx) = open_first(missing, cx);
+        // Not before it is needed.
+        assert!(cx.debug_bounds(ASK).is_none());
+        click(cx, CARDS[0]);
+        assert!(outside.sent.borrow().is_empty());
+        click(cx, ASK);
+        assert_eq!(*outside.requests.borrow(), 1);
+
+        *outside.permission.borrow_mut() = || Permission::Granted;
+        cx.deactivate_window();
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        assert!(sees(cx, "boomrust can see your screen."));
+        click(cx, CARDS[0]);
+        let sent = [FromWindow::Do(Request::Capture(Then::Choose))];
+        assert_eq!(*outside.sent.borrow(), sent);
+    }
+
+    #[gpui::test]
+    fn remembering_copies_is_turned_on_and_shown(cx: &mut TestAppContext) {
+        let (hub, outside, cx) = open_first(|_| {}, cx);
+        click(cx, CARDS[1]);
+        assert!(outside.settings_file().load().settings.clipboard_history);
+        assert_eq!(*outside.sent.borrow(), [FromWindow::SettingsChanged]);
+        hub.read_with(cx, |hub, _| assert_eq!(hub.area, Area::Clipboard));
+        click(cx, "Home");
+        assert!(cx.debug_bounds(CARDS[1]).is_none(), "it asks only once");
+    }
+
+    #[gpui::test]
+    fn the_keys_for_windows_are_in_sight(cx: &mut TestAppContext) {
+        let (hub, _, cx) = open_first(|_| {}, cx);
+        click(cx, CARDS[2]);
+        hub.read_with(cx, |hub, _| assert_eq!(hub.area, Area::Settings));
+        let place = cx.debug_bounds("Change Snap to the left half");
+        let window = cx.update(|window, _| window.viewport_size());
+        let place = place.expect("the keys for the left half");
+        assert!(
+            place.top() > px(0.0) && place.bottom() < window.height,
+            "{place:?}"
+        );
+    }
+
+    #[gpui::test]
+    fn what_can_not_work_here_is_not_offered(cx: &mut TestAppContext) {
+        let change = |outside: &StandIn| {
+            *outside.tool_problem.borrow_mut() = Some((Switch::SnapWindows, "Not possible here"));
+            *outside.has_no_tray.borrow_mut() = true;
+            *outside.has_no_updates.borrow_mut() = true;
+        };
+        let (_, outside, cx) = open_first(change, cx);
+        assert!(!outside.settings_file().load().settings.snap_windows);
+        assert!(cx.debug_bounds(CARDS[2]).is_none());
+        assert!(cx.debug_bounds("switch Check for updates").is_none());
+        assert!(sees(
+            cx,
+            "This desktop has no place for boomrust's icon. Open boomrust again to get back to this \
+             window."
+        ));
+        click(cx, "Pick a color");
+        let sent = [FromWindow::Do(Request::Capture(Then::Color))];
+        assert_eq!(*outside.sent.borrow(), sent);
+    }
+
+    #[gpui::test]
+    fn all_of_it_can_be_reached_in_a_small_window(cx: &mut TestAppContext) {
+        let change = |outside: &StandIn| *outside.has_no_tray.borrow_mut() = true;
+        let (_, _, cx) = open_first(change, cx);
+        cx.simulate_resize(size(px(LEAST.0), px(LEAST.1)));
+        check_controls(cx, 13);
+        for card in CARDS {
+            let card = cx.debug_bounds(card).unwrap();
+            assert!(
+                card.right() < px(LEAST.0) && card.top() > px(BAR),
+                "{card:?}"
+            );
+        }
+    }
 }
 
 #[gpui::test]
@@ -636,7 +768,7 @@ mod home {
         let on = Change::Switch(Switch::SystemMonitor, true);
         outside.settings_file().save(&on).unwrap();
         let (hub, _, cx) = {
-            let hub = cx.new(|_| Hub::new(outside.clone()));
+            let hub = cx.new(|_| Hub::new(outside.clone(), false));
             let shared = hub.clone();
             let (_, cx) = cx.add_window_view(|window, cx| MainWindow::new(shared, window, cx));
             cx.run_until_parked();

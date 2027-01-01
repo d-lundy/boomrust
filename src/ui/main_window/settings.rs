@@ -56,6 +56,13 @@ impl MainWindow {
         self.tell_settings(cx);
     }
 
+    /// Where the keys of an area are chosen.
+    pub(super) fn show_keys_of(&mut self, area: Area, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_settings(Some(Tab::Shortcuts), window, cx);
+        let page = self.settings(window, cx);
+        page.update(cx, |page, cx| page.show_keys_of(area, cx));
+    }
+
     /// New keys are not waited for any more when one goes elsewhere.
     pub(super) fn leave_settings(&self, cx: &mut Context<Self>) {
         if let Some(page) = &self.settings {

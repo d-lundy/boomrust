@@ -141,6 +141,11 @@ pub fn run(after_restart: bool, request: Option<Request>) {
     }
     let file = system::settings_file();
     let first_run = !file.exists();
+    // Without it, everything still works as it comes, and the window would not come back.
+    let begun = match first_run {
+        true => file.begin(|tool| crate::platform::tool_problem(tool).is_none()),
+        false => Ok(()),
+    };
     let loaded = file.load();
     let tray = Tray::new(run_command);
     let last_saved = system::read_path(&system::last_saved_file());
@@ -185,7 +190,7 @@ pub fn run(after_restart: bool, request: Option<Request>) {
     run_soon(move || {
         let refused = use_tools(&loaded.settings);
         history::follow(&loaded.settings);
-        report_problem(loaded.problem);
+        report_problem(loaded.problem.or(begun.err()));
         // The command line is a convenience, so boomrust works without it too.
         if let Err(reason) = requests::listen(|request| run_soon(move || answer(request))) {
             eprintln!("The command line will not reach boomrust: {reason}");
@@ -195,7 +200,7 @@ pub fn run(after_restart: bool, request: Option<Request>) {
             // hide it. No program can choose another place there.
             with_app(|app| app.welcome_waits = true);
         } else if first_run {
-            open_window("welcome");
+            open_window(FIRST);
         }
         explain_refused(refused);
         if let Some(request) = request {
@@ -305,7 +310,7 @@ fn explain_refused(refused: Vec<(Purpose, String)>) {
     if refused.is_empty() {
         return;
     }
-    let shows_shortcuts = |kind: &str| matches!(kind, "main" | "welcome");
+    let shows_shortcuts = |kind: &str| kind == "main";
     if with_app(|app| app.windows.iter().any(|(_, kind)| shows_shortcuts(kind))) == Some(false) {
         open_window("main");
     }
@@ -377,7 +382,7 @@ fn answer(request: Request) {
         // Where there is no icon, a click on boomrust among the programs stops a recording.
         Request::Home => {
             if with_app(|app| std::mem::take(&mut app.welcome_waits)) == Some(true) {
-                open_window("welcome");
+                open_window(FIRST);
             } else if !stop_recording(false) {
                 run_command_now(Command::Home);
             }
@@ -779,7 +784,7 @@ fn shortcuts_bound(bound: desktop_keys::Bound) {
         }
     });
     if with_app(|app| std::mem::take(&mut app.welcome_waits)) == Some(true) {
-        open_window("welcome");
+        open_window(FIRST);
     }
 }
 
@@ -789,7 +794,7 @@ fn asks_first() -> bool {
 }
 
 fn is_about_shortcuts(window: &str) -> bool {
-    matches!(window, "main" | "welcome")
+    window == "main"
 }
 
 /// The letters have moved to other keys.
@@ -908,13 +913,14 @@ fn trim(path: Option<PathBuf>) {
     }
 }
 
-fn open_window(kind: &'static str) -> Option<WindowLink> {
+/// The main window for somebody who has never seen it.
+const FIRST: &str = "first";
+
+fn open_window(opens: &'static str) -> Option<WindowLink> {
     end_drawing();
+    let kind = if opens == FIRST { "main" } else { opens };
     // One of these is enough.
-    let only_one = matches!(
-        kind,
-        "main" | "welcome" | "history" | "recent" | "search" | "snippets"
-    );
+    let only_one = matches!(kind, "main" | "history" | "recent" | "search" | "snippets");
     let open = with_app(|app| {
         let mut open = app.windows.iter().filter(|_| only_one);
         let window = open.find(|(_, open)| *open == kind);
@@ -923,7 +929,7 @@ fn open_window(kind: &'static str) -> Option<WindowLink> {
     if open.flatten().is_some() {
         return None;
     }
-    match link::open(kind, HANDLER) {
+    match link::open(opens, HANDLER) {
         Ok(window) => {
             with_app(|app| {
                 if is_about_shortcuts(kind) {
@@ -1296,7 +1302,7 @@ const UPDATES: updates::Host = updates::Host {
                 || !app.pins.is_empty()
                 || !app.waiting.is_empty()
                 // These hold nothing of the user's, and close with the icon.
-                || app.windows.iter().any(|(_, kind)| !matches!(*kind, "main" | "welcome"))
+                || app.windows.iter().any(|(_, kind)| *kind != "main")
         });
         // A restart would also let the computer sleep, and forget what was copied.
         is_busy != Some(false)

@@ -61,9 +61,11 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
   Screenshots, the first window began with its keys, and most lines of the menu belonged to it, so boomrust looked like a
   program for screenshots only. Now each tool has one line at the top of the menu, and the rest for screenshots is in a
   menu of its own.
-- **Screenshots and Recording are on at first,** so nothing changes for people who used boomrust before.
+- **For somebody new, every area is there from the start** (2027-01-01). Before, two of nineteen tools were on, and one had to read a list
+  of switches to find the rest. What is on and not used costs nothing: it has no keys, and nothing of it runs. Only the clipboard history
+  listens, so it stays off until the user wants it. People who already had boomrust keep what they chose.
+- **The first start asks what to do, not what to turn on.** Three things that most people need, and each click does it.
 - **Off means off.** The process in the menu bar or taskbar ends what it had running for a tool: shortcuts, and on a Mac the prepared capture. On Wayland it also closes its session for shortcuts at the desktop. On X11, one connection stays open, because it tells when the user logs out. It then asks for no keys.
-- **The color picker is off at first,** like every later tool. People turn on what they want.
 - **It uses the capture screen,** without the dark cover, because that would change the colors. The mouse pointer is never in that picture, because it would hide the pixel under it.
 - **`C` in the capture screen stays,** also with the color picker off. It then copies HEX, because nobody could see or change the setting.
 - **Clicking a shade shows it, and does not copy it at once.** So nobody loses what is on the clipboard by looking around. The shades stay those of the picked color.
@@ -113,7 +115,6 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **WebP is written without loss.** The library for smaller WebP files is written in C, and JPEG is there for small photos.
 - **The port finder asks the system itself.** Programs such as `lsof` are slower, write differently on each system, and are missing on some.
 - **The port finder ends programs gently, and never by force.** A forced end can damage files. Windows has no gentle way that works for all programs, so the question says that it ends at once.
-- **The first window has two columns of tools.** With one below the other, it would be higher than a small screen.
 - **The clipboard history has its own room for pins.** They can use half of it, so that new copies always fit.
 - **An update waits while there are recent captures, or a clipboard history that is not saved,** because the restart would lose them.
 - **File Check is gone.** It compared a download with the SHA-256 of its web page. Few people need that, and each tool makes the others harder to find. In old settings, its entry stays and does nothing.
@@ -131,7 +132,6 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **Dates in quick search have no numbers for months.** `3/4` is in March for some people and in April for others, and a wrong result looks as good as a right one. A date without a year shows which day was meant. A month after 31 January is the last day of February, as in most calendars.
 - **There is one timer, without a window.** Several would need a list and names. The menu, quick search and the command line start one faster than a window opens.
 - **The timer lets the computer sleep.** Keeping it awake is a tool of its own, and doing it without a word would empty batteries. The message then says how late it is.
-- **The first window has three columns of tools.** With two, fifteen tools and the steps below them did not fit on a laptop.
 - **Everything that starts Draw on Screen also ends it.** A screen that can't be clicked any more would be the worst that can happen, so
   no way out may depend on one other thing: Esc needs the keyboard, Done the mouse, and the menu neither. If the window
   hangs, boomrust ends its process.
@@ -324,7 +324,7 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 ## Updates
 
 - **boomrust can update itself** (decided on 2026-12-26). Before, it made no network requests at all. It works as in boomzip: ask first, look once a day, update with one click.
-- **Off until the user turns it on.** The first window has the switch. There is no question later, and no message on the screen: a line in the menu and a dot in Settings are enough.
+- **Off until the user turns it on.** The first start and Settings have the switch. There is no question later, and no message on the screen: a line in the menu and a dot in Settings are enough.
 - **Each release has a file `update.txt`** with its version and the size and SHA-256 of the files for macOS and Windows. It is signed with a key that is only in the owner's password manager and GitHub's secrets. Installed copies have the public part. So somebody who changes the release page or the connection still can't give anyone another program. The key is not the Mac certificate, because Windows needs the same check.
 - **What the signature can't stop:** somebody who controls the connection can hide a new version. An older one is always refused.
 - **The system's `curl` downloads,** only over HTTPS and with a limit on the size. A library for HTTPS would be a large part of boomrust. macOS and Windows come with it. On Linux the package recommends it, and boomrust says so if it is missing.
@@ -389,10 +389,10 @@ This says what the desktops allow, from their source code and protocols: xdg-des
 | Highlight a part with Alt | yes | yes, a part of the whole screen | the same | the same |
 
 - **The portal asks once.** It keeps the answer for each app, "no" too. GNOME shows the question only for the app in front,
-  so boomrust asks from its first window and not during a capture.
-- **boomrust's first window waits for the question about the shortcut.** GNOME and KDE show it in the middle of the screen as
+  so boomrust asks in its main window when somebody captures from there, and not during a capture.
+- **The window of the first start waits for the question about the shortcuts.** GNOME and KDE show it in the middle of the screen as
   soon as boomrust starts, and the window would hide it. No app can choose another place there. The window opens after the
-  answer, and opening boomrust again shows it at once.
+  answer, and opening boomrust again shows it at once. The list in the question is long, because everything is on. In return it comes only once.
 - **The portal has to know who asks.** It learns that from the name of the systemd unit, or from version 1.20 on from its
   `Registry`. Without either, the answer would count for every program without a name. So boomrust makes sure that it has
   one.
@@ -435,8 +435,8 @@ This says what the desktops allow, from their source code and protocols: xdg-des
   the picture of a coarser display is therefore scaled. The other ways read each display by itself, with its own pixels.
 - **On Wayland, no app may ask where other windows are.** So a click there selects the whole display, and only X11 highlights
   windows. Alt still finds a part, because boomrust looks for that in the picture.
-- **A shortcut that only the desktop can set is never promised.** Where there is no portal for shortcuts, the first window
-  says so and shows the command to bind.
+- **A shortcut that only the desktop can set is never promised.** Where there is no portal for shortcuts, the first start
+  says so, and Settings shows the command to bind.
 - **KDE 5 counts as a desktop without that portal.** Its portal answers, but keeps no shortcut and only opens System Settings.
 - **boomrust asks for its shortcuts only if the desktop does not have them yet.** KDE 6 up to at least 6.3 opens System
   Settings with every request, so it would do that at every start. GNOME asks again at each start if the user said no.

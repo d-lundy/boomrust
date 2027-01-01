@@ -2,8 +2,8 @@
 //! stays at the bottom.
 
 use gpui::{
-    AnyElement, App, Context, Div, FocusHandle, FontWeight, Pixels, Role, ScrollHandle, Stateful,
-    Window, div, point, prelude::*, px,
+    AnyElement, App, Context, Div, FocusHandle, FontWeight, Role, ScrollHandle, Stateful, Window,
+    div, point, prelude::*, px,
 };
 
 use super::{
@@ -69,6 +69,11 @@ impl Sections {
     /// Another page starts at its top.
     pub fn to_top(&self) {
         self.scroll.set_offset(point(px(0.0), px(0.0)));
+    }
+
+    /// Puts one of them at the top, as far as that is possible.
+    pub fn show_from(&self, section: usize) {
+        self.scroll.scroll_to_top_of_item(section);
     }
 
     /// Tab can reach a control outside the visible part, so scroll there.
@@ -206,17 +211,6 @@ impl Page {
             )
             .children(window_buttons(colors, window, cx));
         frame::around(page, colors, window)
-    }
-
-    /// How high the window has to be to show everything and no more. Known once it was drawn.
-    pub fn whole_height(&self, window: &Window) -> Option<Pixels> {
-        let first = self.sections.scroll.bounds_for_item(0)?;
-        let last = (0..)
-            .map_while(|index| self.sections.scroll.bounds_for_item(index))
-            .last()?;
-        let content = px(TOP) + (last.bottom() - first.top()) + px(self.below);
-        let around = window.viewport_size().height - self.sections.scroll.bounds().size.height;
-        Some((around + content).ceil())
     }
 
     /// For when what had it is gone.

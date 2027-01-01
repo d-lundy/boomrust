@@ -42,6 +42,8 @@ first. This page has only what is special to boomrust.
 - **The panel at the icon** has the parts of Home in one column: cards to start, rows with their buttons, copies, and the ways on at the
   bottom. It is 340 wide and exactly as high as what it has.
 - **What just happened** is said next to where it was clicked, in `focus`, or in `error` with the reason. It stays until the next choice.
+- **The first start** has one question, three cards of the same height in the middle, and quiet lines below. What a click does stands at
+  the bottom of the card in `focus`.
 - **Settings** is a page like the others, with lines of at most 640, because longer ones are hard to follow from a label to its switch.
   What belongs to a switch is right below it, 24 further in. Keys that are not chosen yet are `quiet`, so that the chosen ones stand
   out. A dot at Settings in the list on the left means that something there needs help (red) or that there is an update (blue).

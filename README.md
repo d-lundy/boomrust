@@ -102,11 +102,11 @@ macOS and Windows will warn at the first start, because boomrust has no paid cer
 
 ## First steps
 
-1. Start boomrust. Its first window has a switch for each tool.
+1. Start boomrust. It asks what you would like to do first, and shows you how.
 2. Press `Ctrl+Shift+X`, on a Mac too, and drag over a part of the screen. Or click a window.
 3. Press `Return` to copy it, `Cmd+S` to save it or `Cmd+E` to draw on it. On Windows and Linux, `Ctrl` takes the place of `Cmd`.
 
-Everything else is in the menu of its icon.
+Everything else is in its window. Click boomrust's icon, or start boomrust again.
 
 ## More
 
