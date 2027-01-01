@@ -116,8 +116,8 @@ pub const MAIN: &str = "Main";
 pub const GRID: &str = "Grid";
 /// The window that changes copied text. It has a search field, too.
 pub const CHANGE: &str = "Change";
-/// The same with open ports.
-pub const PORTS: &str = "Ports";
+/// Around a field for a time in the main window.
+pub const OTHER_TIME: &str = "OtherTime";
 /// The window that checks a file.
 pub const CHECK: &str = "Check";
 pub const RENAME: &str = "Rename";
@@ -128,8 +128,6 @@ pub const PASSWORD_BOX: &str = "PasswordBox";
 pub const CONVERT: &str = "Convert";
 /// The quick search.
 pub const QUICK: &str = "Quick";
-/// The system monitor.
-pub const MONITOR: &str = "Monitor";
 /// The window with saved texts, and a field with several lines. That one is also `TYPING`.
 pub const SNIPPETS: &str = "Snippets";
 pub const TEXT_BOX: &str = "Typing TextBox";
@@ -326,7 +324,7 @@ pub fn bind(cx: &mut App) {
     }
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(HISTORY)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(CHANGE)));
-    bindings.push(KeyBinding::new("escape", CloseWindow, Some(PORTS)));
+    bindings.push(KeyBinding::new("escape", GoBack, Some(OTHER_TIME)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(CONVERT)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(CHECK)));
     bindings.push(KeyBinding::new(native("cmd-o"), AddImage, Some(CHECK)));
@@ -337,7 +335,6 @@ pub fn bind(cx: &mut App) {
     }
     bindings.push(KeyBinding::new(native("cmd-o"), AddImage, Some(RENAME)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(QUICK)));
-    bindings.push(KeyBinding::new("escape", CloseWindow, Some(MONITOR)));
     bindings.push(KeyBinding::new(native("cmd-o"), AddImage, Some(CONVERT)));
     bindings.push(KeyBinding::new("escape", GoBack, Some(SNIPPETS)));
     bindings.push(KeyBinding::new(native("cmd-n"), NewSnippet, Some(SNIPPETS)));

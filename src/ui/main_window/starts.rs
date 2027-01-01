@@ -221,22 +221,8 @@ pub fn of_area(area: Area) -> Vec<Start> {
             snap(icons::SNAP, "Middle", Place::Center, Purpose::SnapCenter),
             snap(icons::UNDO, "Put it back", Place::Back, Purpose::SnapBack),
         ],
-        Area::System => vec![
-            start(
-                icons::ACTIVITY,
-                "Load and programs",
-                "See what the computer is busy with",
-                Request::Monitor,
-                Some(Purpose::Monitor),
-            ),
-            start(
-                icons::PORT,
-                "Open ports",
-                "See which program uses a port",
-                Request::Ports,
-                Some(Purpose::Ports),
-            ),
-        ],
+        // It has its own page.
+        Area::System => vec![],
     }
 }
 

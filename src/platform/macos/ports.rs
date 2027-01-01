@@ -5,7 +5,7 @@ use std::{ffi::c_void, net::IpAddr, ptr::null_mut};
 #[path = "../unix/ports.rs"]
 mod ending;
 
-pub use ending::end;
+pub use ending::{end, end_named};
 
 use crate::core::ports::{self, Open};
 

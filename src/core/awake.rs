@@ -28,7 +28,7 @@ impl Clock {
     }
 
     /// What the clock shows then. If the clocks change before that, it is an hour off.
-    fn after(now: LocalTime, left: Duration) -> Self {
+    pub fn after(now: LocalTime, left: Duration) -> Self {
         let now = u64::from(now.hour) * 3600 + u64::from(now.minute) * 60 + u64::from(now.second);
         let day = u64::from(Self::DAY);
         Self(((now + left.as_secs() % (day * 60)) / 60 % day) as u16)

@@ -5,9 +5,12 @@
 //! the menu bar process says when it may come back. What has to survive that is in the `Hub`.
 
 mod captures;
+mod gauges;
 mod home;
+mod running;
 mod shelf;
 mod starts;
+mod system;
 
 use std::{thread::available_parallelism, time::Duration};
 
@@ -18,8 +21,11 @@ use gpui::{
 
 use self::{
     captures::{Grid, Kind},
+    gauges::{Past, remember},
+    running::Other,
     shelf::{Item, Shelf},
     starts::{Start, tools_of},
+    system::{System, View},
 };
 use super::{
     News, Shared,
@@ -41,7 +47,7 @@ use crate::core::{
 const WIDTH: f32 = 1000.0;
 const HEIGHT: f32 = 640.0;
 /// The smallest one in which everything has its place.
-const LEAST: (f32, f32) = (760.0, 480.0);
+const LEAST: (f32, f32) = (760.0, 560.0);
 const SIDE: f32 = 176.0;
 const SEARCH: f32 = 232.0;
 
@@ -116,6 +122,8 @@ pub struct Hub {
     chosen: Option<Item>,
     /// Where the window was when it went away for a moment.
     resting: Option<WindowBounds>,
+    /// What the window should show next.
+    wish: Option<Request>,
     problem: Option<String>,
 }
 
@@ -133,6 +141,7 @@ impl Hub {
             kind: Kind::default(),
             chosen: None,
             resting: None,
+            wish: None,
             problem: loaded.problem,
         }
     }
@@ -147,6 +156,7 @@ impl Hub {
             }
             News::Message(ToWindow::Captures) => self.read_files(cx),
             News::Message(ToWindow::Running(running)) => self.running = running,
+            News::Message(ToWindow::Show(request)) => self.wish = Some(request),
             News::Message(ToWindow::HistoryRefused(reason)) => self.problem = Some(reason),
             News::Message(_) => return,
         }
@@ -189,30 +199,76 @@ pub struct MainWindow {
     counters: Option<Counters>,
     /// `None` before the second look.
     load: Option<Load>,
+    past: Past,
+    /// Why the last look said nothing.
+    problem: Option<String>,
+    system: System,
+    /// A time that is being typed.
+    other: Option<Other>,
     /// What happened to an entry of the clipboard.
     copied: Option<(u64, Result<(), String>)>,
 }
 
 impl MainWindow {
     fn new(hub: Entity<Hub>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        cx.observe(&hub, |_, _, cx| cx.notify()).detach();
+        cx.observe_in(&hub, window, |this, _, window, cx| {
+            this.follow_wish(window, cx);
+            cx.notify();
+        })
+        .detach();
         // Files can have moved while another program was in front.
         cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
                 this.hub.update(cx, Hub::read_files);
+                if this.hub.read(cx).area == Area::System {
+                    this.look_at_ports(cx);
+                }
             }
         })
         .detach();
         hub.update(cx, Hub::read_files);
-        Self {
+        let mut this = Self {
             hub,
             page: Page::new(window, cx),
             grid: Grid::new(cx),
             clock: None,
             counters: None,
             load: None,
+            past: Past::new(),
+            problem: None,
+            system: System::new(cx),
+            other: None,
             copied: None,
+        };
+        this.follow_wish(window, cx);
+        if this.hub.read(cx).area == Area::System {
+            this.look_at_ports(cx);
         }
+        this
+    }
+
+    /// Shows where something is done that the menu or a shortcut asked for.
+    fn follow_wish(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(wish) = self.hub.update(cx, |hub, _| hub.wish.take()) {
+            self.show_place(&wish, window, cx);
+        }
+    }
+
+    /// Whether this window has a place for it.
+    fn show_place(
+        &mut self,
+        request: &Request,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let view = match request {
+            Request::Monitor => View::Programs,
+            Request::Ports => View::Ports,
+            _ => return false,
+        };
+        self.go_to(Area::System, cx);
+        self.show_list(view, window, cx);
+        true
     }
 
     fn go_to(&mut self, area: Area, cx: &mut Context<Self>) {
@@ -223,6 +279,10 @@ impl MainWindow {
         if is_new {
             self.page.to_top();
             self.copied = None;
+            self.other = None;
+            if area == Area::System {
+                self.look_at_ports(cx);
+            }
         }
     }
 
@@ -245,6 +305,8 @@ impl MainWindow {
         if !looks {
             self.counters = None;
             self.load = None;
+            self.past.clear();
+            self.problem = None;
         }
         if !is_needed {
             self.clock = None;
@@ -252,7 +314,10 @@ impl MainWindow {
             self.clock = Some(cx.spawn(async move |this, cx| {
                 for tick in 0_u32.. {
                     let counters = this.update(cx, |this, cx| {
-                        cx.notify();
+                        // Drawing less often lets the system take back the memory for it.
+                        if this.hub.read(cx).running.timer.is_some() {
+                            cx.notify();
+                        }
                         let hub = this.hub.read(cx);
                         let looks = hub.settings.is_on(Switch::SystemMonitor);
                         // The second look comes soon, because only two together say something.
@@ -264,11 +329,15 @@ impl MainWindow {
                     };
                     if let Some(look) = counters {
                         let look = cx.background_executor().spawn(async move { look() });
-                        let look = look.await.ok();
+                        let look = look.await;
                         let _ = this.update(cx, |this, cx| {
+                            this.problem = look.as_ref().err().cloned();
+                            let look = look.ok();
                             let cores = available_parallelism().map_or(1, usize::from);
                             if let (Some(old), Some(new)) = (&this.counters, &look) {
-                                this.load = Some(Load::between(old, new, cores));
+                                let load = Load::between(old, new, cores);
+                                remember(&mut this.past, &load);
+                                this.load = Some(load);
                             }
                             this.counters = look;
                             cx.notify();
@@ -280,8 +349,10 @@ impl MainWindow {
         }
     }
 
-    fn open(&self, request: &Request, window: &mut Window, cx: &mut Context<Self>) {
-        self.hub.update(cx, |hub, _| hub.start(request, window));
+    fn open(&mut self, request: &Request, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.show_place(request, window, cx) {
+            self.hub.update(cx, |hub, _| hub.start(request, window));
+        }
     }
 
     /// The areas, and Settings at the bottom. The three buttons of the window are above it.
@@ -376,12 +447,15 @@ impl Render for MainWindow {
         });
         let search = can_search.then(|| Self::search(colors, cx).into_any_element());
         let side = Some(self.side(colors, cx));
-        if area != Area::Home {
+        if !matches!(area, Area::Home | Area::System) {
             self.follow_clock(false, false, cx);
         }
         let title = Title(area.name(), search);
-        let page = if area == Area::Captures {
-            let content = self.captures(colors, window, cx);
+        let page = if matches!(area, Area::Captures | Area::System) {
+            let content = match area {
+                Area::System => self.system(colors, window, cx),
+                _ => self.captures(colors, window, cx),
+            };
             let problem = problem.map(|problem| problem.px(px(24.0)));
             let content = div()
                 .flex()

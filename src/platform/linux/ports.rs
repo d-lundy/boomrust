@@ -6,7 +6,7 @@ use std::{collections::HashMap, fs, path::Path};
 #[path = "../unix/ports.rs"]
 mod ending;
 
-pub use ending::end;
+pub use ending::{end, end_named};
 
 use crate::core::{
     files,

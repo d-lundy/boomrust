@@ -12,13 +12,11 @@ mod history;
 pub(crate) mod icons;
 mod keys;
 mod main_window;
-mod monitor;
 mod motion;
 mod outside;
 mod page;
 mod password;
 mod permission_field;
-mod ports;
 #[cfg(any(target_os = "linux", test))]
 mod question;
 mod quick;
@@ -53,10 +51,8 @@ use self::{
     convert::ConvertWindow,
     editor::Editor,
     history::HistoryWindow,
-    monitor::MonitorWindow,
     outside::{Computer, Shared},
     password::PasswordWindow,
-    ports::PortsWindow,
     quick::QuickSearch,
     rename::RenameWindow,
     settings::SettingsWindow,
@@ -215,17 +211,6 @@ pub fn run(kind: &str) {
                         }
                     },
                 ),
-                "monitor" => open_panel(
-                    "System Monitor",
-                    size(px(monitor::WIDTH), px(monitor::HEIGHT)),
-                    cx,
-                    |window, cx| MonitorWindow::new(outside, window, cx),
-                    |_, news, cx| {
-                        if let News::Message(ToWindow::Close) = news {
-                            cx.quit();
-                        }
-                    },
-                ),
                 "search" => open_panel(
                     "Quick Search",
                     size(px(quick::WIDTH), px(quick::HEIGHT)),
@@ -238,17 +223,6 @@ pub fn run(kind: &str) {
                     },
                 ),
                 "draw" => draw::open(cx),
-                "ports" => open_panel(
-                    "Open Ports",
-                    size(px(ports::WIDTH), px(ports::HEIGHT)),
-                    cx,
-                    |window, cx| PortsWindow::new(outside, window, cx),
-                    |view, news, cx| {
-                        if let News::Message(message) = news {
-                            view.hear(&message, cx);
-                        }
-                    },
-                ),
                 "trim" => open_panel(
                     "Edit Recording",
                     size(px(trim::WIDTH), px(trim::HEIGHT)),

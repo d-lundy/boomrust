@@ -111,6 +111,8 @@ pub enum ToWindow {
     ComeForward,
     /// The same, with the page of the tools.
     ShowTools,
+    /// The main window shows where this is done.
+    Show(Request),
     /// After this line come the key and the list, see `history`.
     History(Source),
     /// The tool of this window was turned off.
@@ -258,6 +260,7 @@ impl ToWindow {
             Self::Open(path) => format!("open {}", escape(&path.to_string_lossy())),
             Self::ComeForward => "come-forward".into(),
             Self::ShowTools => "show-tools".into(),
+            Self::Show(request) => format!("show {}", request.to_line()),
             Self::History(source) => format!("history {}", source.window()),
             Self::Close => "close".into(),
             Self::Captures => "captures".into(),
@@ -286,6 +289,7 @@ impl ToWindow {
             ("open", path) if !path.is_empty() => Self::Open(unescape(path).into()),
             ("come-forward", "") => Self::ComeForward,
             ("show-tools", "") => Self::ShowTools,
+            ("show", request) => Self::Show(Request::from_line(request)?),
             ("history", source) => Self::History(Source::of_window(source)?),
             ("close", "") => Self::Close,
             ("captures", "") => Self::Captures,
@@ -442,6 +446,7 @@ mod tests {
             ToWindow::ShortcutFailed(Purpose::Record, "Taken.".into()),
             ToWindow::ComeForward,
             ToWindow::ShowTools,
+            ToWindow::Show(Request::Ports),
             ToWindow::History(Source::Copied),
             ToWindow::History(Source::Recent),
             ToWindow::Close,
