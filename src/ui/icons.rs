@@ -44,12 +44,6 @@ icons! {
     FOLDER: r#"<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>"#;
     /// `play`, filled.
     PLAY: r##"<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" fill="#000"/>"##;
-    /// `scissors`
-    SCISSORS: r#"<circle cx="6" cy="6" r="3"/>"#
-        r#"<path d="M8.12 8.12 12 12"/>"#
-        r#"<path d="M20 4 8.12 15.88"/>"#
-        r#"<circle cx="6" cy="18" r="3"/>"#
-        r#"<path d="M14.8 14.8 20 20"/>"#;
     /// Between `minus` and `ellipsis`.
     DASHED_LINE: r#"<path d="M3 12h4M10 12h4M17 12h4"/>"#;
     /// Filled, as macOS draws it.

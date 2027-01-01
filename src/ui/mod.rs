@@ -6,6 +6,7 @@ mod convert;
 mod draw;
 mod drop;
 mod editor;
+mod file_table;
 mod frame;
 mod history;
 pub(crate) mod icons;
@@ -45,12 +46,10 @@ use image::{Frame, RgbaImage};
 
 use self::{
     check::CheckWindow,
-    convert::ConvertWindow,
     editor::Editor,
     history::HistoryWindow,
     outside::{Computer, Shared},
     quick::QuickSearch,
-    rename::RenameWindow,
     settings::SettingsWindow,
     snippets::SnippetsWindow,
     trim::TrimWindow,
@@ -145,32 +144,6 @@ pub fn run(kind: &str) {
                     |view, news, cx| {
                         if let News::Message(message) = news {
                             view.hear(&message, cx);
-                        }
-                    },
-                ),
-                "rename" => open_panel(
-                    "Rename Files",
-                    size(px(rename::WIDTH), px(rename::HEIGHT)),
-                    cx,
-                    RenameWindow::new,
-                    |view, news, cx| {
-                        if let News::Message(ToWindow::Close) = news
-                            && view.may_close()
-                        {
-                            cx.quit();
-                        }
-                    },
-                ),
-                "convert" => open_panel(
-                    "Convert Pictures",
-                    size(px(convert::WIDTH), px(convert::HEIGHT)),
-                    cx,
-                    |window, cx| ConvertWindow::new(outside, window, cx),
-                    |view, news, cx| {
-                        if let News::Message(ToWindow::Close) = news
-                            && view.may_close()
-                        {
-                            cx.quit();
                         }
                     },
                 ),

@@ -64,6 +64,15 @@ impl SearchField {
         }
     }
 
+    /// The same, but it waits until the user goes there.
+    pub fn resting_name(name: &'static str, text: &str, cx: &mut Context<Self>) -> Self {
+        Self {
+            edit: TextEdit::new(&flat(text)),
+            is_search: false,
+            ..Self::resting(name, cx)
+        }
+    }
+
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         self.edit = TextEdit::default();
         cx.notify();

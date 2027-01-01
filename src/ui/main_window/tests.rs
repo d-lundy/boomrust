@@ -62,11 +62,9 @@ fn every_area_can_be_opened_and_used(cx: &mut TestAppContext) {
         hub.read_with(cx, |hub, _| assert_eq!(hub.area, area));
         check_controls(cx, 9);
     }
-    click(cx, "Files");
-    click(cx, "Convert pictures");
     click(cx, "Search or calculate");
     click(cx, "Settings");
-    let now = [Request::Convert, Request::Search, Request::Settings].map(FromWindow::Now);
+    let now = [Request::Search, Request::Settings].map(FromWindow::Now);
     assert_eq!(*outside.sent.borrow(), now);
     assert_eq!(cx.windows().len(), 1);
 }
@@ -96,14 +94,17 @@ fn an_area_that_was_turned_off_closes(cx: &mut TestAppContext) {
 
 #[test]
 fn cards_have_the_keys_of_their_tool() {
-    for area in Area::ALL {
-        for one in starts::of_area(area).into_iter().chain(starts::of_home()) {
-            let tool = one.request.tool();
-            if let Some(purpose) = one.purpose {
-                assert_eq!(Some(purpose.tool()), tool, "{}", one.name);
-            }
+    for one in starts::of_home() {
+        let tool = one.request.tool();
+        if let Some(purpose) = one.purpose {
+            assert_eq!(Some(purpose.tool()), tool, "{}", one.name);
         }
     }
+}
+
+fn hear(hub: &Entity<Hub>, news: News, cx: &mut VisualTestContext) {
+    hub.update(cx, |hub, cx| hub.hear(news, cx));
+    cx.run_until_parked();
 }
 
 fn sees(cx: &mut VisualTestContext, text: &str) -> bool {
@@ -309,11 +310,6 @@ mod home {
         monitor::{Counters, Part},
         timer::{self, Span, Timer},
     };
-
-    fn hear(hub: &Entity<Hub>, news: News, cx: &mut VisualTestContext) {
-        hub.update(cx, |hub, cx| hub.hear(news, cx));
-        cx.run_until_parked();
-    }
 
     fn text(id: u64, text: &str) -> Entry {
         Entry {
@@ -1041,12 +1037,12 @@ mod clipboard {
         hub.read_with(cx, |hub, _| assert_eq!(hub.area, Area::Clipboard));
         // The same when boomrust quits.
         click(cx, "Home");
-        assert!(cx.cx.update(asks_to_close));
+        assert!(cx.cx.update(|cx| asks_to_close(&hub, cx)));
         cx.run_until_parked();
         cx.simulate_prompt_answer("Cancel");
         cx.run_until_parked();
         click(cx, "Save");
-        assert!(!cx.cx.update(asks_to_close));
+        assert!(!cx.cx.update(|cx| asks_to_close(&hub, cx)));
         assert_eq!(file.load().unwrap(), [Snippet::new("Half", "an idea")]);
         keys(cx, "cmd-w");
         assert!(cx.windows().is_empty());
@@ -1366,5 +1362,125 @@ mod clipboard {
                 "{name}"
             );
         }
+    }
+}
+
+mod files {
+    use std::path::PathBuf;
+
+    use gpui::{ExternalPaths, FileDropEvent, point};
+
+    use super::*;
+    use crate::{
+        core::{files, files::Format, picture::Picture},
+        ui::main_window::files::Work,
+    };
+
+    const BOTH: [Switch; 2] = [Switch::ConvertPictures, Switch::RenameFiles];
+
+    fn picture(folder: &std::path::Path, name: &str) -> PathBuf {
+        let path = folder.join(name);
+        let picture = Picture::new(20, 10, [9, 9, 9, 255].repeat(200)).unwrap();
+        std::fs::write(&path, files::encode(&picture, Format::Png, 0).unwrap()).unwrap();
+        path
+    }
+
+    fn drop_files(cx: &mut VisualTestContext, paths: &[PathBuf]) {
+        // On the list of areas, because the whole window takes them.
+        let position = point(px(20.0), px(400.0));
+        let paths = ExternalPaths(paths.iter().cloned().collect());
+        for event in [
+            FileDropEvent::Entered { position, paths },
+            FileDropEvent::Submit { position },
+        ] {
+            cx.simulate_event(event);
+            cx.run_until_parked();
+        }
+    }
+
+    #[gpui::test]
+    fn dropped_files_become_others(cx: &mut TestAppContext) {
+        let (hub, outside, cx) = open(&BOTH, cx);
+        click(cx, "Files");
+        assert!(cx.debug_bounds("Choose Pictures…").is_some());
+        let folder = outside.folder.path();
+        let one = picture(folder, "one.png");
+        drop_files(cx, std::slice::from_ref(&one));
+        assert!(sees(cx, "one.jpg"), "it is said before");
+        check_controls(cx, 11);
+        for size_ in [LEAST, (WIDTH, HEIGHT)] {
+            cx.simulate_resize(size(px(size_.0), px(size_.1)));
+            cx.run_until_parked();
+            for name in ["Convert", "Add Files…", "Longest side"] {
+                let place = cx.debug_bounds(name).unwrap();
+                assert!(place.bottom() < px(size_.1) && place.right() < px(size_.0));
+            }
+        }
+        keys(
+            cx,
+            if cfg!(target_os = "macos") {
+                "cmd-s"
+            } else {
+                "ctrl-s"
+            },
+        );
+        cx.run_until_parked();
+        assert!(folder.join("one.jpg").exists() && one.exists());
+        assert!(sees(cx, "1 new file is next to the old one."));
+        click(cx, "Show File");
+        assert_eq!(*outside.shown_files.borrow(), [folder.join("one.jpg")]);
+        click(cx, "Clear List");
+        assert!(cx.debug_bounds("Choose Pictures…").is_some());
+        hub.read_with(cx, |hub, _| assert_eq!(hub.files.open, Work::Convert));
+    }
+
+    #[gpui::test]
+    fn each_page_keeps_its_files(cx: &mut TestAppContext) {
+        let (hub, outside, cx) = open(&BOTH, cx);
+        hear(&hub, News::Message(ToWindow::Show(Request::Rename)), cx);
+        assert!(cx.debug_bounds("Choose Files…").is_some());
+        let one = picture(outside.folder.path(), "one.png");
+        drop_files(cx, std::slice::from_ref(&one));
+        // The keyboard is in the first field already.
+        cx.simulate_input("one");
+        cx.run_until_parked();
+        assert!(sees(cx, "one.png") && sees(cx, "Nothing is left of the name"));
+        // The fields, the kinds, and all around them.
+        check_controls(cx, 12);
+        hear(&hub, News::Message(ToWindow::Show(Request::Convert)), cx);
+        assert!(cx.debug_bounds("Choose Pictures…").is_some());
+        hear(&hub, News::Message(ToWindow::Show(Request::Rename)), cx);
+        assert!(sees(cx, "one.png"));
+    }
+
+    #[gpui::test]
+    fn the_window_stays_until_a_file_is_complete(cx: &mut TestAppContext) {
+        let (hub, _, cx) = open(&BOTH, cx);
+        click(cx, "Files");
+        let page = hub.read_with(cx, |hub, _| hub.files.convert.clone().unwrap());
+        page.update(cx, |page, _| page.pretend_to_work(true));
+        click(cx, "Home");
+        keys(
+            cx,
+            if cfg!(target_os = "macos") {
+                "cmd-w"
+            } else {
+                "ctrl-w"
+            },
+        );
+        cx.run_until_parked();
+        assert_eq!(cx.windows().len(), 1);
+        hub.read_with(cx, |hub, _| assert_eq!(hub.area, Area::Files));
+        page.update(cx, |page, _| page.pretend_to_work(false));
+        keys(
+            cx,
+            if cfg!(target_os = "macos") {
+                "cmd-w"
+            } else {
+                "ctrl-w"
+            },
+        );
+        cx.run_until_parked();
+        assert!(cx.windows().is_empty());
     }
 }

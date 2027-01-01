@@ -1,30 +1,29 @@
-//! The window that saves pictures in another format or size.
+//! The page that saves pictures in another format or size, in the area Files.
 
-use std::path::PathBuf;
+use std::{ops::Range, path::PathBuf};
 
 use gpui::{
-    AnyElement, Context, Div, FocusHandle, FontWeight, PathPromptOptions, Window, div, prelude::*,
-    px,
+    AnyElement, App, Context, Div, EventEmitter, FocusHandle, Task, Window, div, prelude::*, px,
+    uniform_list,
 };
 
 use super::{
     controls::{
-        BAR, Choice, Colors, Look, SMALL, alert, button, choices, dimmed, icon_button, keep_focus,
-        main_button, root, rows, setting, title_bar, window_buttons, window_buttons_width, words,
+        Choice, Colors, Look, Urgency, alert, choices, dimmed, icon_button, main_button, message,
+        setting,
     },
     drop::{self, TakesFiles},
-    frame, icons,
-    keys::{AddImage, CONVERT, CloseWindow, Save},
+    file_table::{self, New, ask_for_files},
+    icons,
+    main_window::{Complete, nothing},
     outside::Shared,
-    words,
 };
 use crate::core::{
     convert::{self, Done, Wish, size_text},
     files::Format,
+    rename::name_of,
 };
 
-pub const WIDTH: f32 = 600.0;
-pub const HEIGHT: f32 = 560.0;
 /// What the longer side can be. The first one leaves the picture as it is.
 const SIZES: [(Option<u32>, &str); 4] = [
     (None, "Original"),
@@ -42,21 +41,28 @@ enum Stage {
 
 struct File {
     path: PathBuf,
+    /// What its new file would be called. Empty until the disk has answered.
+    new: String,
     stage: Stage,
 }
 
-pub struct ConvertWindow {
+pub struct ConvertPage {
+    outside: Shared,
     home: FocusHandle,
     files: Vec<File>,
     wish: Wish,
     /// Files that the user drags over the window right now.
     dragged: Vec<PathBuf>,
+    /// Looks up the new names.
+    looking: Option<Task<()>>,
     problem: Option<String>,
     /// The user has closed the window, and it goes as soon as the file is complete.
     closes: bool,
 }
 
-impl TakesFiles for ConvertWindow {
+impl EventEmitter<Complete> for ConvertPage {}
+
+impl TakesFiles for ConvertPage {
     fn dragged(&mut self) -> &mut Vec<PathBuf> {
         &mut self.dragged
     }
@@ -66,19 +72,12 @@ impl TakesFiles for ConvertWindow {
     }
 }
 
-impl ConvertWindow {
-    pub fn new(outside: Shared, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let home = cx.focus_handle();
-        window.focus(&home, cx);
-        keep_focus(&home, window, cx);
-        let view = cx.weak_entity();
-        window.on_window_should_close(cx, move |_, cx| {
-            let may_close = view.update(cx, |this, _| this.may_close());
-            may_close.unwrap_or(true)
-        });
+impl ConvertPage {
+    pub fn new(outside: Shared, cx: &mut Context<Self>) -> Self {
         let settings = outside.settings_file().load().settings;
         Self {
-            home,
+            outside,
+            home: cx.focus_handle(),
             files: Vec::new(),
             wish: Wish {
                 format: Format::Jpeg,
@@ -86,48 +85,93 @@ impl ConvertWindow {
                 longest: None,
             },
             dragged: Vec::new(),
+            looking: None,
             problem: None,
             closes: false,
         }
     }
 
+    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        window.focus(&self.home, cx);
+    }
+
+    pub fn has_files(&self) -> bool {
+        !self.files.is_empty()
+    }
+
     /// The process ends with its window, and would leave half a file behind.
-    pub fn may_close(&mut self) -> bool {
+    pub fn may_close(&mut self, cx: &mut Context<Self>) -> bool {
         self.closes = self.is_busy();
+        cx.notify();
         !self.closes
     }
 
-    fn choose(&mut self, cx: &mut Context<Self>) {
-        let paths = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: true,
-            prompt: Some("Add".into()),
+    pub fn choose(&mut self, cx: &mut Context<Self>) {
+        ask_for_files(cx, |this, answer, cx| match answer {
+            Ok(paths) => this.add(paths, cx),
+            Err(problem) => {
+                this.problem = Some(problem);
+                cx.notify();
+            }
         });
-        cx.spawn(async move |this, cx| {
-            let paths = paths.await;
-            let _ = this.update(cx, |this, cx| match paths {
-                Ok(Ok(Some(paths))) => this.add(paths, cx),
-                Ok(Err(_)) => {
-                    let system = words::SYSTEM;
-                    this.problem = Some(format!("{system} did not show the dialog."));
-                    cx.notify();
-                }
-                _ => {}
-            });
-        })
-        .detach();
     }
 
     fn add(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         self.problem = None;
         for path in paths {
             if !self.files.iter().any(|file| file.path == path) {
-                let stage = Stage::Waiting;
-                self.files.push(File { path, stage });
+                self.files.push(File {
+                    path,
+                    new: String::new(),
+                    stage: Stage::Waiting,
+                });
             }
         }
+        self.look(cx);
+    }
+
+    pub fn clear(&mut self, cx: &mut Context<Self>) {
+        if !self.is_busy() {
+            self.files.clear();
+            self.problem = None;
+            self.look(cx);
+        }
+    }
+
+    /// Finds out how the new files would be called. That needs the disk, which can be slow.
+    fn look(&mut self, cx: &mut Context<Self>) {
+        let waiting = self.files.iter();
+        let waiting = waiting.filter(|file| matches!(file.stage, Stage::Waiting));
+        let paths: Vec<_> = waiting.map(|file| file.path.clone()).collect();
+        let format = self.wish.format;
+        let work = cx.background_executor().spawn(async move {
+            let names = convert::names(&paths, format);
+            paths.into_iter().zip(names).collect::<Vec<_>>()
+        });
+        // A new one ends the one before.
+        self.looking = Some(cx.spawn(async move |this, cx| {
+            let names = work.await;
+            let _ = this.update(cx, |this, cx| {
+                let mut names: std::collections::HashMap<_, _> = names.into_iter().collect();
+                for file in &mut this.files {
+                    if let Some(name) = names.remove(&file.path) {
+                        file.new = name;
+                    }
+                }
+                this.looking = None;
+                cx.notify();
+            });
+        }));
         cx.notify();
+    }
+
+    #[cfg(test)]
+    pub fn pretend_to_work(&mut self, on: bool) {
+        self.files = vec![File {
+            path: "one.png".into(),
+            new: String::new(),
+            stage: if on { Stage::Working } else { Stage::Waiting },
+        }];
     }
 
     fn is_busy(&self) -> bool {
@@ -135,16 +179,16 @@ impl ConvertWindow {
         files.any(|file| matches!(file.stage, Stage::Working))
     }
 
+    fn count(&self, is_it: impl Fn(&Stage) -> bool) -> usize {
+        self.files.iter().filter(|file| is_it(&file.stage)).count()
+    }
+
     fn waiting(&self) -> usize {
-        let files = self.files.iter();
-        files
-            .filter(|file| matches!(file.stage, Stage::Waiting))
-            .count()
+        self.count(|stage| matches!(stage, Stage::Waiting))
     }
 
     fn failed(&self) -> bool {
-        let mut files = self.files.iter();
-        files.any(|file| matches!(file.stage, Stage::Failed(_)))
+        self.count(|stage| matches!(stage, Stage::Failed(_))) > 0
     }
 
     /// With another wish, everything can be converted again.
@@ -154,19 +198,19 @@ impl ConvertWindow {
             for file in &mut self.files {
                 file.stage = Stage::Waiting;
             }
-            cx.notify();
+            self.look(cx);
         }
     }
 
     fn remove(&mut self, position: usize, cx: &mut Context<Self>) {
         if !self.is_busy() && position < self.files.len() {
             self.files.remove(position);
-            cx.notify();
+            self.look(cx);
         }
     }
 
     /// Converts all that wait. One after the other, because large pictures need much memory.
-    fn start(&mut self, cx: &mut Context<Self>) {
+    pub fn start(&mut self, cx: &mut Context<Self>) {
         if self.is_busy() {
             return;
         }
@@ -181,6 +225,8 @@ impl ConvertWindow {
         if self.waiting() == 0 {
             return;
         }
+        // The page can be open for a long time.
+        self.wish.jpeg_quality = self.outside.settings_file().load().settings.jpeg_quality;
         let wish = self.wish;
         cx.spawn(async move |this, cx| {
             loop {
@@ -207,7 +253,7 @@ impl ConvertWindow {
                         };
                     }
                     if this.closes {
-                        cx.quit();
+                        cx.emit(Complete);
                     }
                     cx.notify();
                 });
@@ -216,80 +262,52 @@ impl ConvertWindow {
         .detach();
     }
 
-    fn row(
-        &self,
-        position: usize,
-        file: &File,
-        colors: Colors,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let (note, is_bad) = match &file.stage {
-            Stage::Waiting => (String::new(), false),
-            Stage::Working => ("Converting…".into(), false),
-            Stage::Failed(reason) => (reason.clone(), true),
+    fn row(&self, position: usize, colors: Colors, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let file = self.files.get(position)?;
+        let new = match &file.stage {
+            Stage::Waiting => New::Will(file.new.clone()),
+            Stage::Working => New::Will("Converting…".into()),
+            Stage::Failed(reason) => New::Problem(reason.clone()),
             Stage::Done(done) => {
-                let sizes = [done.before, done.after].map(size_text);
-                let text = format!("{}: {} → {}", name_of(&done.path), sizes[0], sizes[1]);
-                (text, false)
+                let [before, after] = [done.before, done.after].map(size_text);
+                New::Is(format!("{}, {before} → {after}", name_of(&done.path)))
             }
         };
+        let show = match &file.stage {
+            Stage::Done(done) => {
+                let path = done.path.clone();
+                let button = icon_button(
+                    ("show", position),
+                    icons::FOLDER,
+                    "Show File",
+                    Look::Bare,
+                    colors,
+                );
+                Some(button.on_click(cx.listener(move |this, _, _, _| {
+                    this.outside.show_file(&path);
+                })))
+            }
+            _ => None,
+        };
         let remove = dimmed(self.is_busy(), colors, |colors| {
-            let name = "Remove from the list";
-            icon_button(("remove", position), icons::CLOSE, name, Look::Bare, colors)
+            file_table::remove(position, colors)
                 .on_click(cx.listener(move |this, _, _, cx| this.remove(position, cx)))
         });
-        div()
-            .flex()
-            .items_center()
-            .gap(px(12.0))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(words(("name", position), name_of(&file.path)).truncate())
-                    .when(!note.is_empty(), |row| {
-                        row.child(
-                            words(("note", position), note)
-                                .truncate()
-                                .text_size(px(SMALL))
-                                .text_color(if is_bad { colors.error } else { colors.quiet }),
-                        )
-                    }),
-            )
-            .child(remove)
-            .into_any_element()
+        let buttons = div().flex().children(show).child(remove);
+        let row = file_table::row(position, name_of(&file.path), new, buttons, colors);
+        Some(row.into_any_element())
     }
 
-    fn list(&self, colors: Colors, cx: &mut Context<Self>) -> AnyElement {
-        if self.files.is_empty() {
-            let choose = button("choose", "Choose Pictures…", colors)
-                .px(px(16.0))
-                .on_click(cx.listener(|this, _, _, cx| this.choose(cx)));
-            return div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_h_0()
-                .items_center()
-                .justify_center()
-                .gap(px(16.0))
-                .child(words("empty", EMPTY).text_color(colors.quiet))
-                .child(choose)
-                .into_any_element();
+    /// What was done, or what will be.
+    fn hint(&self) -> String {
+        let done = self.count(|stage| matches!(stage, Stage::Done(_)));
+        match (self.is_busy(), self.closes, done) {
+            (true, true, _) => "boomrust closes as soon as this picture is complete.".into(),
+            (true, false, _) => format!("{done} of {} are ready.", self.files.len()),
+            (false, _, 0) => "The new files go next to the old ones, which stay.".into(),
+            (false, _, 1) => "1 new file is next to the old one.".into(),
+            (false, _, count) => format!("{count} new files are next to the old ones."),
         }
-        let files = self.files.iter().enumerate();
-        let files = files
-            .map(|(position, file)| self.row(position, file, colors, cx))
-            .collect();
-        div()
-            .id("files")
-            .overflow_y_scroll()
-            .flex_1()
-            .min_h_0()
-            .px(px(16.0))
-            .pb(px(16.0))
-            .children(rows(files, colors))
-            .into_any_element()
     }
 
     fn bottom(&self, colors: Colors, cx: &mut Context<Self>) -> Div {
@@ -305,32 +323,22 @@ impl ConvertWindow {
         });
         let note = match wish.format {
             Format::Jpeg => "Small files. Best for photos",
-            Format::Png => "Keeps every pixel. Best for screenshots and drawings",
+            Format::Png => "Keeps every pixel. Best for screenshots",
             Format::WebP => "Keeps every pixel, and is smaller than PNG",
         };
         let label = match self.waiting() {
+            _ if self.is_busy() => "Converting…".into(),
             0 if self.failed() => "Try Again".into(),
             0 | 1 => "Convert".into(),
             count => format!("Convert {count} Pictures"),
         };
-        let add = button("add", "Add Pictures…", colors)
-            .px(px(16.0))
-            .on_click(cx.listener(|this, _, _, cx| this.choose(cx)));
         let can_start = (self.waiting() > 0 || self.failed()) && !self.is_busy();
         let start = dimmed(!can_start, colors, |colors| {
             main_button("convert", label, colors)
                 .px(px(16.0))
                 .on_click(cx.listener(|this, _, _, cx| this.start(cx)))
         });
-        div()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .gap(px(16.0))
-            .p(px(16.0))
-            .border_t_1()
-            .border_color(colors.line)
-            .children(self.problem.clone().map(|problem| alert(problem, colors)))
+        file_table::card(colors)
             .child(setting(
                 "Format",
                 Some(note),
@@ -347,70 +355,40 @@ impl ConvertWindow {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(8.0))
+                    .gap(px(12.0))
                     .child(
-                        words("hint", "The new files are next to the old ones.")
+                        message("hint", self.hint(), Urgency::WhenQuiet)
                             .flex_1()
-                            .text_size(px(SMALL))
+                            .min_w_0()
                             .text_color(colors.quiet),
                     )
-                    .children((!self.files.is_empty()).then_some(add))
                     .child(start),
             )
     }
 }
 
-const EMPTY: &str = "Drop PNG, JPEG or WebP pictures here.";
+const EMPTY: &str = "Drop pictures here";
+const ABOUT: &str =
+    "boomrust saves PNG, JPEG and WebP pictures in another format, or smaller. The old files stay.";
 
-fn name_of(path: &std::path::Path) -> String {
-    let name = path.file_name().unwrap_or(path.as_os_str());
-    name.to_string_lossy().into_owned()
-}
-
-impl Render for ConvertWindow {
+impl Render for ConvertPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        #[cfg(windows)]
-        crate::platform::graphics::tidy_soon();
         let colors = Colors::of(window);
-        // On a Mac, its three buttons are on the left.
-        let left = if cfg!(target_os = "macos") {
-            88.0
-        } else {
-            16.0
-        };
-        let bar = title_bar()
-            .h(px(BAR))
-            .pl(px(left))
-            .pr(px(16.0 + window_buttons_width(window, cx)))
-            .child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Convert Pictures"),
-            );
-        let page = drop::watch(root(colors), cx)
-            .key_context(CONVERT)
-            .track_focus(&self.home)
-            .on_action(cx.listener(|this, _: &CloseWindow, window, _| {
-                if this.may_close() {
-                    window.remove_window();
-                }
-            }))
-            .on_action(cx.listener(|this, _: &AddImage, _, cx| this.choose(cx)))
-            .on_action(cx.listener(|this, _: &Save, _, cx| this.start(cx)))
-            .child(
-                frame::round(div(), window, true, true)
-                    .relative()
-                    .size_full()
-                    .flex()
-                    .flex_col()
-                    .bg(colors.list)
-                    .child(drop::area(cx))
-                    .child(bar)
-                    .child(self.list(colors, cx))
-                    .child(self.bottom(colors, cx)),
-            )
-            .children(window_buttons(colors, window, cx));
-        frame::around(page, colors, window)
+        let problem = self.problem.clone().map(|problem| alert(problem, colors));
+        let page = drop::watch(file_table::page(), cx).track_focus(&self.home);
+        let page = page.child(drop::area(cx)).children(problem);
+        if self.files.is_empty() {
+            let choose = main_button("choose", "Choose Pictures…", colors)
+                .px(px(16.0))
+                .on_click(cx.listener(|this, _, _, cx| this.choose(cx)));
+            return page.child(nothing(icons::CONVERT, EMPTY, ABOUT.into(), colors).child(choose));
+        }
+        let rows = cx.processor(move |this: &mut Self, rows: Range<usize>, _, cx| {
+            rows.filter_map(|row| this.row(row, colors, cx)).collect()
+        });
+        let list = uniform_list("files", self.files.len(), rows);
+        page.child(file_table::table(list, colors))
+            .child(self.bottom(colors, cx))
     }
 }
 
@@ -425,24 +403,21 @@ mod tests {
     use super::*;
     use crate::{
         core::{files, picture::Picture},
-        ui::{
-            keys::bind,
-            stand_in::{StandIn, check_controls, keys, press},
-        },
+        ui::{keys::bind, stand_in::StandIn},
     };
 
-    type Opened<'a> = (
-        Entity<ConvertWindow>,
-        Rc<StandIn>,
-        &'a mut VisualTestContext,
-    );
+    type Opened<'a> = (Entity<ConvertPage>, Rc<StandIn>, &'a mut VisualTestContext);
 
     fn open(cx: &mut TestAppContext) -> Opened<'_> {
         cx.update(bind);
         let outside = StandIn::new();
         let shared: Shared = outside.clone();
-        let (view, cx) = cx.add_window_view(|window, cx| ConvertWindow::new(shared, window, cx));
-        cx.simulate_resize(size(px(WIDTH), px(HEIGHT)));
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            let page = ConvertPage::new(shared, cx);
+            page.focus(window, cx);
+            page
+        });
+        cx.simulate_resize(size(px(600.0), px(560.0)));
         cx.run_until_parked();
         (view, outside, cx)
     }
@@ -459,17 +434,16 @@ mod tests {
         cx.debug_bounds(name).is_some()
     }
 
-    const START: &str = if cfg!(target_os = "macos") {
-        "cmd-s"
-    } else {
-        "ctrl-s"
-    };
+    fn start(view: &Entity<ConvertPage>, cx: &mut VisualTestContext) {
+        view.update(cx, ConvertPage::start);
+        cx.run_until_parked();
+    }
 
     #[gpui::test]
     fn dropped_pictures_are_converted(cx: &mut TestAppContext) {
         let (view, outside, cx) = open(cx);
-        assert!(sees(cx, EMPTY));
-        keys(cx, START);
+        assert!(cx.debug_bounds("Choose Pictures…").is_some());
+        start(&view, cx);
         let one = picture(&outside, "one.png");
         let bad = outside.folder.path().join("bad.png");
         std::fs::write(&bad, "no picture").unwrap();
@@ -492,13 +466,13 @@ mod tests {
             ..view.update(cx, |view, _| view.wish)
         };
         view.update(cx, |view, cx| view.set(small, cx));
-        keys(cx, START);
+        start(&view, cx);
         cx.run_until_parked();
         let new = outside.folder.path().join("one.jpg");
         assert_eq!(files::open(&new).unwrap().size(), (1280, 6));
         assert!(sees(cx, "boomrust opens PNG, JPEG and WebP pictures."));
         // Nothing is made twice, until something else is wanted.
-        keys(cx, START);
+        start(&view, cx);
         cx.run_until_parked();
         let count = || {
             std::fs::read_dir(outside.folder.path())
@@ -513,13 +487,11 @@ mod tests {
             ..small
         };
         view.update(cx, |view, cx| view.set(webp, cx));
-        keys(cx, START);
+        start(&view, cx);
         cx.run_until_parked();
         assert_eq!(count(), 3);
         view.update(cx, |view, cx| view.remove(1, cx));
         view.update(cx, |view, _| assert_eq!(view.files.len(), 1));
-        keys(cx, "escape");
-        assert!(cx.windows().is_empty());
     }
 
     #[gpui::test]
@@ -527,11 +499,11 @@ mod tests {
         let (view, outside, cx) = open(cx);
         let path = outside.folder.path().join("late.png");
         view.update(cx, |view, cx| view.add(vec![path.clone()], cx));
-        keys(cx, START);
+        start(&view, cx);
         cx.run_until_parked();
         view.update(cx, |view, _| assert!(view.failed()));
         picture(&outside, "late.png");
-        keys(cx, START);
+        start(&view, cx);
         cx.run_until_parked();
         view.update(cx, |view, _| assert!(!view.failed()));
         assert!(outside.folder.path().join("late.jpg").exists());
@@ -544,36 +516,23 @@ mod tests {
         view.update(cx, |view, cx| {
             view.add(paths, cx);
             view.files[0].stage = Stage::Working;
-        });
-        keys(cx, "escape");
-        assert_eq!(cx.windows().len(), 1);
-        view.update(cx, |view, _| {
-            assert!(view.closes);
+            assert!(!view.may_close(cx));
+            assert!(view.hint().starts_with("boomrust closes"));
             view.files[0].stage = Stage::Waiting;
+            assert!(view.may_close(cx));
         });
-        keys(cx, "escape");
-        assert!(cx.windows().is_empty());
     }
 
     #[gpui::test]
     fn pictures_can_be_chosen(cx: &mut TestAppContext) {
         let (view, outside, cx) = open(cx);
         let paths = vec![picture(&outside, "a.png"), picture(&outside, "b.png")];
-        keys(
-            cx,
-            if cfg!(target_os = "macos") {
-                "cmd-o"
-            } else {
-                "ctrl-o"
-            },
-        );
+        view.update(cx, ConvertPage::choose);
         assert!(cx.did_prompt_for_paths());
         cx.simulate_path_prompt_response(|_| Some(paths));
         cx.run_until_parked();
         view.update(cx, |view, _| assert_eq!(view.waiting(), 2));
         assert!(sees(cx, "a.png") && sees(cx, "b.png"));
-        press(cx, "tab");
-        check_controls(cx, 5);
     }
 
     #[gpui::test]
@@ -584,8 +543,8 @@ mod tests {
         let paths = paths.collect();
         view.update(cx, |view, cx| view.add(paths, cx));
         cx.run_until_parked();
-        let hint = "The new files are next to the old ones.";
+        let hint = "The new files go next to the old ones, which stay.";
         let hint: &'static str = crate::ui::controls::text_name(hint).leak();
-        assert!(cx.debug_bounds(hint).unwrap().bottom() < px(HEIGHT));
+        assert!(cx.debug_bounds(hint).unwrap().bottom() < px(560.0));
     }
 }

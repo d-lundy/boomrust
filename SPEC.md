@@ -239,14 +239,16 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Convert pictures
 
-- It is off at first. The menu, a shortcut of its own or the command line opens its window.
-- Pictures are dropped on the window or chosen in a dialog, several at once. boomrust reads PNG, JPEG and WebP, and writes the same.
+- It is off at first. It is a page in the area Files. The menu, a shortcut of its own or the command line opens it there.
+- Pictures are dropped anywhere in the window or chosen in a dialog, several at once. boomrust reads PNG, JPEG and WebP, and writes the same.
   WebP keeps every pixel, as PNG does. JPEG has the quality from Settings, and shows clear parts on white.
 - The longest side can be 2560, 1920 or 1280 pixels. The proportions stay, and smaller pictures are not enlarged.
 - Each new file is next to the old one, with the same name and the ending of its format. If there is one already, it gets a number.
   boomrust never replaces or deletes a file here.
 - The new file has the colors as sRGB, and nothing about the camera, the time or the place.
+- The list shows how each new file will be called, and afterwards its old and new size. A button shows it in the file manager.
 - What can't be converted says why, and the others go on.
+- The main window does not close in the middle of a file. It closes by itself after that.
 
 ### File check
 
@@ -259,8 +261,8 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Rename files
 
-- It is off at first. The menu or the command line opens its window. It has no shortcut.
-- Files are dropped on the window or chosen in a dialog, up to 5,000. Folders are left out, and the window says so. A link gets a new
+- It is off at first. It is a page in the area Files. The menu or the command line opens it there. It has no shortcut.
+- Files are dropped anywhere in the window or chosen in a dialog, up to 5,000. Folders are left out, and the window says so. A link gets a new
   name itself, not the file that it leads to.
 - One rule at a time: replace a text, add a text before or after the name, count, or change the letters to small, capital or a
   capital at the beginning of each word. The ending, such as `.jpg`, always stays.

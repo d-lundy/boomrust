@@ -1412,35 +1412,27 @@ fn system_monitor(desktop: &Desktop, program: &Program) {
     println!("ok: the system monitor opens and closes");
 }
 
-/// Opens the window for pictures and closes it with the keyboard.
+/// Opens the page for pictures and closes its window with the keyboard.
 fn convert_pictures(desktop: &Desktop, program: &Program) {
     program.run(&["convert"]);
     wait_until("the window", || {
-        program.helper("--window convert").is_some() && has_window(desktop)
+        program.helper("--window main").is_some() && has_window(desktop)
     });
     sleep(Duration::from_secs(3));
     desktop.keep("5-convert");
-    desktop.keys(&[ESCAPE]);
-    wait_until("the window to close", || {
-        program.helper("--window convert").is_none()
-    });
-    wait_until("the end of the window", || desktop.is_free());
-    println!("ok: the window for pictures opens");
+    close_main(desktop, program);
+    println!("ok: the page for pictures opens");
 }
 
 fn rename_files(desktop: &Desktop, program: &Program) {
     program.run(&["rename"]);
     wait_until("the window", || {
-        program.helper("--window rename").is_some() && has_window(desktop)
+        program.helper("--window main").is_some() && has_window(desktop)
     });
     sleep(Duration::from_secs(3));
     desktop.keep("5-rename");
-    desktop.keys(&[ESCAPE]);
-    wait_until("the window to close", || {
-        program.helper("--window rename").is_none()
-    });
-    wait_until("the end of the window", || desktop.is_free());
-    println!("ok: the window for new names opens");
+    close_main(desktop, program);
+    println!("ok: the page for new names opens");
 }
 
 /// A window that a window manager looks after, and that is in front.
