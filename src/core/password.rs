@@ -9,23 +9,51 @@ const SYMBOLS: &str = "!#$%&*+-=?@_";
 const ALIKE: &str = "0O1lI";
 
 /// What the user can choose from.
-pub const LENGTHS: [usize; 6] = [12, 16, 20, 24, 32, 64];
+pub const LENGTHS: [usize; 5] = [8, 12, 16, 20, 32];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Wish {
     pub length: usize,
-    pub capitals: bool,
     pub digits: bool,
     pub symbols: bool,
     /// Without those that are easily mixed up.
     pub is_easy: bool,
 }
 
+/// How hard it is to guess.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Strength {
+    Weak,
+    Good,
+    Strong,
+    VeryStrong,
+}
+
+impl Strength {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Weak => "Weak. Use a longer one if you can.",
+            Self::Good => "Good",
+            Self::Strong => "Strong",
+            Self::VeryStrong => "Very strong",
+        }
+    }
+
+    /// How much of a bar it fills.
+    pub fn share(self) -> f32 {
+        match self {
+            Self::Weak => 0.25,
+            Self::Good => 0.5,
+            Self::Strong => 0.75,
+            Self::VeryStrong => 1.0,
+        }
+    }
+}
+
 impl Default for Wish {
     fn default() -> Self {
         Self {
             length: 20,
-            capitals: true,
             digits: true,
             symbols: true,
             is_easy: false,
@@ -34,11 +62,11 @@ impl Default for Wish {
 }
 
 impl Wish {
-    /// Small letters are always there, so there is always something to choose from.
+    /// Letters are always there, so there is always something to choose from.
     fn signs(self) -> Vec<u8> {
         let parts = [
             (true, SMALL),
-            (self.capitals, CAPITALS),
+            (true, CAPITALS),
             (self.digits, DIGITS),
             (self.symbols, SYMBOLS),
         ];
@@ -54,12 +82,13 @@ impl Wish {
         (self.signs().len() as f64).log2() * self.length as f64
     }
 
-    pub fn strength(self) -> &'static str {
+    pub fn strength(self) -> Strength {
         // Computers try billions of passwords in a second. With 80 bits, they need millions of years.
         match self.bits() {
-            ..64.0 => "Good for most web pages",
-            64.0..100.0 => "Very hard to guess",
-            _ => "Impossible to guess, also for many computers",
+            ..56.0 => Strength::Weak,
+            56.0..72.0 => Strength::Good,
+            72.0..90.0 => Strength::Strong,
+            _ => Strength::VeryStrong,
         }
     }
 
@@ -98,14 +127,13 @@ mod tests {
     use super::*;
 
     fn all() -> impl Iterator<Item = Wish> {
-        (0..16_u8).flat_map(|bits| {
+        (0..8_u8).flat_map(|bits| {
             let is = move |bit: u8| bits & (1 << bit) != 0;
             LENGTHS.into_iter().map(move |length| Wish {
                 length,
-                capitals: is(0),
-                digits: is(1),
-                symbols: is(2),
-                is_easy: is(3),
+                digits: is(0),
+                symbols: is(1),
+                is_easy: is(2),
             })
         })
     }
@@ -122,7 +150,7 @@ mod tests {
             assert_eq!(
                 [has(CAPITALS), has(DIGITS), has(SYMBOLS), has("0O1lI")],
                 [
-                    wish.capitals,
+                    true,
                     wish.digits,
                     wish.symbols,
                     // The small l is always there otherwise.
@@ -161,16 +189,15 @@ mod tests {
 
     #[test]
     fn a_longer_one_is_better() {
-        let short = Wish {
-            length: 12,
-            capitals: false,
-            digits: false,
-            symbols: false,
-            is_easy: true,
+        let of = |length| Wish {
+            length,
+            ..Wish::default()
         };
-        assert_eq!(short.strength(), "Good for most web pages");
+        let strengths = LENGTHS.map(|length| of(length).strength());
+        let [weak, strong, very @ ..] = strengths;
+        assert_eq!([weak, strong], [Strength::Weak, Strength::Strong]);
+        assert!(very.iter().all(|one| *one == Strength::VeryStrong));
         assert_eq!(Wish::default().bits() as u32, 124);
-        assert!(Wish::default().strength().starts_with("Impossible"));
     }
 
     proptest! {

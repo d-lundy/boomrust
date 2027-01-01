@@ -233,12 +233,14 @@ the window before, for example sorted its lines, it is compared like that.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/snippets-dark.webp">
-  <img src="images/snippets-light.webp" width="420" alt="A list of saved texts, and the text of one">
+  <img src="images/snippets-light.webp" width="640" alt="The area Clipboard with a list of saved texts, and the text of one">
 </picture>
 
-An address, a signature, an answer that you write every week: save it once, then choose **Text Snippets** in the menu, type a part
-of it and press `Return`. It is on the clipboard, and you can paste it.
+An address, a signature, an answer that you write every week: save it once in the area **Clipboard**, under **Snippets**. Choose it
+there and press **Copy**, and you can paste it.
 
+- In a hurry, give it a shortcut in Settings, or choose **Text Snippets** in the menu. A small window opens: type a part of the text
+  and press `Return`. It closes by itself.
 - `{date}`, `{time}` and `{clipboard}` in a snippet are filled in when you copy it.
 - All snippets are in one file that you can read, edit and take with you: `snippets.toml`, next to the settings. It is not
   encrypted, so don't save passwords there.
@@ -291,17 +293,18 @@ You see the old and the new names next to each other, and nothing changes before
 ## Password Maker
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/password-dark.webp">
-  <img src="images/password-light.webp" width="420" alt="A new password, and under it its length and four switches">
+  <source media="(prefers-color-scheme: dark)" srcset="images/passwords-dark.webp">
+  <img src="images/passwords-light.webp" width="640" alt="The area Clipboard with a new password, how strong it is, and its length and three switches">
 </picture>
 
-Choose **Make a Password** in the menu, choose how long it should be and what should be in it, and press `Return`. It is on the
-clipboard then, and you can paste it.
+Open the area **Clipboard** and choose **Passwords**. There is a new one already: choose how long it should be and what should be in
+it, and press **Copy**. Then you can paste it. **Make a Password** in the menu opens the same page.
 
 - boomrust doesn't keep it. Save it in your password manager, or wherever you need it.
 - It is marked as a secret on the clipboard, so clipboard histories leave it out. It stays on the clipboard until you copy something
   else.
 - If a web page wants a digit or a symbol and there is none, press **New One**.
+- The bar shows how strong it is. With 16 signs or more, nobody guesses it.
 
 ## Quick Search
 

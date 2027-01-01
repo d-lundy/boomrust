@@ -1,5 +1,7 @@
 //! The window with saved texts: a list on the left, and the text on the right. To change one, a name and
-//! a field with several lines take their place.
+//! a field with several lines take their place. The main window has the same as a page.
+
+mod page;
 
 use gpui::{
     AnyElement, AnyWindowHandle, Context, Div, Entity, FocusHandle, PromptButton, PromptLevel,
@@ -58,6 +60,10 @@ pub struct SnippetsWindow {
     window: AnyWindowHandle,
     /// A question is open.
     asks: bool,
+    /// It is a page of the main window, and stays when something was copied.
+    is_page: bool,
+    /// What was done last, on a page.
+    said: Option<String>,
     /// Why the file can't be read. Nothing can be changed then.
     trouble: Option<String>,
     problem: Option<String>,
@@ -66,13 +72,9 @@ pub struct SnippetsWindow {
 
 impl SnippetsWindow {
     pub fn new(outside: Shared, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| SearchField::new("Search snippets", window, cx));
-        cx.subscribe(&search, |this, _, _: &Changed, cx| {
-            this.marked = 0;
-            this.problem = None;
-            this.find(cx);
-        })
-        .detach();
+        let mut this = Self::on_page(outside, window, cx);
+        this.is_page = false;
+        window.focus(&this.home(cx), cx);
         // A button that goes away takes the focus with it, and no key would work after that.
         cx.on_focus_lost(window, |this, window, cx| {
             let home = this.home(cx);
@@ -90,6 +92,18 @@ impl SnippetsWindow {
             })
             .unwrap_or(true)
         });
+        this
+    }
+
+    pub fn on_page(outside: Shared, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let search = cx.new(|cx| SearchField::resting("Search snippets", cx));
+        cx.subscribe(&search, |this, _, _: &Changed, cx| {
+            this.marked = 0;
+            this.problem = None;
+            this.said = None;
+            this.find(cx);
+        })
+        .detach();
         let file = SnippetFile::beside(outside.settings_file().path());
         let mut this = Self {
             outside,
@@ -102,6 +116,8 @@ impl SnippetsWindow {
             waiting: None,
             window: window.window_handle(),
             asks: false,
+            is_page: true,
+            said: None,
             trouble: None,
             problem: None,
             scroll: ScrollHandle::new(),
@@ -127,13 +143,13 @@ impl SnippetsWindow {
         }
     }
 
-    fn home(&self, cx: &Context<Self>) -> FocusHandle {
+    pub fn home(&self, cx: &Context<Self>) -> FocusHandle {
         let field = self.editing.as_ref().map(|editing| &editing.name);
         field.unwrap_or(&self.search).read(cx).focus.clone()
     }
 
     /// Reads the file.
-    fn look(&mut self, cx: &mut Context<Self>) {
+    pub fn look(&mut self, cx: &mut Context<Self>) {
         match self.file.load() {
             Ok(all) => {
                 self.all = all;
@@ -212,9 +228,16 @@ impl SnippetsWindow {
     ) {
         let text = snippet.filled(self.outside.local_time(), copied);
         match self.outside.copy_text(&text) {
+            Ok(()) if self.is_page => self.say(format!("Copied “{}”", snippet.name), cx),
             Ok(()) => window.remove_window(),
             Err(reason) => self.fail(&format!("This could not be copied. {reason}"), cx),
         }
+    }
+
+    fn say(&mut self, what: String, cx: &mut Context<Self>) {
+        self.problem = None;
+        self.said = Some(what);
+        cx.notify();
     }
 
     fn fail(&mut self, problem: &str, cx: &mut Context<Self>) {
@@ -227,6 +250,7 @@ impl SnippetsWindow {
             return;
         }
         self.problem = None;
+        self.said = None;
         let (name, text) = match &old {
             Some(old) => (&*old.name, &*old.text),
             None => ("", ""),
@@ -264,7 +288,7 @@ impl SnippetsWindow {
     }
 
     /// Whether something would be lost.
-    fn is_changed(&self, cx: &Context<Self>) -> bool {
+    pub fn is_changed(&self, cx: &Context<Self>) -> bool {
         let Some(editing) = &self.editing else {
             return false;
         };
@@ -292,6 +316,7 @@ impl SnippetsWindow {
         self.look(cx);
         let place = self.shown.iter().position(|one| *one == new);
         self.mark(place.unwrap_or_default(), cx);
+        self.say("Saved".into(), cx);
     }
 
     /// Back to the list.
@@ -304,7 +329,9 @@ impl SnippetsWindow {
 
     fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.editing.is_none() {
-            window.remove_window();
+            if !self.is_page {
+                window.remove_window();
+            }
         } else if self.is_changed(cx) {
             self.ask_to_leave(false, window, cx);
         } else {
@@ -320,7 +347,7 @@ impl SnippetsWindow {
         }
     }
 
-    fn ask_to_leave(&mut self, closes: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn ask_to_leave(&mut self, closes: bool, window: &mut Window, cx: &mut Context<Self>) {
         if std::mem::replace(&mut self.asks, true) {
             return;
         }
@@ -362,10 +389,14 @@ impl SnippetsWindow {
             if answer.await == Ok(0) {
                 let _ = this.update(cx, |this, cx| {
                     this.problem = None;
+                    let done = format!("Deleted “{}”", snippet.name);
                     let result = this.file.save(&Edit::Remove(snippet));
                     this.look(cx);
-                    if let Err(reason) = result {
-                        this.fail(&format!("This could not be deleted. {reason}"), cx);
+                    match result {
+                        Ok(()) => this.say(done, cx),
+                        Err(reason) => {
+                            this.fail(&format!("This could not be deleted. {reason}"), cx);
+                        }
                     }
                 });
             }
@@ -398,6 +429,7 @@ impl SnippetsWindow {
             .map(|row| marked_row(row, is_marked, colors))
             .on_click(
                 cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                    this.said = None;
                     this.mark(position, cx);
                     if event.click_count() == 2 {
                         this.copy(window, cx);
@@ -429,11 +461,15 @@ impl SnippetsWindow {
             })
             .flex()
             .flex_col()
-            .flex_none()
-            .w(px(LIST))
-            .h_full()
-            .px(px(8.0))
-            .pb(px(8.0))
+            .map(|list| match self.is_page {
+                true => list.flex_1().min_h_0(),
+                false => list
+                    .flex_none()
+                    .w(px(LIST))
+                    .h_full()
+                    .px(px(8.0))
+                    .pb(px(8.0)),
+            })
             .children(rows)
     }
 
@@ -560,35 +596,19 @@ impl SnippetsWindow {
     }
 }
 
-impl Render for SnippetsWindow {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        #[cfg(windows)]
-        crate::platform::graphics::tidy_soon();
-        let colors = Colors::of(window);
-        // On a Mac, its three buttons are on the left.
-        let left = if cfg!(target_os = "macos") {
-            88.0
-        } else {
-            16.0
-        };
-        let field = self.editing.as_ref().map(|editing| &editing.name);
-        let field = field.unwrap_or(&self.search).clone();
-        let bar = title_bar()
-            .h(px(BAR))
-            .pl(px(left))
-            .pr(px(16.0 + window_buttons_width(window, cx)))
-            .child(div().flex().flex_1().occlude().child(field));
-        let page = root(colors)
-            .key_context(SNIPPETS)
-            .on_action(cx.listener(|this, _: &CloseWindow, window, cx| this.close(window, cx)))
+impl SnippetsWindow {
+    fn with_keys(&self, page: Div, cx: &mut Context<Self>) -> Div {
+        page.key_context(SNIPPETS)
             .on_action(cx.listener(|this, _: &GoBack, window, cx| this.go_back(window, cx)))
             .on_action(cx.listener(|this, _: &MarkNext, _, cx| {
                 if this.editing.is_none() {
+                    this.said = None;
                     this.mark(this.marked + 1, cx);
                 }
             }))
             .on_action(cx.listener(|this, _: &MarkPrevious, _, cx| {
                 if this.editing.is_none() {
+                    this.said = None;
                     this.mark(this.marked.saturating_sub(1), cx);
                 }
             }))
@@ -613,6 +633,34 @@ impl Render for SnippetsWindow {
             }))
             .on_action(cx.listener(|this, _: &Cancel, window, cx| this.save(window, cx)))
             .on_action(cx.listener(|this, _: &Save, window, cx| this.save(window, cx)))
+    }
+}
+
+impl Render for SnippetsWindow {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = Colors::of(window);
+        if self.is_page {
+            let page = self.page(colors, cx);
+            return self.with_keys(page, cx).into_any_element();
+        }
+        #[cfg(windows)]
+        crate::platform::graphics::tidy_soon();
+        // On a Mac, its three buttons are on the left.
+        let left = if cfg!(target_os = "macos") {
+            88.0
+        } else {
+            16.0
+        };
+        let field = self.editing.as_ref().map(|editing| &editing.name);
+        let field = field.unwrap_or(&self.search).clone();
+        let bar = title_bar()
+            .h(px(BAR))
+            .pl(px(left))
+            .pr(px(16.0 + window_buttons_width(window, cx)))
+            .child(div().flex().flex_1().occlude().child(field));
+        let page = self
+            .with_keys(root(colors), cx)
+            .on_action(cx.listener(|this, _: &CloseWindow, window, cx| this.close(window, cx)))
             .child(
                 frame::round(div(), window, true, true)
                     .size_full()
@@ -624,7 +672,7 @@ impl Render for SnippetsWindow {
                     .child(self.bottom(colors, cx)),
             )
             .children(window_buttons(colors, window, cx));
-        frame::around(page, colors, window)
+        frame::around(page, colors, window).into_any_element()
     }
 }
 
