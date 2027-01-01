@@ -74,6 +74,8 @@ pub struct Grid {
     columns: usize,
     /// What happened to this one last.
     said: Option<(Item, Result<String, String>)>,
+    /// What happened to one that is no longer here.
+    gone: Option<String>,
     asks: bool,
 }
 
@@ -84,6 +86,7 @@ impl Grid {
             scroll: UniformListScrollHandle::new(),
             columns: 1,
             said: None,
+            gone: None,
             asks: false,
         }
     }
@@ -175,6 +178,7 @@ impl MainWindow {
     }
 
     fn choose(&mut self, item: Item, cx: &mut Context<Self>) {
+        self.grid.gone = None;
         self.hub.update(cx, |hub, cx| {
             hub.chosen = Some(item);
             cx.notify();
@@ -201,6 +205,26 @@ impl MainWindow {
             .scroll
             .scroll_to_item(row, ScrollStrategy::Nearest);
         self.choose(shown[next].clone(), cx);
+    }
+
+    /// Chooses the one that will be in its place, and says what happened to it.
+    fn leave(&mut self, item: &Item, what: String, cx: &mut Context<Self>) {
+        let shown = self.shown(cx);
+        if let Some(at) = shown.iter().position(|one| one == item) {
+            let next = shown.get(at + 1).or(at.checked_sub(1).map(|at| &shown[at]));
+            if let Some(next) = next {
+                self.choose(next.clone(), cx);
+            }
+        }
+        self.grid.gone = Some(what);
+        cx.notify();
+    }
+
+    /// The arrow keys work at once.
+    pub(super) fn focus_captures(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.shown(cx).is_empty() {
+            window.focus(&self.grid.focus, cx);
+        }
     }
 
     fn say(&mut self, about: Item, what: Result<String, String>, cx: &mut Context<Self>) {
@@ -285,7 +309,8 @@ impl MainWindow {
         let path = match &item.place {
             Place::Kept(id) => {
                 let act = FromWindow::History(Source::Recent, Act::Remove(*id));
-                return self.hub.read(cx).outside.send(act);
+                self.hub.read(cx).outside.send(act);
+                return self.leave(&item, "Removed".into(), cx);
             }
             Place::File(path) => path.clone(),
         };
@@ -308,22 +333,24 @@ impl MainWindow {
         let trash = self.hub.read(cx).outside.trash();
         cx.spawn(async move |this, cx| {
             let done = match answer.await {
-                Ok(0) => Ok(true),
+                Ok(0) => Ok(Some("Removed from the list".to_owned())),
                 Ok(1) => {
                     let path = path.clone();
                     let moving = cx.background_executor().spawn(async move { trash(&path) });
-                    moving.await.map(|()| true)
+                    let done = format!("Moved to {}", words::TRASH);
+                    moving.await.map(|()| Some(done))
                 }
-                _ => Ok(false),
+                _ => Ok(None),
             };
             let _ = this.update(cx, |this, cx| {
                 this.grid.asks = false;
                 match done {
-                    Ok(true) => {
+                    Ok(Some(done)) => {
                         let forget = FromWindow::Forget(Some(path));
                         this.hub.read(cx).outside.send(forget);
+                        this.leave(&item, done, cx);
                     }
-                    Ok(false) => {}
+                    Ok(None) => {}
                     Err(reason) => {
                         let reason = format!("The file could not be moved. {reason}");
                         this.say(item, Err(reason), cx);
@@ -775,9 +802,14 @@ impl MainWindow {
                     .justify_between()
                     .py(px(8.0))
                     .child(
-                        text("count", count)
+                        div()
+                            .flex()
+                            .gap(px(12.0))
                             .text_size(px(SMALL))
-                            .text_color(colors.quiet),
+                            .child(text("count", count).text_color(colors.quiet))
+                            .children(self.grid.gone.clone().map(|gone| {
+                                message("gone", gone, Urgency::WhenQuiet).text_color(colors.focus)
+                            })),
                     )
                     .child(
                         pressable("clear", "Clear List…", Look::Bare, colors)
@@ -802,7 +834,7 @@ pub fn nothing(shape: &'static str, title: &'static str, note: String, colors: C
         .items_center()
         .justify_center()
         .gap(px(12.0))
-        .pb(px(48.0))
+        .pb(px(24.0))
         .child(icons::icon(shape, colors.quiet).size(px(32.0)))
         .child(
             div()

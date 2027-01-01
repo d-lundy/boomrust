@@ -198,8 +198,8 @@ mod captures {
     #[gpui::test]
     fn the_keyboard_is_enough(cx: &mut TestAppContext) {
         let (paths, (hub, outside, cx)) = open_full(cx);
-        click(cx, "capture 0");
-        keys(cx, "right");
+        click(cx, "Home");
+        keys(cx, "cmd-2 right");
         assert_eq!(chosen(&hub, cx), Some(Place::File(paths[1].clone())));
         keys(cx, "left left left");
         assert_eq!(chosen(&hub, cx), Some(Place::File(paths[0].clone())));
@@ -217,7 +217,7 @@ mod captures {
 
     #[gpui::test]
     fn a_file_is_only_deleted_if_the_user_says_so(cx: &mut TestAppContext) {
-        let (paths, (_, outside, cx)) = open_full(cx);
+        let (paths, (hub, outside, cx)) = open_full(cx);
         outside.sent.borrow_mut().clear();
         click(cx, "Remove…");
         assert!(cx.has_pending_prompt());
@@ -228,14 +228,20 @@ mod captures {
         click(cx, "Remove…");
         cx.simulate_prompt_answer("Remove from List");
         cx.run_until_parked();
+        assert!(cx.debug_bounds("text: Removed from the list").is_some());
         assert_eq!(*outside.sent.borrow(), std::slice::from_ref(&forget));
         assert!(paths[0].exists(), "the file stays");
+        // The next one is chosen, and the message goes with the next choice.
+        assert_eq!(chosen(&hub, cx), Some(Place::File(paths[1].clone())));
+        click(cx, "capture 0");
+        assert!(cx.debug_bounds("text: Removed from the list").is_none());
         click(cx, "Remove…");
         cx.simulate_prompt_answer(&format!("Move to {}", crate::core::words::TRASH));
         cx.run_until_parked();
         assert_eq!(*outside.sent.borrow(), [forget.clone(), forget]);
         assert!(!paths[0].exists());
         // It is gone now, so that fails, and the list stays as it is.
+        click(cx, "capture 0");
         outside.sent.borrow_mut().clear();
         click(cx, "Remove…");
         cx.simulate_prompt_answer(&format!("Move to {}", crate::core::words::TRASH));

@@ -22,7 +22,7 @@ These need a person at the Mac. Do all of it before a release, and the part that
 - [ ] Save a capture and a recording, and open **Captures**. Both are there with small pictures. Try each button of the card, for a picture and for a video.
 - [ ] Choose **Remove…** and then **Remove from List**: the file is still in its folder. Do it with another one and **Move to Trash** (on Windows **Move to Recycle Bin**): it can be put back from there.
 - [ ] Delete a saved file in Finder or Explorer and go back to boomrust: it has left the list.
-- [ ] Go through the captures with the arrow keys. VoiceOver says the time and the size of each.
+- [ ] Press `Cmd+2` and go through the captures with the arrow keys. VoiceOver says the time and the size of each.
 - [ ] Open **Tools…** in the menu. Turn off Recording: **Record** leaves the menu, and the capture screen has no such button.
 - [ ] Turn off Screenshots too. The menu has only Tools, Settings and Quit. `Ctrl+Shift+X` does nothing in boomrust, and works in other apps.
 - [ ] Turn on only Recording, and give it a shortcut. Press it and drag: the recording starts at once. Press it again: it stops.

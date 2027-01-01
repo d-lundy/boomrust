@@ -612,6 +612,13 @@ fn save(desktop: &Desktop, program: &Program) {
     let bytes = std::fs::read(&program.saved()[0]).unwrap();
     let picture = files::decode(&bytes).unwrap();
     check(&picture, (30, 40), (width - 1, height - 1));
+    // The main window shows it from this list.
+    let list = program.folder.path().join("saved-files.txt");
+    let name = program.saved()[0].file_name().unwrap().to_owned();
+    wait_until("the list of captures", || {
+        let list = std::fs::read_to_string(&list).unwrap_or_default();
+        list.lines().count() == 1 && list.contains(name.to_str().unwrap())
+    });
     println!("ok: Ctrl+S saves every pixel, up to the corner of the screen");
 }
 

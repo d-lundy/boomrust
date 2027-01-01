@@ -17,6 +17,7 @@ use crate::{
         recording::time_text,
         request::Request,
         settings::{Change, Switch},
+        shortcut::Then,
         timer::{self, Span},
         vault::Key,
     },
@@ -185,7 +186,17 @@ impl MainWindow {
         let card = card(colors).child(top("Last captures", end));
         if items.is_empty() {
             let text = "What you capture and save appears here.";
-            return Some(card.when(is_known, |card| card.child(empty(text, colors))));
+            let (then, label) = match self.hub.read(cx).settings.screenshots {
+                true => (Then::Choose, "Capture Something"),
+                false => (Then::Record, "Record Something"),
+            };
+            let start = button("first-capture", label, colors)
+                .px(px(12.0))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.open(&Request::Capture(then), window, cx);
+                }));
+            let empty = empty(text, colors).child(start);
+            return Some(card.when(is_known, |card| card.child(empty)));
         }
         let columns = if is_alone { CAPTURES } else { 2 };
         let hub = self.hub.read(cx);
@@ -206,8 +217,9 @@ impl MainWindow {
                 .p(px(4.0))
                 .child(preview(hub, &item, ObjectFit::Cover, colors).h(px(PICTURE)))
                 .child(div().w_full().pt(px(4.0)).truncate().child(name))
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_click(cx.listener(move |this, _, window, cx| {
                     this.show_capture(item.clone(), cx);
+                    this.focus_captures(window, cx);
                 }))
                 .into_any_element()
         });

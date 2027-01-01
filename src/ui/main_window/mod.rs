@@ -402,9 +402,12 @@ impl Render for MainWindow {
                 .show(title, colors, side, sections, None, window, cx)
         };
         page.key_context(MAIN)
-            .on_action(cx.listener(|this, go: &GoTo, _, cx| {
+            .on_action(cx.listener(|this, go: &GoTo, window, cx| {
                 if let Some(area) = Area::ALL.get(go.0) {
                     this.go_to(*area, cx);
+                    if this.hub.read(cx).area == Area::Captures {
+                        this.focus_captures(window, cx);
+                    }
                 }
             }))
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
