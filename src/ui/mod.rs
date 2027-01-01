@@ -1,6 +1,5 @@
 //! The windows, drawn with GPUI. Each runs in a process of its own.
 
-mod change;
 mod check;
 mod controls;
 mod convert;
@@ -45,7 +44,6 @@ use gpui::{
 use image::{Frame, RgbaImage};
 
 use self::{
-    change::ChangeWindow,
     check::CheckWindow,
     convert::ConvertWindow,
     editor::Editor,
@@ -137,17 +135,6 @@ pub fn run(kind: &str) {
                     |view, news, cx| match news {
                         News::Message(message) => view.hear(message, cx),
                         News::History(_, key, entries) => view.show(key, entries, cx),
-                    },
-                ),
-                "change" => open_panel(
-                    "Change Copied Text",
-                    size(px(change::WIDTH), px(change::HEIGHT)),
-                    cx,
-                    |window, cx| ChangeWindow::new(outside, window, cx),
-                    |view, news, cx| {
-                        if let News::Message(message) = news {
-                            view.hear(&message, cx);
-                        }
                     },
                 ),
                 "check" => open_panel(
@@ -549,7 +536,7 @@ fn finish_opening(opening: Task<gpui::Result<WindowHandle<Shown>>>, cx: &mut App
 }
 
 /// Debug builds only: `BOOMRUST_KEYS="x enter cmd-c"` presses these keys in a new window, to
-/// look at a state without a hand on the keyboard.
+/// look at a state without a hand on the keyboard. `wait` among them waits for a second.
 #[cfg(debug_assertions)]
 async fn press_keys(window: AnyWindowHandle, cx: &mut gpui::AsyncApp) {
     let Ok(keys) = std::env::var("BOOMRUST_KEYS") else {
@@ -559,6 +546,11 @@ async fn press_keys(window: AnyWindowHandle, cx: &mut gpui::AsyncApp) {
     let wait = std::time::Duration::from_millis(500);
     cx.background_executor().timer(wait).await;
     for key in keys.leak().split(' ') {
+        if key == "wait" {
+            let second = std::time::Duration::from_secs(1);
+            cx.background_executor().timer(second).await;
+            continue;
+        }
         cx.background_executor()
             .timer(std::time::Duration::from_millis(30))
             .await;

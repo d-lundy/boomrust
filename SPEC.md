@@ -214,19 +214,23 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Change text
 
-- It is off at first. The menu, a shortcut of its own or the command line opens its window.
-- The window has a search field, a list of 16 changes, and the new text next to it. The arrow keys choose, `Return` copies the
-  new text, and `Shift+Return` goes on with it. **Start Over** goes back to what was copied. boomrust never pastes by itself.
+- It is off at first. It is a part of the area **Clipboard** in the main window, and the menu, a shortcut of its own or the command
+  line opens that.
+- Each text there has buttons under **Change it**: eight for what is needed often, and the others behind **More…**. Pressing one
+  shows the new text at once, and **Copy** or `Return` copies it. For the keyboard the buttons are one group, and the arrow keys go
+  through it. **As it is** shows the text as it was copied. boomrust never pastes by itself.
 - Changes: upper and lower case, capitalize words or sentences, remove spaces at the edges, empty lines or repeated lines,
-  sort, reverse and join lines, format and shorten JSON, and encode and decode Base64 and links.
-- One line of the list shows the text as a QR code, up to 2,953 bytes, and copies it as a picture.
-- The last line compares two texts. The user copies the second one while the window is open, and both are next to each other then,
-  line by line, with the different words marked. The arrow keys go from one difference to the next, and `Esc` goes back to the list.
-  It compares up to 200,000 lines. The first text is only in the memory of this window, and goes with it.
-- JSON keeps its numbers, texts and order letter by letter. If something is wrong with it, the window says in which line.
-- What can't be changed stays as it is, and the window says why.
-- It takes text up to 1 MB. What a program marks as secret is left alone, because the new text would not have that mark.
-- It reads the clipboard only when the window opens or comes to the front. If something else was copied then, it takes that.
+  sort, reverse and join lines, format and shorten JSON, encode and decode Base64 and links, and remove the parts of links that
+  only follow people.
+- **QR Code** shows the text as a code, up to 2,953 bytes, and copies it as a picture.
+- **Compare…** asks for the other text, which is chosen in the list. Both are next to each other then, line by line, with the
+  different words marked. Buttons and the arrow keys go from one difference to the next, and **Done** or `Esc` goes back. It
+  compares up to 200,000 lines.
+- JSON keeps its numbers, texts and order letter by letter. If something is wrong with it, the page says in which line.
+- What can't be changed is not copied, and the page says why.
+- Without the clipboard history, the page shows the text that is on the clipboard now, and the one before for comparing. They
+  are only in the memory of this window. It reads the clipboard only when the page opens or the window comes to the front, takes
+  text up to 1 MB, and leaves alone what a program marks as secret.
 
 ### Convert pictures
 
@@ -353,11 +357,13 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 ### Clipboard history
 
 - It is off at first. While it is on, boomrust keeps texts with their formatting, links and pictures that any program copies.
-  Files are not kept. The menu, a shortcut of its own or the command line opens its window.
-- The window has a search field and a list, with pinned entries on top and then the newest first. The arrow keys choose,
-  `Return` copies, and `Shift+Return` copies without the formatting. boomrust never pastes by itself. An entry can be pinned
-  and removed, there and by key.
-- **Clear Clipboard History** in the menu, or **Clear History** in the window, removes everything that is not pinned.
+  Files are not kept.
+- The area **Clipboard** in the main window has a search field and a list, with pinned entries on top and then the newest first.
+  Next to it is the chosen entry, with buttons to copy, pin and remove it, and to open a picture in the editor. The arrow keys
+  choose, `Return` copies, and `Shift+Return` copies without the formatting. boomrust never pastes by itself.
+- The menu, a shortcut of its own or the command line opens the same list in a small window over other programs.
+- **Clear Clipboard History** in the menu, or **Clear History…** on the page after a question, removes everything that is not
+  pinned.
 - It keeps 200 entries for 7 days and 200 MB of pictures. All three can be changed. Whatever the settings say, texts need at
   most 2 MB of memory, one text at most 1 MB, and a picture above 50 MB is not kept. The oldest entries go first. Pinned ones
   stay, and can use half of the room.

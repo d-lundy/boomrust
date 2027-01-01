@@ -11,7 +11,7 @@ use crate::{
             CARD_CORNER, CORNER, Choice, Colors, INNER_CORNER, SMALL, Urgency, button, choices,
             heading, main_button, message, rows, spoken, switch, words,
         },
-        keys::{CopyMarked, PASSWORD_BOX},
+        keys::{COPY_BOX, CopyMarked},
     },
 };
 
@@ -99,7 +99,7 @@ impl MainWindow {
         };
         let shown = spoken(div().id("password"), format!("Password: {password}"))
             .debug_selector(|| "password".into())
-            .key_context(PASSWORD_BOX)
+            .key_context(COPY_BOX)
             .track_focus(&passwords.focus)
             .tab_stop(true)
             .on_action(cx.listener(|this, _: &CopyMarked, _, cx| this.copy_password(cx)))

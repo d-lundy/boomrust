@@ -339,7 +339,7 @@ fn answer(request: Request) {
         Request::Awake(wish) => awake::answer(wish),
         Request::Timer(wish) => timer::answer(wish),
         Request::History => show_history(Source::Copied),
-        Request::Change => show_tool("change"),
+        Request::Change => show_area(Request::Change),
         Request::Ports => show_area(Request::Ports),
         Request::Check => show_tool("check"),
         Request::Rename => show_tool("rename"),
@@ -471,7 +471,7 @@ fn run_command_now(command: Command) {
         Command::Timer(wish) => timer::answer(wish),
         Command::AwakeUntil => awake::until(settings().awake_until),
         Command::History => show_history(Source::Copied),
-        Command::ChangeText => show_tool("change"),
+        Command::ChangeText => show_area(Request::Change),
         Command::Ports => show_area(Request::Ports),
         Command::Check => show_tool("check"),
         Command::Rename => show_tool("rename"),
@@ -830,7 +830,7 @@ fn capture_for(purpose: Purpose, token: Option<String>) {
         }
         let Some(then) = settings.then_for(purpose) else {
             return match purpose {
-                Purpose::Change => show_tool("change"),
+                Purpose::Change => show_area(Request::Change),
                 Purpose::Ports => show_area(Request::Ports),
                 Purpose::Convert => show_tool("convert"),
                 Purpose::Search => show_tool("search"),
@@ -909,7 +909,6 @@ fn open_window(kind: &'static str) -> Option<WindowLink> {
             | "welcome"
             | "history"
             | "recent"
-            | "change"
             | "check"
             | "rename"
             | "convert"

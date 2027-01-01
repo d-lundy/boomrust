@@ -6,7 +6,7 @@ use gpui::{Bounds, Div, FontWeight, canvas, div, fill, point, prelude::*, px, re
 
 use crate::{
     core::monitor::{Load, Part, percent, size as size_text},
-    ui::controls::{CARD_CORNER, Colors, SMALL, TITLE, spoken},
+    ui::controls::{CARD_CORNER, Colors, MARK_CORNER, SMALL, TITLE, spoken},
 };
 
 /// How many looks the charts show: two minutes.
@@ -165,13 +165,13 @@ fn level(share: f32, colors: Colors) -> impl IntoElement {
         div()
             .w_full()
             .h(px(8.0))
-            .rounded(px(4.0))
+            .rounded(px(MARK_CORNER))
             .bg(colors.control)
             .child(
                 div()
                     .h_full()
                     .w(relative(share))
-                    .rounded(px(4.0))
+                    .rounded(px(MARK_CORNER))
                     .bg(colors.accent),
             ),
     )

@@ -114,15 +114,13 @@ pub const SEARCH: &str = "Search";
 pub const MAIN: &str = "Main";
 /// The captures in it.
 pub const GRID: &str = "Grid";
-/// The window that changes copied text. It has a search field, too.
-pub const CHANGE: &str = "Change";
-/// Around a field for a time in the main window.
-pub const OTHER_TIME: &str = "OtherTime";
+/// Around something in the main window that Escape leaves, such as a field for a time.
+pub const STEP: &str = "Step";
 /// The window that checks a file.
 pub const CHECK: &str = "Check";
 pub const RENAME: &str = "Rename";
-/// A password that was made. Return on a button presses that.
-pub const PASSWORD_BOX: &str = "PasswordBox";
+/// What Return copies, without a field. Return on a button presses that.
+pub const COPY_BOX: &str = "CopyBox";
 /// The window that converts pictures.
 pub const CONVERT: &str = "Convert";
 /// The quick search.
@@ -322,14 +320,13 @@ pub fn bind(cx: &mut App) {
         bindings.push(KeyBinding::new(native(key), RemoveMarked, Some(GRID)));
     }
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(HISTORY)));
-    bindings.push(KeyBinding::new("escape", CloseWindow, Some(CHANGE)));
-    bindings.push(KeyBinding::new("escape", GoBack, Some(OTHER_TIME)));
+    bindings.push(KeyBinding::new("escape", GoBack, Some(STEP)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(CONVERT)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(CHECK)));
     bindings.push(KeyBinding::new(native("cmd-o"), AddImage, Some(CHECK)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(RENAME)));
     for key in ["enter", "cmd-c"] {
-        bindings.push(KeyBinding::new(native(key), CopyMarked, Some(PASSWORD_BOX)));
+        bindings.push(KeyBinding::new(native(key), CopyMarked, Some(COPY_BOX)));
     }
     bindings.push(KeyBinding::new(native("cmd-o"), AddImage, Some(RENAME)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(QUICK)));

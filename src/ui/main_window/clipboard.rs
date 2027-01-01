@@ -66,7 +66,10 @@ impl MainWindow {
 
     pub(super) fn focus_part(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.part(cx) {
-            Part::History => {}
+            Part::History => {
+                self.look_at_clipboard(cx);
+                self.focus_copies(window, cx);
+            }
             Part::Snippets => {
                 let snippets = self.snippets(window, cx);
                 snippets.update(cx, |snippets, cx| {
@@ -122,8 +125,9 @@ impl MainWindow {
         });
         let (end, content) = match open {
             Part::History => {
-                let starts = self.starts(Area::Clipboard, colors, window, cx);
-                (None, div().children(starts).into_any_element())
+                let clear = self.clear_button(colors, cx);
+                let page = self.copies_page(colors, window, cx);
+                (clear, page.into_any_element())
             }
             Part::Snippets => {
                 let snippets = self.snippets(window, cx);
