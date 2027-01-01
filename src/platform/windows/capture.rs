@@ -254,6 +254,37 @@ pub fn under_pointer() -> Display {
     })
 }
 
+/// Where the icon is that was just clicked, as a place at the edge of the taskbar.
+pub fn near_icon(at: (i32, i32)) -> Option<Near> {
+    let display = display_at(at)?;
+    Some(Near {
+        display: display.monitor.0 as usize as u64,
+        screen: display.area,
+        area: taskbar_at((at.0.into(), at.1.into()), display.area, display.free),
+    })
+}
+
+/// From one edge of the taskbar to the other, or only the point if it is not in the taskbar.
+fn taskbar_at((x, y): (f64, f64), all: PointRect, free: PointRect) -> PointRect {
+    let (right, bottom) = (free.x + free.width, free.y + free.height);
+    let (x, width) = match x {
+        _ if x < free.x => (all.x, free.x - all.x),
+        _ if x >= right => (right, all.x + all.width - right),
+        _ => (x, 0.0),
+    };
+    let (y, height) = match y {
+        _ if y < free.y => (all.y, free.y - all.y),
+        _ if y >= bottom => (bottom, all.y + all.height - bottom),
+        _ => (y, 0.0),
+    };
+    PointRect {
+        x,
+        y,
+        width,
+        height,
+    }
+}
+
 /// The display that holds the middle of a window.
 pub fn display_with(window: PointRect) -> Display {
     let middle = (
@@ -457,6 +488,26 @@ fn place_of_window(window: HWND) -> Option<PointRect> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_taskbar_ends_where_windows_begin() {
+        let rect = |x, y, width, height| PointRect {
+            x,
+            y,
+            width,
+            height,
+        };
+        let all = rect(0.0, 0.0, 1920.0, 1080.0);
+        let free = rect(0.0, 0.0, 1920.0, 1032.0);
+        let bar = taskbar_at((1700.0, 1050.0), all, free);
+        assert_eq!(bar, rect(1700.0, 1032.0, 0.0, 48.0));
+        // The icons that do not fit are in a window above it.
+        let point = taskbar_at((1700.0, 900.0), all, free);
+        assert_eq!(point, rect(1700.0, 900.0, 0.0, 0.0));
+        let free = rect(60.0, 0.0, 1860.0, 1080.0);
+        let bar = taskbar_at((20.0, 1000.0), all, free);
+        assert_eq!(bar, rect(0.0, 1000.0, 60.0, 0.0));
+    }
 
     #[test]
     fn a_part_has_the_right_pixels_and_place() {

@@ -30,6 +30,14 @@ the screen sends the window away and brings it back afterwards.
 copy it again. Keep Awake and the timer start and stop here, and you see how long they still run. Only what is turned on is here. The
 button at the bottom has the rest.
 
+On a Mac and on Windows, a click on the icon in the menu bar or the taskbar opens the most important things right there. A right click
+opens the menu, which has everything.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/panel-dark.webp">
+  <img src="images/panel-light.webp" width="340" alt="The panel: six things to start, Keep awake and Timer with Stop, Places, Details, the last three copies, Open boomrust and Settings">
+</picture>
+
 | Do this | Mac | Windows, Linux |
 | --- | --- | --- |
 | Go to an area | `Cmd+1` to `Cmd+7` | `Ctrl+1` to `Ctrl+7` |
@@ -432,7 +440,6 @@ boomrust record            # choose an area and record it
 boomrust draw              # draw on the screen, or stop it
 boomrust snap left         # move the window in front, "back" puts it back
 boomrust trim video.mp4    # cut the beginning and the end off a video
-boomrust check             # see if a download is the right file
 boomrust rename            # give many files new names
 boomrust password          # make a password
 boomrust color             # click a color to copy it

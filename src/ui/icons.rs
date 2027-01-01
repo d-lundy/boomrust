@@ -319,6 +319,9 @@ icons! {
         r#"<path d="M21 5h-7"/>"#
         r#"<path d="M8 10v4"/>"#
         r#"<path d="M8 12H3"/>"#;
+    /// `power`
+    POWER: r#"<path d="M12 2v10"/>"#
+        r#"<path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>"#;
     /// `check`
     CHECK: r#"<path d="M20 6 9 17l-5-5"/>"#;
     /// `circle-check`

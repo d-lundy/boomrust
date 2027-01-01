@@ -39,6 +39,8 @@ first. This page has only what is special to boomrust.
 - **An empty page or card** says in the middle what will be there, and has the button that starts it.
 - **A card on the screen** is `raised` with the corner of a card. It has one title, at most five lines of text, and its main button at
   the end. It is beside what it is about and never on it.
+- **The panel at the icon** has the parts of Home in one column: cards to start, rows with their buttons, copies, and the ways on at the
+  bottom. It is 340 wide and exactly as high as what it has.
 - **What just happened** is said next to where it was clicked, in `focus`, or in `error` with the reason. It stays until the next choice.
 - **In Settings,** the version and updates are under General. A dot in the list on the left marks a page that
   needs help (red) or has an update (blue).

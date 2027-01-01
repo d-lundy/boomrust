@@ -26,6 +26,8 @@ pub enum Request {
     History,
     /// Show the colors that were picked last.
     Colors,
+    /// Show where a window can go.
+    Places,
     /// Show what can be done with the copied text.
     Change,
     /// Show which programs have a port open.
@@ -74,6 +76,7 @@ boomrust text                copy the text or the QR code in a part of the scree
 boomrust history             find and copy again what you copied before
 boomrust change              change the text that you copied
 boomrust colors              show the colors that you picked
+boomrust places              show where a window can go
 boomrust ports               see which programs have a port open
 boomrust convert             save pictures in another format or size
 boomrust search              find a program and start it, or calculate
@@ -84,7 +87,6 @@ boomrust snap left           move the window in front to the left half, also rig
                              bottom, top-left ..., full, center and back
 boomrust rename              give many files new names
 boomrust password            make a password
-boomrust check               see if a download is the right file
 boomrust awake               keep the computer awake, or stop it
 boomrust awake 1h            ... for 1 hour, also 2h, 18:00, on and off
 boomrust timer 10m           say when the time is up, also 90s, 1h30m and off
@@ -113,6 +115,7 @@ boomrust text                copy the text or the QR code in a part of the scree
 boomrust history             find and copy again what you copied before
 boomrust change              change the text that you copied
 boomrust colors              show the colors that you picked
+boomrust places              show where a window can go
 boomrust ports               see which programs have a port open
 boomrust convert             save pictures in another format or size
 boomrust search              find a program and start it, or calculate
@@ -123,7 +126,6 @@ boomrust snap left           move the window in front to the left half, also rig
                              bottom, top-left ..., full, center and back
 boomrust rename              give many files new names
 boomrust password            make a password
-boomrust check               see if a download is the right file
 boomrust awake               keep the computer awake, or stop it
 boomrust awake 1h            ... for 1 hour, also 2h, 18:00, on and off
 boomrust timer 10m           say when the time is up, also 90s, 1h30m and off
@@ -148,6 +150,7 @@ pub fn parse(arguments: &[String], folder: &Path) -> Result<Request, String> {
         ["history"] => Ok(Request::History),
         ["change"] => Ok(Request::Change),
         ["colors"] => Ok(Request::Colors),
+        ["places"] => Ok(Request::Places),
         ["ports"] => Ok(Request::Ports),
         ["rename"] => Ok(Request::Rename),
         ["password"] => Ok(Request::Password),
@@ -227,7 +230,7 @@ impl Request {
             Self::Snippets => Some(Switch::TextSnippets),
             Self::Monitor => Some(Switch::SystemMonitor),
             Self::Draw => Some(Switch::DrawOnScreen),
-            Self::Snap(_) => Some(Switch::SnapWindows),
+            Self::Snap(_) | Self::Places => Some(Switch::SnapWindows),
             Self::Home | Self::Settings => None,
             #[cfg(target_os = "linux")]
             Self::Quit => None,
@@ -250,6 +253,7 @@ impl Request {
             Self::History => "history".into(),
             Self::Change => "change".into(),
             Self::Colors => "colors".into(),
+            Self::Places => "places".into(),
             Self::Ports => "ports".into(),
             Self::Rename => "rename".into(),
             Self::Password => "password".into(),
@@ -281,6 +285,7 @@ impl Request {
             ("history", "") => Self::History,
             ("change", "") => Self::Change,
             ("colors", "") => Self::Colors,
+            ("places", "") => Self::Places,
             ("ports", "") => Self::Ports,
             ("rename", "") => Self::Rename,
             ("password", "") => Self::Password,

@@ -1131,7 +1131,7 @@ mod tests {
     /// New sizes have to come from the scheme. `scene.rs` is a small picture, so it has its own.
     #[test]
     fn sizes_come_from_the_scheme() {
-        const SOURCES: [&str; 29] = [
+        const SOURCES: [&str; 30] = [
             include_str!("controls.rs"),
             include_str!("editor/canvas.rs"),
             include_str!("editor/field.rs"),
@@ -1147,6 +1147,7 @@ mod tests {
             include_str!("main_window/files.rs"),
             include_str!("main_window/passwords.rs"),
             include_str!("card.rs"),
+            include_str!("panel.rs"),
             include_str!("record_bar.rs"),
             include_str!("main_window/places.rs"),
             include_str!("main_window/searching.rs"),

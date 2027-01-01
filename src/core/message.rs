@@ -59,6 +59,7 @@ pub enum FromWindow {
     Tools,
     /// Start the recording that was asked about.
     Record,
+    Quit,
 }
 
 /// What the user does with the clipboard history. The number is the one of an entry.
@@ -220,6 +221,7 @@ impl FromWindow {
             Self::Do(request) => format!("do {}", request.to_line()),
             Self::Tools => "tools".into(),
             Self::Record => "record".into(),
+            Self::Quit => "quit".into(),
             Self::Forget(None) => "forget".into(),
             Self::Forget(Some(path)) => format!("forget {}", escape(&path.to_string_lossy())),
             Self::Now(request) => format!("now {}", request.to_line()),
@@ -250,6 +252,7 @@ impl FromWindow {
             ("do", request) => Self::Do(Request::from_line(request)?),
             ("tools", "") => Self::Tools,
             ("record", "") => Self::Record,
+            ("quit", "") => Self::Quit,
             ("forget", "") => Self::Forget(None),
             ("forget", path) => Self::Forget(Some(unescape(path).into())),
             ("now", request) => Self::Now(Request::from_line(request)?),
@@ -451,6 +454,7 @@ mod tests {
             FromWindow::Now(Request::Home),
             FromWindow::Tools,
             FromWindow::Record,
+            FromWindow::Quit,
             FromWindow::Forget(None),
             FromWindow::Forget(Some("/a b.png".into())),
         ] {
