@@ -84,6 +84,8 @@ pub struct Grid {
     asks: bool,
     /// The one that an editor was opened for last, and when somebody asked for that.
     edited: Option<(Item, Instant)>,
+    /// For the first capture, to give it the keyboard.
+    waits: bool,
 }
 
 impl Grid {
@@ -96,6 +98,7 @@ impl Grid {
             gone: None,
             asks: false,
             edited: None,
+            waits: false,
         }
     }
 }
@@ -228,10 +231,19 @@ impl MainWindow {
         cx.notify();
     }
 
-    /// The arrow keys work at once.
-    pub(super) fn focus_captures(&self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.shown(cx).is_empty() {
+    /// The arrow keys work at once, or as soon as the list has arrived.
+    pub(super) fn focus_captures(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.grid.waits = self.shown(cx).is_empty();
+        if !self.grid.waits {
             window.focus(&self.grid.focus, cx);
+        }
+    }
+
+    pub(super) fn follow_captures(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let is_here = self.hub.read(cx).area == Area::Captures && self.search.is_none();
+        self.grid.waits &= is_here;
+        if self.grid.waits {
+            self.focus_captures(window, cx);
         }
     }
 

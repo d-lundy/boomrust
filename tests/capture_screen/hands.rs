@@ -37,6 +37,7 @@ pub const L: u32 = 38;
 pub const N: u32 = 49;
 pub const P: u32 = 25;
 pub const R: u32 = 19;
+pub const LEFT: u32 = 105;
 pub const RIGHT: u32 = 106;
 pub const DOWN: u32 = 108;
 pub const S: u32 = 31;

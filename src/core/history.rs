@@ -126,13 +126,6 @@ impl Source {
         Self::ALL.into_iter().find(|one| one.editor() == kind)
     }
 
-    pub fn title(self) -> &'static str {
-        match self {
-            Self::Copied => "Clipboard History",
-            Self::Recent => "Recent Captures",
-        }
-    }
-
     /// The title of a message when something went wrong.
     pub fn trouble(self) -> &'static str {
         match self {

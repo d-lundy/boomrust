@@ -326,6 +326,7 @@ impl MainWindow {
     fn new(hub: Entity<Hub>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_in(&hub, window, |this, _, window, cx| {
             this.follow_wish(window, cx);
+            this.follow_captures(window, cx);
             this.find_copies(cx);
             this.tell_search(cx);
             this.tell_settings(cx);
@@ -421,6 +422,17 @@ impl MainWindow {
             }
             Request::Settings => {
                 self.show_settings(None, window, cx);
+                return true;
+            }
+            Request::Recent => {
+                self.go_to(Area::Captures, cx);
+                self.focus_captures(window, cx);
+                if !self.hub.read(cx).settings.recent_captures {
+                    let reason = "To find captures here that you did not save, turn on Keep recent captures in \
+                                  Settings, under Captures.";
+                    self.hub
+                        .update(cx, |hub, _| hub.refused = Some(reason.into()));
+                }
                 return true;
             }
             Request::Places => {

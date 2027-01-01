@@ -276,6 +276,44 @@ mod first {
 }
 
 #[gpui::test]
+fn recent_captures_are_among_the_captures(cx: &mut TestAppContext) {
+    use crate::core::history::{Content, Kept};
+
+    let (hub, _, cx) = open(&[], cx);
+    hear(&hub, News::Message(ToWindow::Show(Request::Recent)), cx);
+    hub.read_with(cx, |hub, _| assert_eq!(hub.area, Area::Captures));
+    // Without them, one hears why there are only the saved ones.
+    let why = "To find captures here that you did not save, turn on Keep recent captures in Settings, under \
+               Captures.";
+    assert!(sees(cx, why));
+    let (hub, _, cx) = open(&[Switch::RecentCaptures], cx);
+    hear(&hub, News::Message(ToWindow::Show(Request::Recent)), cx);
+    hub.read_with(cx, |hub, _| assert_eq!(hub.area, Area::Captures));
+    assert!(!sees(cx, why));
+    // The list can arrive later, and the keys work then too.
+    let entry = |id| Entry {
+        id,
+        time: id * 100,
+        is_pinned: false,
+        content: Content::Picture(Kept {
+            width: 8,
+            height: 6,
+            size: 1,
+            mark: id,
+        }),
+    };
+    let news = News::History(
+        Source::Recent,
+        Key::new().unwrap(),
+        vec![entry(2), entry(1)],
+    );
+    hear(&hub, news, cx);
+    keys(cx, "right");
+    let chosen = hub.read_with(cx, |hub, _| hub.chosen.as_ref().map(|item| item.time));
+    assert_eq!(chosen, Some(100));
+}
+
+#[gpui::test]
 fn it_goes_away_for_what_looks_at_the_screen(cx: &mut TestAppContext) {
     let (hub, outside, cx) = open(&[], cx);
     click(cx, "Record");

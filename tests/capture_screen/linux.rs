@@ -38,7 +38,7 @@ use x11rb::protocol::xproto::{
 use x11rb::{connection::Connection as _, properties::WmSizeHints, wrapper::ConnectionExt as _};
 
 use super::hands::{
-    C, CONTROL, DOWN, E, ENTER, ESCAPE, Hands, L, N, P, R, RIGHT, S, SHIFT, TAB, W, X,
+    C, CONTROL, DOWN, E, ENTER, ESCAPE, Hands, L, LEFT, N, P, R, RIGHT, S, SHIFT, TAB, W, X,
 };
 
 #[path = "recording.rs"]
@@ -585,6 +585,8 @@ fn recent_captures(desktop: &Desktop, program: &Program) {
             .unwrap();
     };
     set(true);
+    // The list is sorted by seconds, and there is a saved one from before.
+    sleep(Duration::from_millis(1100));
     // The settings are read before each capture.
     for (count, end) in [(1, (420, 330)), (2, (300, 250))] {
         start_capture(desktop, program);
@@ -598,7 +600,7 @@ fn recent_captures(desktop: &Desktop, program: &Program) {
     let open = || {
         program.run(&["recent"]);
         wait_until("the window", || {
-            program.helper("--window recent").is_some() && has_window(desktop)
+            program.helper("--window main").is_some() && has_window(desktop)
         });
         sleep(Duration::from_secs(3));
     };
@@ -608,17 +610,15 @@ fn recent_captures(desktop: &Desktop, program: &Program) {
     };
     open();
     desktop.keep("5-recent");
-    desktop.keys(&[DOWN]);
-    desktop.keys(&[ENTER]);
-    gone("--window recent");
+    // The newest one is chosen at first. The window stays after that.
+    desktop.keys(&[RIGHT]);
+    desktop.keys(&[CONTROL, C]);
     wait_until("the older capture", || copied().size() == (321, 211));
     check(&copied(), (100, 120), (420, 330));
-    open();
+    desktop.keys(&[LEFT]);
     desktop.keys(&[CONTROL, E]);
     wait_until("the editor", || {
-        program.helper("--window edit-recent").is_some()
-            && program.helper("--window recent").is_none()
-            && has_window(desktop)
+        program.helper("--window edit-recent").is_some() && has_window(desktop)
     });
     sleep(Duration::from_secs(6));
     desktop.keep("5-recent-editor");
@@ -626,7 +626,12 @@ fn recent_captures(desktop: &Desktop, program: &Program) {
     wait_until("the copy from the editor", || copied().size() == (201, 131));
     check(&copied(), (100, 120), (300, 250));
     desktop.keys(&[CONTROL, W]);
-    gone("--window edit-recent");
+    wait_until("the editor to close", || {
+        program.helper("--window edit-recent").is_none()
+    });
+    sleep(Duration::from_secs(1));
+    desktop.keys(&[CONTROL, W]);
+    gone("--window main");
     set(false);
     program.run(&["capture"]);
     // Looking too early would disturb the capture on some desktops.
