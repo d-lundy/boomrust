@@ -980,7 +980,7 @@ mod tests {
             number_of(&state, "Keep A_wake"),
             number_of(&state, "Scr_eenshots") * 100,
         );
-        assert_eq!(title(2), Some("Clipboard _History".into()));
+        assert_eq!(title(4), Some("Clipboard _History".into()));
         assert_eq!(title(more + 3), Some("Capture After _10 Seconds".into()));
         assert_eq!(title(more + 13), Some("Play Sound".into()));
         let last = number_of(&state, "_Quit boomrust");
