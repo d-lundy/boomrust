@@ -198,7 +198,8 @@ mod captures {
         keys(cx, "left left left");
         assert_eq!(chosen(&hub, cx), Some(Place::File(paths[0].clone())));
         outside.sent.borrow_mut().clear();
-        keys(cx, "enter");
+        // Also if the key is held.
+        keys(cx, "enter enter enter");
         let edit = FromWindow::Now(Request::Edit(paths[0].clone()));
         assert_eq!(*outside.sent.borrow(), [edit]);
         keys(cx, "cmd-c");
@@ -250,23 +251,23 @@ mod captures {
     #[gpui::test]
     fn captures_that_were_not_saved_are_there_once(cx: &mut TestAppContext) {
         let (_, (hub, outside, cx)) = open_full(cx);
-        let entry = |id, time| Entry {
+        let entry = |id, time, width, height| Entry {
             id,
             time,
             is_pinned: false,
             content: Content::Picture(Kept {
-                width: 8,
-                height: 6,
+                width,
+                height,
                 size: 1,
                 mark: id,
             }),
         };
-        // The first one is the same as a saved one.
-        let all = vec![entry(4, 100), entry(2, 3)];
+        // The last one is the same as a saved one. The one before only comes from the same moment.
+        let all = vec![entry(4, 100, 8, 6), entry(3, 3, 8, 6), entry(2, 3, 5, 2)];
         let news = News::History(Source::Recent, Key::new().unwrap(), all);
         hub.update(cx, |hub, cx| hub.hear(news, cx));
         cx.run_until_parked();
-        assert!(cx.debug_bounds("text: 5 captures").is_some());
+        assert!(cx.debug_bounds("text: 6 captures").is_some());
         assert!(cx.debug_bounds("text: Not saved").is_some());
         assert!(cx.debug_bounds("Show File").is_none());
         outside.sent.borrow_mut().clear();

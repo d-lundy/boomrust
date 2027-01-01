@@ -9,7 +9,7 @@ use super::Hub;
 use crate::{
     core::{
         files,
-        history::{Content, Source},
+        history::{Content, Entry, Source},
         library::{Saved, name},
         picture::Picture,
         trim::{Movie, Time},
@@ -21,7 +21,8 @@ use crate::{
 const PREVIEW: u32 = 480;
 /// More than a window shows at once.
 const MOST_PREVIEWS: usize = 40;
-/// Somebody who keeps recent captures and saves one has it twice. This far apart, in seconds, they are the same.
+/// Somebody who keeps recent captures and saves one has it twice. This far apart, in seconds, they are the same,
+/// if they have the same size.
 const SAME: u64 = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -104,13 +105,24 @@ impl Hub {
             .recent
             .as_ref()
             .map_or((None, &[][..]), |(key, all)| (Some(key), all));
-        let is_saved = |time: u64| {
+        let is_saved = |entry: &Entry| {
+            let Content::Picture(kept) = &entry.content else {
+                return false;
+            };
             let mut pictures = all.iter().filter(|item| !item.is_video());
-            pictures.any(|item| item.time.abs_diff(time) <= SAME)
+            pictures.any(|item| {
+                let is_same = match self.shelf.facts(item) {
+                    Some(Some(facts)) => facts.size == (kept.width, kept.height),
+                    Some(None) => false,
+                    // Until the file was read, nobody knows.
+                    None => true,
+                };
+                is_same && item.time.abs_diff(entry.time) <= SAME
+            })
         };
         let kept: Vec<Item> = kept
             .iter()
-            .filter(|entry| !is_saved(entry.time))
+            .filter(|entry| !is_saved(entry))
             .map(|entry| Item {
                 place: Place::Kept(entry.id),
                 time: entry.time,
