@@ -125,7 +125,15 @@ microphone.
 
 <img src="images/color.webp" width="640" alt="The magnifier over a picture, with the color of the pixel in its middle">
 
-Click anywhere on the screen to copy its color as HEX, RGB or HSL. The arrow keys move by one pixel.
+Click anywhere on the screen to copy its color. The arrow keys move by one pixel.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/colors-dark.webp">
+  <img src="images/colors-light.webp" width="640" alt="The area Colors with a light blue, the same color in four formats, its shades, the last colors, and how well text can be read on it">
+</picture>
+
+The area **Colors** shows the color as HEX, RGB, HSL and for Swift, each with a button to copy it. Below are its shades from light to
+dark, your last twelve colors, and how well white and black text can be read on it. Click a shade or a color to see all of that for it.
 
 **Last Colors** in the menu has the last eight. Choose one to copy it again. It moves to the top, and the last line shows the
 contrast of the top two: from 4.5:1, text in one color can be read well on the other. boomrust forgets the colors when you quit it.

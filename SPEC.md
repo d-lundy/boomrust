@@ -129,7 +129,10 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 - It is off at first. The menu, a shortcut of its own or the command line starts it.
 - The capture screen opens as it is, not darkened, with the magnifier and without a selection. A click copies the color of
   the pixel under the pointer. The arrow keys move by 1 or 10 pixels, and Return takes that pixel.
-- Colors are copied as HEX, RGB or HSL, as style sheets write them. The magnifier shows the same numbers.
+- Colors are copied as HEX, RGB or HSL, as style sheets write them, or for Swift. The magnifier shows the same numbers.
+- The area **Colors** in the main window shows the color in all four formats, with a button to copy each, eleven shades from nearly
+  white to nearly black, the last twelve colors, and the contrast of white and black text on it, in numbers and in words. Clicking a
+  shade or a color shows all of that for it. For the keyboard, the shades are one group and the last colors another, and `Return` copies.
 - A color can also be picked while a recording runs.
 - The menu has the last eight colors, each with a small square. Choosing one copies it again and moves it to the top. A line
   below shows the contrast of the top two, as WCAG 2 defines it and never rounded up, and whether it is enough for text.
