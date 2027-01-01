@@ -1,7 +1,7 @@
-//! What is typed in quick search or pasted in the file check, and the files that describe programs on Linux. No text breaks it.
+//! What is typed in quick search, and the files that describe programs on Linux. No text breaks it.
 #![no_main]
 
-use boomrust_fuzz::core::{calculator, checksum, dates, desktop_entry, files::LocalTime, search, timer, units};
+use boomrust_fuzz::core::{calculator, dates, desktop_entry, files::LocalTime, search, timer, units};
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|input: (&str, &str)| {
@@ -20,9 +20,6 @@ fuzz_target!(|input: (&str, &str)| {
     };
     let _ = dates::answer(typed, now);
     let _ = timer::typed(typed);
-    if let Some(Ok(sum)) = checksum::expected(text, typed) {
-        assert_eq!(sum.len(), 64);
-    }
     let _ = search::rank(text, typed);
     assert!(search::rank(typed, typed).is_some());
     let languages = desktop_entry::languages(typed);

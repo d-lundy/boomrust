@@ -62,8 +62,6 @@ pub enum Command {
     ChangeText,
     /// Shows which programs have a port open.
     Ports,
-    /// Compares a file with its SHA-256.
-    Check,
     /// Gives files new names.
     Rename,
     /// Makes a password.
@@ -407,7 +405,6 @@ impl Request {
                 draw_on_screen,
                 // It has no line, because the menu itself is in front then.
                 snap_windows: _,
-                file_check,
                 rename_files,
                 password_maker,
                 timer,
@@ -440,9 +437,6 @@ impl Request {
                     "&Draw on Screen"
                 };
                 add(menu, title, MF_STRING, Command::Draw);
-            }
-            if file_check {
-                add(menu, "Check &a File…", MF_STRING, Command::Check);
             }
             if keep_awake && let Ok(lengths) = CreatePopupMenu() {
                 if self.awake.is_some() {

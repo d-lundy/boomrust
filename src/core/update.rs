@@ -373,7 +373,7 @@ impl Source {
 
 fn is_what_was_signed(file: &Path, size: u64, sum: &str) -> Result<bool> {
     let mut file = File::open(file)?;
-    let found = checksum::sha256(&mut file, &Default::default())?;
+    let found = checksum::sha256(&mut file)?;
     Ok(file.metadata()?.len() == size && found == sum)
 }
 

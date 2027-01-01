@@ -100,12 +100,11 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **The first window has two columns of tools.** With one below the other, it would be higher than a small screen.
 - **The clipboard history has its own room for pins.** They can use half of it, so that new copies always fit.
 - **An update waits while there are recent captures, or a clipboard history that is not saved,** because the restart would lose them.
-- **File Check knows only SHA-256.** Files with the same MD5 or SHA-1 can be made on purpose, so these prove little, and nearly every page with a SHA-512 has a SHA-256 too. The code was already there, for updates.
-- **File Check has no shortcut and doesn't look at the clipboard by itself.** It is used now and then, and a number that was copied for something else would look like an error.
+- **File Check is gone.** It compared a download with the SHA-256 of its web page. Few people need that, and each tool makes the others harder to find. In old settings, its entry stays and does nothing.
 - **Rename Files changes one thing at a time.** Several rules at once are hard to follow, and after one rename the window stays open for the next. There are no regular expressions, because boomrust has no library for them and most people don't know them.
 - **Rename Files renames all files or none.** The system itself refuses a name that is taken, in one step with renaming, so no other program can get in between. Disks that can't do that, mostly in the network, are asked first. If one file fails, the others go back.
 - **Rename Files keeps the endings.** A wrong one stops a file from opening, and nearly nobody wants to change many of them.
-- **Rename Files has no shortcut,** for the same reason as File Check, and Undo lasts only as long as its window. A list of old names on the disk would soon be wrong.
+- **Rename Files has no shortcut,** because it is used only now and then, and Undo lasts only as long as its window. A list of old names on the disk would soon be wrong.
 - **Password Maker is no password manager.** Keeping passwords safe is a large task of its own, and every system and browser has something for it.
 - **Password Maker promises no digit and no symbol.** To make sure of one, some signs would have to be more likely than others. With 20 signs, one of the two is seldom missing, and another password is one click away.
 - **Password Maker doesn't clear the clipboard after a while.** It would have to watch the clipboard after its window is closed, and could delete something else.

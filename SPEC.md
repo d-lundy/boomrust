@@ -5,7 +5,7 @@ shows how to use it, [AGENTS.md](AGENTS.md) how to work on it, and [docs/design.
 
 ## Goal
 
-A small toolbox for everyday use on macOS, Windows and Linux. It has nineteen tools, and each can be turned on and off:
+A small toolbox for everyday use on macOS, Windows and Linux. It has eighteen tools, and each can be turned on and off:
 
 - **Screenshots:** capture a part of the screen, draw on it, copy, save or pin it.
 - **Recording:** record a part of the screen as a video.
@@ -16,7 +16,6 @@ A small toolbox for everyday use on macOS, Windows and Linux. It has nineteen to
 - **Snap Windows:** put the window in front in a half, a quarter or the whole screen, with the user's own keys.
 - **Change Text:** tidy up copied text: letters, lines, JSON and more.
 - **Convert Pictures:** save pictures as PNG, JPEG or WebP, also smaller.
-- **File Check:** see whether a downloaded file is complete and unchanged, by its SHA-256.
 - **Rename Files:** give many files new names at once.
 - **Password Maker:** make a password that nobody guesses.
 - **Port Finder:** see which program has a port open, and end it.
@@ -249,15 +248,6 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 - The list shows how each new file will be called, and afterwards its old and new size. A button shows it in the file manager.
 - What can't be converted says why, and the others go on.
 - The main window does not close in the middle of a file. It closes by itself after that.
-
-### File check
-
-- It is off at first. The menu or the command line opens its window. It has no shortcut.
-- One file is dropped on the window or chosen in a dialog. The window shows its SHA-256, and while it reads, how far it is.
-- The SHA-256 from a web page is pasted below: alone, with words around it, or a list for several files, where the name decides.
-  Small and capital letters are the same. If it is an MD5, SHA-1 or SHA-512, the window says so.
-- It says whether both are the same as soon as it knows both. A different one is an error, also for screen readers.
-- The file is only read. No size limit, and little memory: 256 KB are read at a time.
 
 ### Rename files
 

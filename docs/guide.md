@@ -12,10 +12,9 @@ tool's page in Settings. The [command line](#command-line) can open all of them.
 | [Recording](#recording) | [Change Text](#change-text) | [System Monitor](#system-monitor) |
 | [Color Picker](#color-picker) | [Text Snippets](#text-snippets) | [Port Finder](#port-finder) |
 | [Screen Ruler](#screen-ruler) | [Convert Pictures](#convert-pictures) | [Keep Awake](#keep-awake) |
-| [Copy Text](#copy-text) | | [Timer](#timer) |
-| [Draw on Screen](#draw-on-screen) | | [File Check](#file-check) |
-| [Snap Windows](#snap-windows) | | [Rename Files](#rename-files) |
-| | | [Password Maker](#password-maker) |
+| [Copy Text](#copy-text) | [Rename Files](#rename-files) | [Timer](#timer) |
+| [Draw on Screen](#draw-on-screen) | [Password Maker](#password-maker) | |
+| [Snap Windows](#snap-windows) | | |
 
 ## The main window
 
@@ -263,19 +262,6 @@ there and press **Copy**, and you can paste it.
 Open the area **Files**, drop pictures anywhere in the window, and choose a format and a size. The list shows how the new files will
 be called. Press **Convert**, and they are next to the old ones, which stay as they are. The folder button behind a new file shows
 it. The new files don't say where a photo was taken.
-
-## File Check
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/check-dark.webp">
-  <img src="images/check-light.webp" width="420" alt="A file with its SHA-256, and a green line that says that it is the same">
-</picture>
-
-Many download pages show a SHA-256, a long number that belongs to exactly one file. Choose **Check a File…** in the menu, drop the
-download on the window, and paste that number. boomrust says whether your file is the same.
-
-- You can paste a whole line or a list for several files. boomrust finds the right number by the file's name.
-- It is only as safe as the page with the number.
 
 ## Rename Files
 

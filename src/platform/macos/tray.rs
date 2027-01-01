@@ -49,8 +49,6 @@ pub enum Command {
     ChangeText,
     /// Shows which programs have a port open.
     Ports,
-    /// Compares a file with its SHA-256.
-    Check,
     /// Gives files new names.
     Rename,
     /// Makes a password.
@@ -114,7 +112,6 @@ pub struct Tray {
     copy_text: MenuItem,
     change_text: MenuItem,
     ports: MenuItem,
-    check: MenuItem,
     rename: MenuItem,
     password: MenuItem,
     convert: MenuItem,
@@ -205,7 +202,6 @@ impl Tray {
         let copy_text = item("Copy Text from Screen");
         let change_text = item("Change Copied Text");
         let ports = item("Open Ports");
-        let check = item("Check a File…");
         let rename = item("Rename Files…");
         let password = item("Make a Password");
         let convert = item("Convert Pictures…");
@@ -243,7 +239,6 @@ impl Tray {
             (copy_text.id().clone(), Command::CopyText),
             (change_text.id().clone(), Command::ChangeText),
             (ports.id().clone(), Command::Ports),
-            (check.id().clone(), Command::Check),
             (rename.id().clone(), Command::Rename),
             (password.id().clone(), Command::Password),
             (convert.id().clone(), Command::Convert),
@@ -344,7 +339,6 @@ impl Tray {
             copy_text,
             change_text,
             ports,
-            check,
             rename,
             password,
             convert,
@@ -471,7 +465,6 @@ impl Tray {
             (tools.convert_pictures, &self.convert),
             (tools.copy_text, &self.copy_text),
             (tools.draw_on_screen, &self.draw),
-            (tools.file_check, &self.check),
             (tools.keep_awake, &self.keep_awake.menu),
             (tools.password_maker, &self.password),
             (tools.port_finder, &self.ports),

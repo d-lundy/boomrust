@@ -9,10 +9,10 @@ Terminal=false
 StartupNotify=false
 StartupWMClass=io.github.d-lundy.boomrust
 Categories=Graphics;Utility;
-Keywords=screenshot;capture;snapshot;screen;record;video;color;picker;text;ocr;qr;clipboard;history;awake;port;convert;ruler;measure;launcher;calculator;snippets;monitor;cpu;memory;checksum;sha256;timer;draw;annotate;rename;batch;password;tools;
+Keywords=screenshot;capture;snapshot;screen;record;video;color;picker;text;ocr;qr;clipboard;history;awake;port;convert;ruler;measure;launcher;calculator;snippets;monitor;cpu;memory;timer;draw;annotate;rename;batch;password;tools;
 MimeType=image/png;image/jpeg;image/webp;
 X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
-Actions=capture;record;color;measure;text;draw;change;convert;check;ports;search;rename;password;snippets;monitor;history;awake;open;clipboard;settings;quit;
+Actions=capture;record;color;measure;text;draw;change;convert;ports;search;rename;password;snippets;monitor;history;awake;open;clipboard;settings;quit;
 
 [Desktop Action capture]
 Name=Capture
@@ -45,10 +45,6 @@ Exec=boomrust change
 [Desktop Action convert]
 Name=Convert Pictures
 Exec=boomrust convert
-
-[Desktop Action check]
-Name=Check a File
-Exec=boomrust check
 
 [Desktop Action ports]
 Name=Open Ports

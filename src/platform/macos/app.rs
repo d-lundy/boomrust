@@ -406,7 +406,6 @@ fn answer(request: Request) {
         Request::History => show_history(Source::Copied),
         Request::Change => show_area(Request::Change),
         Request::Ports => show_area(Request::Ports),
-        Request::Check => show_tool("check"),
         Request::Rename => show_area(Request::Rename),
         Request::Password => show_area(Request::Password),
         Request::Convert => show_area(Request::Convert),
@@ -547,7 +546,6 @@ fn run_command_now(command: Command) {
         Command::History => show_history(Source::Copied),
         Command::ChangeText => show_area(Request::Change),
         Command::Ports => show_area(Request::Ports),
-        Command::Check => show_tool("check"),
         Command::Rename => show_area(Request::Rename),
         Command::Password => show_area(Request::Password),
         Command::Convert => show_area(Request::Convert),
@@ -927,7 +925,7 @@ fn open_window(kind: &'static str) -> Option<WindowLink> {
     // One settings window is enough.
     let only_one = matches!(
         kind,
-        "main" | "settings" | "welcome" | "history" | "recent" | "check" | "search" | "snippets"
+        "main" | "settings" | "welcome" | "history" | "recent" | "search" | "snippets"
     );
     let open = with_app(|app| {
         let mut open = app.windows.iter().filter(|_| only_one);

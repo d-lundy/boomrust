@@ -128,12 +128,6 @@ fn tools(settings: &Settings) -> Vec<Found> {
             icons::SCAN_TEXT,
         ),
         (
-            Switch::FileCheck,
-            "Check a File",
-            Request::Check,
-            icons::FILE_CHECK,
-        ),
-        (
             Switch::RenameFiles,
             "Rename Files",
             Request::Rename,

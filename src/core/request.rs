@@ -8,8 +8,6 @@ use super::{awake::Wish, settings::Switch, shortcut::Then, snap::Place, timer};
 pub enum Request {
     /// Also records, picks colors and copies text.
     Capture(Then),
-    /// Compare a file with its SHA-256.
-    Check,
     /// Shows the window that gives files new names.
     Rename,
     /// Shows the window that makes a password.
@@ -146,7 +144,6 @@ pub fn parse(arguments: &[String], folder: &Path) -> Result<Request, String> {
         ["history"] => Ok(Request::History),
         ["change"] => Ok(Request::Change),
         ["ports"] => Ok(Request::Ports),
-        ["check"] => Ok(Request::Check),
         ["rename"] => Ok(Request::Rename),
         ["password"] => Ok(Request::Password),
         ["convert"] => Ok(Request::Convert),
@@ -209,7 +206,6 @@ impl Request {
         match self {
             Self::Capture(then) => Some(then.tool()),
             Self::Trim(_) => Some(Switch::Recording),
-            Self::Check => Some(Switch::FileCheck),
             Self::Rename => Some(Switch::RenameFiles),
             Self::Password => Some(Switch::PasswordMaker),
             Self::Awake(_) => Some(Switch::KeepAwake),
@@ -248,7 +244,6 @@ impl Request {
             Self::History => "history".into(),
             Self::Change => "change".into(),
             Self::Ports => "ports".into(),
-            Self::Check => "check".into(),
             Self::Rename => "rename".into(),
             Self::Password => "password".into(),
             Self::Convert => "convert".into(),
@@ -279,7 +274,6 @@ impl Request {
             ("history", "") => Self::History,
             ("change", "") => Self::Change,
             ("ports", "") => Self::Ports,
-            ("check", "") => Self::Check,
             ("rename", "") => Self::Rename,
             ("password", "") => Self::Password,
             ("convert", "") => Self::Convert,
@@ -336,8 +330,6 @@ mod tests {
             Ok(Request::from_line("awake 18:00").unwrap())
         );
         assert_eq!(ask("open"), Ok(Request::Open));
-        assert_eq!(ask("check"), Ok(Request::Check));
-        assert_eq!(Request::from_line("check"), Some(Request::Check));
         assert_eq!(ask("rename"), Ok(Request::Rename));
         assert_eq!(Request::from_line("rename"), Some(Request::Rename));
         assert_eq!(ask("password"), Ok(Request::Password));

@@ -47,8 +47,6 @@ pub enum Command {
     ChangeText,
     /// Shows which programs have a port open.
     Ports,
-    /// Compares a file with its SHA-256.
-    Check,
     /// Gives files new names.
     Rename,
     /// Makes a password.
@@ -284,7 +282,6 @@ fn entries(state: &State) -> Vec<Entry> {
         draw_on_screen,
         // It has no line, because the menu itself is in front then.
         snap_windows: _,
-        file_check,
         rename_files,
         password_maker,
         timer: has_timer,
@@ -326,7 +323,6 @@ fn entries(state: &State) -> Vec<Entry> {
         Entry::new("Con_vert Pictures…", Command::Convert).shown(convert_pictures),
         Entry::new("Copy Te_xt from Screen", Command::CopyText).shown(copy_text),
         Entry::new(draw, Command::Draw).shown(draw_on_screen),
-        Entry::new("Check _a File…", Command::Check).shown(file_check),
         Entry::menu(awake_title, awake).shown(keep_awake),
         Entry::new("Make a Passw_ord", Command::Password).shown(password_maker),
         Entry::new("Open _Ports", Command::Ports).shown(port_finder),
@@ -820,7 +816,6 @@ mod tests {
         system_monitor: true,
         draw_on_screen: true,
         snap_windows: true,
-        file_check: true,
         rename_files: true,
         password_maker: true,
         timer: true,
@@ -844,12 +839,11 @@ mod tests {
             quick_search,
             text_snippets,
             system_monitor,
-            file_check,
             timer,
             draw_on_screen,
             rename_files,
             password_maker,
-        ]: [bool; 18]|
+        ]: [bool; 17]|
          -> Vec<String> {
             let state = State {
                 tools: Tools {
@@ -870,7 +864,6 @@ mod tests {
                     system_monitor,
                     draw_on_screen,
                     snap_windows: false,
-                    file_check,
                     rename_files,
                     password_maker,
                     timer,
@@ -886,7 +879,7 @@ mod tests {
             shown.map(|entry| entry.title.replace('_', "")).collect()
         };
         assert_eq!(
-            shown([false; 18]),
+            shown([false; 17]),
             [
                 "Open boomrust",
                 "",
@@ -899,7 +892,7 @@ mod tests {
         assert_eq!(
             shown([
                 false, true, false, false, false, false, false, false, false, false, false, false,
-                false, false, false, false, false, false
+                false, false, false, false, false
             ]),
             [
                 "Open boomrust",
@@ -918,7 +911,7 @@ mod tests {
         assert_eq!(
             shown([
                 false, false, true, true, true, true, true, true, true, true, true, true, true,
-                true, true, true, true, true
+                true, true, true, true
             ]),
             [
                 "Open boomrust",
@@ -929,7 +922,6 @@ mod tests {
                 "Convert Pictures…",
                 "Copy Text from Screen",
                 "Draw on Screen",
-                "Check a File…",
                 "Keep Awake",
                 "Make a Password",
                 "Open Ports",
@@ -952,11 +944,11 @@ mod tests {
         assert!(
             !shown([
                 true, false, false, false, false, false, false, false, false, false, false, false,
-                false, false, false, false, false, false
+                false, false, false, false, false
             ])
             .contains(&"Record".into())
         );
-        assert_eq!(shown([true; 18]).len(), 32);
+        assert_eq!(shown([true; 17]).len(), 31);
     }
 
     /// Fails if it is not in the menu.
