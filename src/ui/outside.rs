@@ -16,6 +16,7 @@ use crate::{
         clip::Clip,
         files::{self, Format, LocalTime},
         history::{Look, Source},
+        library::Saved,
         message::{self, FromWindow},
         monitor::Counters,
         picture::Picture,
@@ -73,6 +74,13 @@ pub trait Outside {
     /// The function that opens a video. It runs on a thread of its own, together with what it returns.
     fn video(&self) -> OpenVideo;
     /// Why this tool is not possible here.
+    /// The function that lists the files that were saved and are still there, newest first. Also for the
+    /// background.
+    fn saved_files(&self) -> fn() -> Vec<Saved>;
+    /// Shows it in the file manager.
+    fn show_file(&self, path: &Path);
+    /// The user can get it back from there.
+    fn trash(&self) -> fn(&Path) -> Result<(), String>;
     fn tool_problem(&self, tool: Switch) -> Option<&'static str>;
     /// Why it can't be kept after boomrust quits.
     fn save_history_problem(&self) -> Option<&'static str>;
@@ -220,6 +228,23 @@ impl Outside for Computer {
             let mut video = platform::video_pictures::Video::open(path, longest)?;
             Ok(Box::new(move |at| video.picture(at)))
         }
+    }
+
+    fn saved_files(&self) -> fn() -> Vec<Saved> {
+        platform::library::files
+    }
+
+    fn show_file(&self, path: &Path) {
+        #[cfg(target_os = "macos")]
+        platform::system::show_in_finder(path);
+        #[cfg(target_os = "linux")]
+        platform::system::show_in_files(path);
+        #[cfg(windows)]
+        platform::system::show_in_explorer(path);
+    }
+
+    fn trash(&self) -> fn(&Path) -> Result<(), String> {
+        platform::trash::move_there
     }
 
     fn tool_problem(&self, tool: Switch) -> Option<&'static str> {

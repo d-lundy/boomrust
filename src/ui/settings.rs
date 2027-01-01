@@ -1381,6 +1381,11 @@ impl Render for SettingsWindow {
                         "Keep recent captures",
                         Some("The last 20, encrypted, until boomrust quits"),
                     ),
+                    row(
+                        Switch::ListCaptures,
+                        "List saved captures",
+                        Some("The main window shows what you saved. Turning this off clears the list, and the files stay."),
+                    ),
                 ]);
                 sections.extend(rows(all, colors));
                 sections.extend((!sees_windows).then(|| {

@@ -7,6 +7,7 @@
 pub mod awake;
 mod helper;
 pub mod history;
+pub mod library;
 pub mod reader;
 pub mod recent;
 pub mod scroll;

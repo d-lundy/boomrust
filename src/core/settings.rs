@@ -122,6 +122,8 @@ pub struct Settings {
     pub screenshots: bool,
     /// Keeps the last captures until boomrust quits.
     pub recent_captures: bool,
+    /// The main window lists the files that were saved.
+    pub list_captures: bool,
     pub scrolling: bool,
     pub recording: bool,
     pub color_picker: bool,
@@ -213,6 +215,7 @@ impl Default for Settings {
             record_microphone: false,
             screenshots: true,
             recent_captures: false,
+            list_captures: true,
             scrolling: false,
             recording: true,
             color_picker: false,
@@ -339,6 +342,7 @@ pub enum Switch {
     SaveHistory,
     CleanLinks,
     RecentCaptures,
+    ListCaptures,
     /// The capture screen can also follow a page while the user scrolls.
     Scrolling,
     /// These are whole tools. While one is off, nothing of it runs.
@@ -389,7 +393,7 @@ impl Switch {
         Self::Timer,
     ];
 
-    pub const ALL: [Self; 36] = [
+    pub const ALL: [Self; 37] = [
         Self::HighlightWindows,
         Self::Magnifier,
         Self::Pointer,
@@ -415,6 +419,7 @@ impl Switch {
         Self::SaveHistory,
         Self::CleanLinks,
         Self::RecentCaptures,
+        Self::ListCaptures,
         Self::Scrolling,
         Self::ChangeText,
         Self::PortFinder,
@@ -493,6 +498,7 @@ impl Switch {
             Self::SaveHistory => ("history", "save"),
             Self::CleanLinks => ("history", "clean_links"),
             Self::RecentCaptures => ("", "recent_captures"),
+            Self::ListCaptures => ("", "list_captures"),
             Self::Scrolling => ("", "scrolling_captures"),
         }
     }
@@ -504,6 +510,8 @@ pub struct Tools {
     pub screenshots: bool,
     /// Not a tool of its own, but it has a place in the menu.
     pub recent_captures: bool,
+    /// The main window lists the files that were saved.
+    pub list_captures: bool,
     pub recording: bool,
     pub color_picker: bool,
     pub copy_text: bool,
@@ -637,6 +645,7 @@ impl Settings {
             Switch::SaveHistory => self.save_history,
             Switch::CleanLinks => self.clean_links,
             Switch::RecentCaptures => self.recent_captures,
+            Switch::ListCaptures => self.list_captures,
             Switch::Scrolling => self.scrolling,
         }
     }
@@ -678,6 +687,7 @@ impl Settings {
             Switch::SaveHistory => &mut self.save_history,
             Switch::CleanLinks => &mut self.clean_links,
             Switch::RecentCaptures => &mut self.recent_captures,
+            Switch::ListCaptures => &mut self.list_captures,
             Switch::Scrolling => &mut self.scrolling,
         }
     }
@@ -761,6 +771,7 @@ impl Settings {
         Tools {
             screenshots: self.screenshots,
             recent_captures: self.screenshots && self.recent_captures,
+            list_captures: (self.screenshots || self.recording) && self.list_captures,
             recording: self.recording,
             color_picker: self.color_picker,
             copy_text: self.copy_text,

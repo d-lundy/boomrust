@@ -112,6 +112,8 @@ pub const HISTORY: &str = "History";
 pub const SEARCH: &str = "Search";
 /// The main window. Its keys work in all its areas.
 pub const MAIN: &str = "Main";
+/// The captures in it.
+pub const GRID: &str = "Grid";
 /// The window that changes copied text. It has a search field, too.
 pub const CHANGE: &str = "Change";
 /// The same with open ports.
@@ -301,6 +303,26 @@ pub fn bind(cx: &mut App) {
     bindings.push(KeyBinding::new(native("cmd-,"), OpenSettings, Some(MAIN)));
     for (at, key) in AREA_KEYS.into_iter().enumerate() {
         bindings.push(KeyBinding::new(native(key), GoTo(at), Some(MAIN)));
+    }
+    for (key, x, y) in [
+        ("left", -1, 0),
+        ("right", 1, 0),
+        ("up", 0, -1),
+        ("down", 0, 1),
+    ] {
+        let nudge = Nudge {
+            x,
+            y,
+            resize: false,
+        };
+        bindings.push(KeyBinding::new(key, nudge, Some(GRID)));
+    }
+    for key in ["enter", "cmd-e"] {
+        bindings.push(KeyBinding::new(native(key), EditMarked, Some(GRID)));
+    }
+    bindings.push(KeyBinding::new(native("cmd-c"), CopyMarked, Some(GRID)));
+    for key in ["backspace", "delete", "cmd-backspace"] {
+        bindings.push(KeyBinding::new(native(key), RemoveMarked, Some(GRID)));
     }
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(HISTORY)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(CHANGE)));

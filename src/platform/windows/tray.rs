@@ -412,6 +412,8 @@ impl Request {
                 password_maker,
                 timer,
                 keep_awake,
+                // Only the main window has it.
+                list_captures: _,
             } = self.tools;
             add(menu, "Open &boomrust", MF_STRING, Command::Home);
             line();

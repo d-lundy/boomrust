@@ -52,8 +52,8 @@ pub struct Colors {
     pub good: Hsla,
     pub knob: Hsla,
     outline: Hsla,
-    selected: Hsla,
-    on_selected: Hsla,
+    pub selected: Hsla,
+    pub on_selected: Hsla,
     disabled: Hsla,
     /// These are the few colors of a contrast theme.
     is_theme: bool,

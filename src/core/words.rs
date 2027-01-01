@@ -11,6 +11,8 @@ const fn pick(macos: &'static str, windows: &'static str, linux: &'static str) -
 }
 
 pub const SYSTEM: &str = pick("macOS", "Windows", "Linux");
+/// Where deleted files go.
+pub const TRASH: &str = pick("Trash", "Recycle Bin", "Trash");
 pub const COMPUTER: &str = pick("Mac", "PC", "computer");
 /// Where boomrust's icon is.
 pub const TRAY: &str = pick("menu bar", "taskbar", "panel");

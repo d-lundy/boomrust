@@ -4,7 +4,9 @@
 //! While something looks at the screen, this window would be in the way. Then it closes, its process stays, and
 //! the menu bar process says when it may come back. What has to survive that is in the `Hub`.
 
+mod captures;
 mod home;
+mod shelf;
 mod starts;
 
 use gpui::{
@@ -12,7 +14,11 @@ use gpui::{
     WindowOptions, div, point, prelude::*, px, size,
 };
 
-use self::starts::{Start, tools_of};
+use self::{
+    captures::{Grid, Kind},
+    shelf::{Item, Shelf},
+    starts::{Start, tools_of},
+};
 use super::{
     News, Shared,
     controls::{BAR, CORNER, Colors, Look, SMALL, Urgency, message, pressable, title_bar},
@@ -29,8 +35,8 @@ use crate::core::{
     vault::Key,
 };
 
-const WIDTH: f32 = 960.0;
-const HEIGHT: f32 = 620.0;
+const WIDTH: f32 = 1000.0;
+const HEIGHT: f32 = 640.0;
 /// The smallest one in which everything has its place.
 const LEAST: (f32, f32) = (760.0, 480.0);
 const SIDE: f32 = 176.0;
@@ -99,6 +105,10 @@ pub struct Hub {
     area: Area,
     copied: List,
     recent: List,
+    shelf: Shelf,
+    /// Which captures are shown, and the one that is chosen.
+    kind: Kind,
+    chosen: Option<Item>,
     /// Where the window was when it went away for a moment.
     resting: Option<WindowBounds>,
     problem: Option<String>,
@@ -113,6 +123,9 @@ impl Hub {
             area: Area::default(),
             copied: None,
             recent: None,
+            shelf: Shelf::default(),
+            kind: Kind::default(),
+            chosen: None,
             resting: None,
             problem: loaded.problem,
         }
@@ -122,7 +135,11 @@ impl Hub {
         match news {
             News::History(Source::Copied, key, entries) => self.copied = Some((key, entries)),
             News::History(Source::Recent, key, entries) => self.recent = Some((key, entries)),
-            News::Message(ToWindow::SettingsChanged) => self.read_settings(),
+            News::Message(ToWindow::SettingsChanged) => {
+                self.read_settings();
+                self.read_files(cx);
+            }
+            News::Message(ToWindow::Captures) => self.read_files(cx),
             News::Message(ToWindow::HistoryRefused(reason)) => self.problem = Some(reason),
             News::Message(_) => return,
         }
@@ -159,14 +176,24 @@ impl Hub {
 pub struct MainWindow {
     hub: Entity<Hub>,
     page: Page,
+    grid: Grid,
 }
 
 impl MainWindow {
     fn new(hub: Entity<Hub>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&hub, |_, _, cx| cx.notify()).detach();
+        // Files can have moved while another program was in front.
+        cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() {
+                this.hub.update(cx, Hub::read_files);
+            }
+        })
+        .detach();
+        hub.update(cx, Hub::read_files);
         Self {
             hub,
             page: Page::new(window, cx),
+            grid: Grid::new(cx),
         }
     }
 
@@ -270,20 +297,35 @@ impl Render for MainWindow {
         let hub = self.hub.read(cx);
         let (area, problem) = (hub.area, hub.problem.clone());
         let can_search = hub.settings.is_on(Switch::QuickSearch);
-        let mut sections = match area {
-            Area::Home => self.home(colors, window, cx),
-            other => self.starts(other, colors, window, cx),
-        };
-        if let Some(problem) = problem {
+        let problem = problem.map(|problem| {
             let problem = message("problem", problem, Urgency::AtOnce).text_color(colors.error);
-            sections.insert(0, div().pb(px(12.0)).child(problem));
-        }
+            div().pb(px(12.0)).child(problem)
+        });
         let search = can_search.then(|| Self::search(colors, cx).into_any_element());
-        let side = self.side(colors, cx);
+        let side = Some(self.side(colors, cx));
         let title = Title(area.name(), search);
-        self.page
-            .show(title, colors, Some(side), sections, None, window, cx)
-            .key_context(MAIN)
+        let page = if area == Area::Captures {
+            let content = self.captures(colors, window, cx);
+            let problem = problem.map(|problem| problem.px(px(24.0)));
+            let content = div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .children(problem)
+                .child(content);
+            self.page
+                .fill(title, colors, side, content, None, window, cx)
+        } else {
+            let mut sections = match area {
+                Area::Home => self.home(colors, window, cx),
+                other => self.starts(other, colors, window, cx),
+            };
+            sections.splice(0..0, problem);
+            self.page
+                .show(title, colors, side, sections, None, window, cx)
+        };
+        page.key_context(MAIN)
             .on_action(cx.listener(|this, go: &GoTo, _, cx| {
                 if let Some(area) = Area::ALL.get(go.0) {
                     this.go_to(*area, cx);
