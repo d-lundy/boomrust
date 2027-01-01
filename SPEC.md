@@ -495,7 +495,7 @@ values.
 | What | macOS | Windows | Linux |
 | --- | --- | --- | --- |
 | Disk image, installer or package | 4 MB | 5 MB | `.deb` 7 MB, `.tar.gz` 8.5 MB |
-| Installed app | 7.05 MB | 9.0 MB, without the uninstaller | program 19 MB |
+| Installed app | 7.05 MB | 10 MB, without the uninstaller | program 19 MB |
 | Memory, tray only, also 5 seconds after the last window closed | 20 MB | 20 MB | 20 MB |
 | Memory, editor with an 892x632 image, at rest | 120 MB | 120 MB | not set yet |
 | Memory, same editor, while drawing | 260 MB | 120 MB | not set yet |
