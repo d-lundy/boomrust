@@ -147,13 +147,6 @@ pub fn of_area(area: Area) -> Vec<Start> {
                 None,
             ),
         ],
-        Area::Colors => vec![start(
-            icons::PIPETTE,
-            "Pick color",
-            "Copy any color on the screen",
-            Request::Capture(Then::Color),
-            Some(Purpose::Color),
-        )],
         Area::Files => vec![
             start(
                 icons::CONVERT,
@@ -192,7 +185,7 @@ pub fn of_area(area: Area) -> Vec<Start> {
             snap(icons::UNDO, "Put it back", Place::Back, Purpose::SnapBack),
         ],
         // They have their own pages.
-        Area::Clipboard | Area::System => vec![],
+        Area::Colors | Area::Clipboard | Area::System => vec![],
     }
 }
 

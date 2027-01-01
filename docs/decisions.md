@@ -52,6 +52,8 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **The color picker is off at first,** like every later tool. People turn on what they want.
 - **It uses the capture screen,** without the dark cover, because that would change the colors. The mouse pointer is never in that picture, because it would hide the pixel under it.
 - **`C` in the capture screen stays,** also with the color picker off. It then copies HEX, because nobody could see or change the setting.
+- **Clicking a shade shows it, and does not copy it at once.** So nobody loses what is on the clipboard by looking around. The shades stay those of the picked color.
+- **The shades are mixed with white and with black,** in equal steps. That is what design programs call tints and shades, and everybody can make the same ones again.
 - **The ruler uses the same screen as the color picker.** Colors that differ by less than 24, all three channels together, are the same area for it, so that noise and soft shadows don't end a line at once.
 - **The ruler counts pixels at first,** as the capture screen does. Counting points is a setting, because who builds apps or web pages needs that on a sharp display.
 - **The quick search does not look for files.** macOS and Windows have an index for that, and so do GNOME and KDE. A second one would cost disk space and processor time all day.

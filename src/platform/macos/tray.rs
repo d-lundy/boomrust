@@ -128,7 +128,7 @@ pub struct Tray {
     clear_history: MenuItem,
     last_colors: Submenu,
     /// All that can be needed. Only those with a color are in the menu.
-    colors: [IconMenuItem; Picked::MOST],
+    colors: [IconMenuItem; Picked::IN_MENU],
     contrast: MenuItem,
     keep_awake: Running,
     awake_until: MenuItem,
@@ -218,7 +218,7 @@ impl Tray {
         let recent = item("Recent Captures");
         let clear_history = item("Clear Clipboard History");
         let last_colors = Submenu::new("Last Colors", false);
-        let colors: [_; Picked::MOST] =
+        let colors: [_; Picked::IN_MENU] =
             std::array::from_fn(|_| IconMenuItem::new("", true, None, None));
         let contrast = item("");
         let [stop_awake, stop_timer] = [item("Stop"), item("Stop")];

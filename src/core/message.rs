@@ -10,6 +10,8 @@ use std::{
 
 use super::{
     awake::Awake,
+    color,
+    document::Color,
     history::{self, Entry, Source},
     picture::{Picture, byte_size},
     request::Request,
@@ -124,6 +126,8 @@ pub enum ToWindow {
     Captures,
     /// Keep Awake or the timer has started or ended.
     Running(Running),
+    /// The colors that were picked last, the newest first.
+    Colors(Vec<Color>),
     /// Why something could not be done with an entry.
     HistoryRefused(String),
 }
@@ -265,6 +269,7 @@ impl ToWindow {
             Self::Close => "close".into(),
             Self::Captures => "captures".into(),
             Self::Running(running) => format!("running {}", running.to_words()),
+            Self::Colors(all) => format!("colors {}", color::to_words(all)),
             Self::Rest => "rest".into(),
             Self::Resume => "resume".into(),
             Self::HistoryRefused(reason) => format!("history-refused {}", escape(reason)),
@@ -294,6 +299,7 @@ impl ToWindow {
             ("close", "") => Self::Close,
             ("captures", "") => Self::Captures,
             ("running", words) => Self::Running(Running::from_words(words)?),
+            ("colors", words) => Self::Colors(color::from_words(words)?),
             ("rest", "") => Self::Rest,
             ("resume", "") => Self::Resume,
             ("history-refused", reason) => Self::HistoryRefused(unescape(reason)),
@@ -451,6 +457,8 @@ mod tests {
             ToWindow::History(Source::Recent),
             ToWindow::Close,
             ToWindow::Captures,
+            ToWindow::Colors(vec![]),
+            ToWindow::Colors(vec![[47, 111, 235], [0; 3]]),
             ToWindow::Running(Running::default()),
             ToWindow::Running(Running {
                 awake: Awake::from_word("18:00@1767225600"),

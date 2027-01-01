@@ -106,6 +106,11 @@ fn cards_have_the_keys_of_their_tool() {
     }
 }
 
+fn sees(cx: &mut VisualTestContext, text: &str) -> bool {
+    let name: &'static str = crate::ui::controls::text_name(text).leak();
+    cx.debug_bounds(name).is_some()
+}
+
 mod captures {
     use std::{cell::RefCell, path::PathBuf};
 
@@ -168,7 +173,7 @@ mod captures {
     fn saved_files_are_shown_and_used(cx: &mut TestAppContext) {
         let (paths, (hub, outside, cx)) = open_full(cx);
         assert!(cx.debug_bounds("text: 4 captures").is_some());
-        check_controls(cx, 12);
+        check_controls(cx, 11);
         // Without a choice, the newest one is in the card.
         click(cx, "Copy");
         assert_eq!(outside.copied.borrow()[0].size(), (5, 2));
@@ -336,7 +341,7 @@ mod home {
         assert_eq!(*outside.copied_text.borrow(), ["Text 2"]);
         assert!(cx.debug_bounds("text: Copied").is_some());
         assert!(cx.debug_bounds("last copy 5").is_none(), "only a few");
-        check_controls(cx, 12);
+        check_controls(cx, 11);
     }
 
     #[gpui::test]
@@ -355,6 +360,76 @@ mod home {
         hub.update(cx, |_, cx| cx.notify());
         cx.run_until_parked();
         assert!(cx.debug_bounds("Remember What I Copy").is_none());
+    }
+
+    #[gpui::test]
+    fn a_picked_color_is_seen_in_all_formats(cx: &mut TestAppContext) {
+        let (hub, outside, cx) = open(&[Switch::ColorPicker], cx);
+        click(cx, "Colors");
+        check_controls(cx, 5);
+        let pick = Request::Capture(Then::Color);
+        let see = |colors: &[[u8; 3]], cx: &mut VisualTestContext| {
+            hear(&hub, News::Message(ToWindow::Colors(colors.to_vec())), cx);
+        };
+        let blue = [47, 111, 235];
+        see(&[blue, [255; 3]], cx);
+        assert!(sees(cx, "#2F6FEB") && sees(cx, "Picked from the screen"));
+        click(cx, "copy Swift");
+        let swift = "Color(red: 0.18, green: 0.44, blue: 0.92)";
+        assert!(sees(cx, &format!("Copied {swift}")));
+        assert!(sees(cx, "4.57:1, easy to read"));
+        // A shade takes the place of the color, and the shades stay.
+        click(cx, "Shade 0");
+        assert!(sees(cx, "A shade of #2F6FEB") && !sees(cx, &format!("Copied {swift}")));
+        click(cx, "copy HEX");
+        click(cx, "Last color 1");
+        assert!(sees(cx, "#FFFFFF"));
+        // Another list with the same newest one changes nothing.
+        see(&[blue], cx);
+        assert!(sees(cx, "#FFFFFF"));
+        see(&[[0; 3], blue], cx);
+        assert!(sees(cx, "#000000"));
+        *outside.fails.borrow_mut() = true;
+        click(cx, "copy RGB");
+        assert!(sees(cx, "This could not be copied. it is only a test"));
+        assert_eq!(
+            *outside.copied_text.borrow(),
+            [swift, "#E0E9FC", "rgb(0, 0, 0)"]
+        );
+        check_controls(cx, 11);
+        cx.simulate_resize(size(px(LEAST.0), px(LEAST.1)));
+        cx.run_until_parked();
+        for name in ["copy Swift", "Last color 1", "Shade 10"] {
+            let place = cx.debug_bounds(name).unwrap();
+            assert!(place.bottom() < px(LEAST.1) && place.right() < px(LEAST.0));
+        }
+        click(cx, "Pick a Color");
+        assert_eq!(*outside.sent.borrow(), [FromWindow::Do(pick)]);
+        assert!(cx.windows().is_empty());
+    }
+
+    #[gpui::test]
+    fn colors_are_chosen_with_the_keyboard(cx: &mut TestAppContext) {
+        let (hub, outside, cx) = open(&[Switch::ColorPicker], cx);
+        keys(cx, "cmd-2");
+        click(cx, "Colors");
+        let all = (1..=8).map(|gray| [gray; 3]).collect();
+        hear(&hub, News::Message(ToWindow::Colors(all)), cx);
+        // The button, and a copy button for each format.
+        for _ in 0..12 {
+            keys(cx, "tab");
+            let here = hub.read_with(cx, |hub, _| hub.color);
+            keys(cx, "right");
+            if hub.read_with(cx, |hub, _| hub.color) != here {
+                break;
+            }
+        }
+        keys(cx, "left left up down enter");
+        keys(cx, "tab right down enter up right up down enter");
+        assert_eq!(
+            *outside.copied_text.borrow(),
+            ["#2C2C2C", "#080808", "#030303"]
+        );
     }
 
     #[gpui::test]
@@ -554,11 +629,6 @@ mod system {
         cx.run_until_parked();
     }
 
-    fn sees(cx: &mut VisualTestContext, text: &str) -> bool {
-        let name: &'static str = crate::ui::controls::text_name(text).leak();
-        cx.debug_bounds(name).is_some()
-    }
-
     #[gpui::test]
     fn it_shows_what_the_computer_does(cx: &mut TestAppContext) {
         let (hub, outside, cx) = open_at(Request::Monitor, &TOOLS, cx);
@@ -659,7 +729,7 @@ mod system {
         keys(cx, "down down down up down enter");
         assert_eq!(*outside.copied_text.borrow(), ["localhost:3001"]);
         assert!(sees(cx, "Copied localhost:3001"));
-        check_controls(cx, 12);
+        check_controls(cx, 11);
         *outside.fails.borrow_mut() = true;
         keys(cx, "enter");
         assert!(sees(cx, "This could not be copied. it is only a test"));
@@ -978,11 +1048,6 @@ mod clipboard {
                 ..text(5, "")
             },
         ]
-    }
-
-    fn sees(cx: &mut VisualTestContext, text: &str) -> bool {
-        let name: &'static str = crate::ui::controls::text_name(text).leak();
-        cx.debug_bounds(name).is_some()
     }
 
     #[gpui::test]

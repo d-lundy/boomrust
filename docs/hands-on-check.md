@@ -29,6 +29,7 @@ These need a person at the Mac. Do all of it before a release, and the part that
 - [ ] Turn both on again. Everything is as before, also the shortcuts.
 - [ ] Turn on **Keep recent captures** in Settings under Screenshots. Copy one capture, save one, and edit one. Choose **Recent Captures** in the menu: all three are there, the newest first. Edit the oldest, and it is as you captured it. Quit boomrust and open it again: the list is empty.
 - [ ] Turn on Color Picker, and choose **Pick a Color** in the menu. The screen does not get darker. Click a color whose code you know, for example in the editor, and paste: it is the same code.
+- [ ] Open the main window, choose **Colors** and press **Pick a Color**: the window goes away, and comes back with the color after the click. Press the four **Copy** buttons and paste. Click a shade and one of the last colors: everything on the page is about it. Do the same with `Tab`, the arrow keys and `Return`.
 - [ ] Set it to **RGB**, and give it a shortcut. Pick a color with the arrow keys and Return. Do it on a second display with another scale, too.
 - [ ] Pick a color while a recording runs. The recording goes on.
 - [ ] Pick two colors and open **Last Colors** in the menu, on Linux in GNOME and KDE. Each has its square, in light and dark. Choose the second one and paste it: now it is on top. The last line shows the contrast of the two.

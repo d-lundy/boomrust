@@ -217,6 +217,7 @@ fn remember_color(color: Color) -> String {
         with_app(|app| {
             app.picked.add(color);
             app.tray.show_colors(app.picked.lines(format));
+            app.tell_main(&ToWindow::Colors(app.picked.all().to_vec()));
         });
     }
     format.write(color)
@@ -939,6 +940,8 @@ fn open_window(kind: &'static str) -> Option<WindowLink> {
             }
             if kind == "main" {
                 window.send(&running::now());
+                let colors = with_app(|app| app.picked.all().to_vec());
+                window.send(&ToWindow::Colors(colors.unwrap_or_default()));
                 for source in Source::ALL {
                     if let Some((key, entries)) = history::list(source) {
                         window.send_history(source, key, entries);

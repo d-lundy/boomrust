@@ -1,5 +1,7 @@
 //! How a color is written when it is copied.
 
+use std::cmp::Ordering;
+
 use super::{document::Color, settings::color_text};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -8,10 +10,11 @@ pub enum ColorFormat {
     Hex,
     Rgb,
     Hsl,
+    Swift,
 }
 
 impl ColorFormat {
-    pub const ALL: [Self; 3] = [Self::Hex, Self::Rgb, Self::Hsl];
+    pub const ALL: [Self; 4] = [Self::Hex, Self::Rgb, Self::Hsl, Self::Swift];
 
     /// What the user reads.
     pub fn name(self) -> &'static str {
@@ -19,6 +22,7 @@ impl ColorFormat {
             Self::Hex => "HEX",
             Self::Rgb => "RGB",
             Self::Hsl => "HSL",
+            Self::Swift => "Swift",
         }
     }
 
@@ -27,6 +31,7 @@ impl ColorFormat {
             Self::Hex => "hex",
             Self::Rgb => "rgb",
             Self::Hsl => "hsl",
+            Self::Swift => "swift",
         }
     }
 
@@ -34,11 +39,15 @@ impl ColorFormat {
         Self::ALL.into_iter().find(|format| format.key() == key)
     }
 
-    /// The color as style sheets and most drawing programs read it.
+    /// The color as style sheets, most drawing programs or programs in Swift read it.
     pub fn write(self, color: Color) -> String {
         match self {
             Self::Hex => self.write_short(color),
             Self::Rgb | Self::Hsl => format!("{}({})", self.key(), self.write_short(color)),
+            Self::Swift => {
+                let [r, g, b] = color.map(share);
+                format!("Color(red: {r:.2}, green: {g:.2}, blue: {b:.2})")
+            }
         }
     }
 
@@ -54,8 +63,17 @@ impl ColorFormat {
                 let (hue, saturation, lightness) = hsl(color);
                 format!("{hue}, {saturation}%, {lightness}%")
             }
+            Self::Swift => {
+                let [r, g, b] = color.map(share);
+                format!("{r:.2}, {g:.2}, {b:.2}")
+            }
         }
     }
+}
+
+/// Of the most that a channel can have.
+fn share(channel: u8) -> f64 {
+    f64::from(channel) / 255.0
 }
 
 /// The colors that were picked last, the newest first. They are only in memory.
@@ -71,8 +89,10 @@ pub struct Lines {
 }
 
 impl Picked {
+    /// What has room in the main window, in two rows.
+    pub const MOST: usize = 12;
     /// More would make the menu long, and nobody finds a color again in it.
-    pub const MOST: usize = 8;
+    pub const IN_MENU: usize = 8;
 
     pub fn add(&mut self, color: Color) {
         self.0.retain(|&old| old != color);
@@ -82,6 +102,10 @@ impl Picked {
 
     pub fn get(&self, at: usize) -> Option<Color> {
         self.0.get(at).copied()
+    }
+
+    pub fn all(&self) -> &[Color] {
+        &self.0
     }
 
     /// Of the last two, as it is copied, such as `4.54:1`.
@@ -108,6 +132,7 @@ impl Picked {
             colors: self
                 .0
                 .iter()
+                .take(Self::IN_MENU)
                 .map(|&color| (format.write(color), color))
                 .collect(),
             contrast,
@@ -116,7 +141,7 @@ impl Picked {
 }
 
 /// From 1 for the same color to 21 for black and white, as WCAG 2 defines it.
-fn contrast(one: Color, other: Color) -> f64 {
+pub fn contrast(one: Color, other: Color) -> f64 {
     let luminance = |color: Color| {
         let [r, g, b] = color.map(|channel| {
             let channel = f64::from(channel) / 255.0;
@@ -133,7 +158,7 @@ fn contrast(one: Color, other: Color) -> f64 {
 }
 
 /// Never rounded up: 4.499 is not enough for text, so it must not look like 4.5.
-fn ratio_text(ratio: f64) -> String {
+pub fn ratio_text(ratio: f64) -> String {
     // The tiny part makes up for what the computer loses, so that black on white is 21.
     let hundredths = (ratio * 100.0 + 1e-6).floor() as u32;
     let (whole, part) = (hundredths / 100, hundredths % 100);
@@ -152,6 +177,58 @@ fn verdict(ratio: f64) -> &'static str {
         3.0.. => "Only for Large Text",
         _ => "Too Low for Text",
     }
+}
+
+/// The same for somebody who does not know these limits.
+pub fn says(ratio: f64) -> &'static str {
+    match ratio {
+        7.0.. => "very easy to read",
+        4.5.. => "easy to read",
+        3.0.. => "only for large text",
+        _ => "hard to read",
+    }
+}
+
+/// How many shades a color has. It is the one in the middle itself.
+pub const SHADES: usize = 11;
+
+/// From nearly white to nearly black.
+pub fn shades(color: Color) -> [Color; SHADES] {
+    const STEPS: [f64; SHADES / 2] = [0.17, 0.34, 0.51, 0.68, 0.85];
+    let half = SHADES / 2;
+    std::array::from_fn(|at| {
+        let (to, step) = match at.cmp(&half) {
+            Ordering::Less => (255.0, STEPS[half - 1 - at]),
+            Ordering::Equal => return color,
+            Ordering::Greater => (0.0, STEPS[at - half - 1]),
+        };
+        color.map(|channel| {
+            let channel = f64::from(channel);
+            (channel + (to - channel) * step).round() as u8
+        })
+    })
+}
+
+/// For the line of a message: `2f6feb ff0000`.
+pub fn to_words(colors: &[Color]) -> String {
+    let words: Vec<_> = colors.iter().map(|&color| color_text(color)).collect();
+    words.join(" ").replace('#', "")
+}
+
+pub fn from_words(words: &str) -> Option<Vec<Color>> {
+    let all = words.split(' ').filter(|word| !word.is_empty());
+    all.take(Picked::MOST + 1)
+        .map(|word| {
+            let number = u32::from_str_radix(word, 16).ok();
+            let [0, r, g, b] = number
+                .filter(|_| word.len() == 6 && !word.starts_with('+'))?
+                .to_be_bytes()
+            else {
+                return None;
+            };
+            Some([r, g, b])
+        })
+        .collect()
 }
 
 /// A small square in the color, as RGBA. Its edge can be seen on light and on dark menus.
@@ -203,7 +280,7 @@ mod tests {
     #[test]
     fn colors_are_written_like_in_style_sheets() {
         for (color, hex, rgb, hsl) in [
-            ([0, 0, 0], "#000000", "rgb(0, 0, 0)", "hsl(0, 0%, 0%)"),
+            ([0; 3], "#000000", "rgb(0, 0, 0)", "hsl(0, 0%, 0%)"),
             (
                 [255, 255, 255],
                 "#FFFFFF",
@@ -237,8 +314,14 @@ mod tests {
             ),
         ] {
             let written = ColorFormat::ALL.map(|format| format.write(color));
-            assert_eq!(written, [hex, rgb, hsl]);
+            assert_eq!(written[..3], [hex, rgb, hsl]);
         }
+        let (color, swift) = ([47, 111, 235], ColorFormat::Swift);
+        assert_eq!(
+            swift.write(color),
+            "Color(red: 0.18, green: 0.44, blue: 0.92)"
+        );
+        assert_eq!(swift.write_short(color), "0.18, 0.44, 0.92");
     }
 
     #[test]
@@ -246,15 +329,51 @@ mod tests {
         let mut picked = Picked::default();
         assert_eq!(picked.lines(ColorFormat::Hex), Lines::default());
         assert_eq!((picked.get(0), picked.contrast()), (None, None));
-        for channel in 0..10 {
+        for channel in 0..14 {
             picked.add([channel; 3]);
         }
         picked.add([5; 3]);
         let colors: Vec<_> = (0..20).map_while(|at| picked.get(at)).collect();
-        assert_eq!(colors, [5, 9, 8, 7, 6, 4, 3, 2].map(|channel| [channel; 3]));
+        let kept = [5, 13, 12, 11, 10, 9, 8, 7, 6, 4, 3, 2];
+        assert_eq!(colors, kept.map(|channel| [channel; 3]));
+        assert_eq!(picked.all(), colors);
+        assert_eq!(from_words(&to_words(&colors)), Some(colors));
         let lines = picked.lines(ColorFormat::Rgb);
         assert_eq!(lines.colors[0], ("rgb(5, 5, 5)".into(), [5; 3]));
-        assert_eq!(lines.colors.len(), Picked::MOST);
+        assert_eq!(lines.colors.len(), Picked::IN_MENU);
+    }
+
+    #[test]
+    fn only_colors_are_read() {
+        assert_eq!(from_words(""), Some(vec![]));
+        assert_eq!(from_words("2f6feb"), Some(vec![[47, 111, 235]]));
+        for wrong in ["12345", "1234567", "00gg00", "+12345", "012345 x"] {
+            assert_eq!(from_words(wrong), None, "{wrong}");
+        }
+    }
+
+    #[test]
+    fn shades_go_from_light_to_dark() {
+        let color = [134, 184, 207];
+        let all = shades(color);
+        assert_eq!(all[SHADES / 2], color);
+        let sums = all.map(|shade| shade.map(u32::from).iter().sum::<u32>());
+        assert!(sums.is_sorted_by(|one, next| one > next), "{sums:?}");
+        assert!(sums[0] > 700 && sums[SHADES - 1] < 100);
+        // Nothing is lighter than white.
+        assert_eq!(shades([255; 3])[0], [255; 3]);
+    }
+
+    #[test]
+    fn the_words_fit_the_numbers() {
+        for (gray, words) in [
+            (0x40, "very easy to read"),
+            (0x76, "easy to read"),
+            (0x77, "only for large text"),
+            (0x95, "hard to read"),
+        ] {
+            assert_eq!(says(contrast([gray; 3], [255; 3])), words);
+        }
     }
 
     #[test]

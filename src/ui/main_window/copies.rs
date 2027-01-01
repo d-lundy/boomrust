@@ -825,7 +825,6 @@ impl MainWindow {
             all.extend(more.map(Form::Changed));
         }
         let (now, count) = (self.copies.form, all.len());
-        let at = all.iter().position(|form| *form == now).unwrap_or(0);
         let chips: Vec<_> = all
             .iter()
             .enumerate()
@@ -847,6 +846,9 @@ impl MainWindow {
             })
             .collect();
         let step = cx.listener(move |this, event: &gpui::KeyDownEvent, _, cx| {
+            // Two keys can come before the next picture.
+            let now = all.iter().position(|form| *form == this.copies.form);
+            let at = now.unwrap_or(0);
             let to = match event.keystroke.key.as_str() {
                 "left" | "up" => at + count - 1,
                 "right" | "down" => at + 1,

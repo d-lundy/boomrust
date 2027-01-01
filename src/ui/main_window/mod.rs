@@ -6,6 +6,7 @@
 
 mod captures;
 mod clipboard;
+mod colors;
 mod compare;
 mod copies;
 mod gauges;
@@ -27,6 +28,7 @@ pub use self::captures::nothing;
 use self::{
     captures::{Grid, Kind},
     clipboard::Part,
+    colors::Chosen,
     copies::Copies,
     gauges::{Past, remember},
     passwords::Passwords,
@@ -45,6 +47,8 @@ use super::{
     snippets::SnippetsWindow,
 };
 use crate::core::{
+    color::ColorFormat,
+    document::Color,
     history::{Entry, Source},
     message::{FromWindow, Running, ToWindow},
     monitor::{Counters, Load},
@@ -129,6 +133,9 @@ pub struct Hub {
     /// Which captures are shown, and the one that is chosen.
     kind: Kind,
     chosen: Option<Item>,
+    /// The colors that were picked last, and the one that the page is about.
+    colors: Vec<Color>,
+    color: Option<Chosen>,
     /// Where the window was when it went away for a moment.
     resting: Option<WindowBounds>,
     /// Made when they are seen first.
@@ -153,6 +160,8 @@ impl Hub {
             shelf: Shelf::default(),
             kind: Kind::default(),
             chosen: None,
+            colors: Vec::new(),
+            color: None,
             resting: None,
             snippets: None,
             wish: None,
@@ -168,6 +177,12 @@ impl Hub {
             News::Message(ToWindow::SettingsChanged) => {
                 self.read_settings();
                 self.read_files(cx);
+            }
+            News::Message(ToWindow::Colors(colors)) => {
+                if self.colors.first() != colors.first() {
+                    self.color = colors.first().map(|&newest| Chosen::new(newest));
+                }
+                self.colors = colors;
             }
             News::Message(ToWindow::Captures) => self.read_files(cx),
             News::Message(ToWindow::Running(running)) => self.running = running,
@@ -188,6 +203,10 @@ impl Hub {
         }
         if !self.settings.tools().recent_captures {
             self.recent = None;
+        }
+        if !self.settings.color_picker {
+            self.colors.clear();
+            self.color = None;
         }
         if !self.area.is_shown(&self.settings) {
             self.area = Area::Home;
@@ -224,6 +243,8 @@ pub struct MainWindow {
     passwords: Passwords,
     /// A time that is being typed.
     other: Option<Other>,
+    /// What was copied last in the area Colors, or why not.
+    copied_color: Option<Result<(ColorFormat, String), String>>,
     /// What happened to an entry of the clipboard.
     copied: Option<(u64, Result<(), String>)>,
 }
@@ -267,6 +288,7 @@ impl MainWindow {
             copies: Copies::new(cx),
             passwords: Passwords::new(cx),
             other: None,
+            copied_color: None,
             copied: None,
         };
         this.find_copies(cx);
@@ -322,6 +344,7 @@ impl MainWindow {
         if is_new {
             self.page.to_top();
             self.copied = None;
+            self.copied_color = None;
             self.other = None;
             self.passwords.forget();
             self.hub.update(cx, |hub, _| hub.refused = None);
@@ -501,11 +524,15 @@ impl Render for MainWindow {
             self.follow_clock(false, false, cx);
         }
         let title = Title(area.name(), search);
-        let page = if matches!(area, Area::Captures | Area::Clipboard | Area::System) {
+        let page = if matches!(
+            area,
+            Area::Captures | Area::Colors | Area::Clipboard | Area::System
+        ) {
             let content = match area {
-                Area::System => self.system(colors, window, cx),
-                Area::Clipboard => self.clipboard(colors, window, cx),
-                _ => self.captures(colors, window, cx),
+                Area::System => self.system(colors, window, cx).into_any_element(),
+                Area::Colors => self.colors(colors, cx).into_any_element(),
+                Area::Clipboard => self.clipboard(colors, window, cx).into_any_element(),
+                _ => self.captures(colors, window, cx).into_any_element(),
             };
             let problem = problem.map(|problem| problem.px(px(24.0)));
             let content = div()
