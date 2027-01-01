@@ -40,6 +40,7 @@ These need a person at the Mac. Do all of it before a release, and the part that
 - [ ] Share your screen in a call and draw. The others see it. Record an area while you draw: the video shows it.
 - [ ] While you draw, pull out the cable of the second display. The drawing ends, and everything can be clicked.
 - [ ] Turn on Snap Windows. On a Mac, its page says why it needs the Accessibility permission, and macOS has not asked yet. Press **Ask macOS**, allow it, and come back: the page says so. The other tools worked before that, too.
+- [ ] Use a text editor, open the main window and choose **Windows**. Point at the places: the small screen shows each, and nothing moves. Click **Right half**: the editor is there, and the main window comes back. **Put It Back** takes the editor to where it was. Do the same without the mouse.
 - [ ] Choose keys for each place and press them in a few apps: a browser, a terminal, the system's settings, a file manager. The window has no gap to the edge, and the Dock, the taskbar and panels stay free. Press the same keys twice with a second display that has another scale. Then **Put the window back**.
 - [ ] Press them with a full-screen app, with a calculator, and with nothing in front. On Windows, also with a program that runs as administrator. Nothing breaks, and boomrust says why nothing moved.
 - [ ] On a Mac, take the Accessibility permission away again and press the keys: boomrust says what to do.

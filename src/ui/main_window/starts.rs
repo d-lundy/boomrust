@@ -8,7 +8,6 @@ use crate::{
         request::Request,
         settings::{Settings, Switch},
         shortcut::{Purpose, Then},
-        snap::Place,
     },
     ui::{
         controls::{Colors, Look, SMALL, STATUS_ICON, pressable},
@@ -113,15 +112,6 @@ pub fn of_home() -> [Start; 6] {
 
 /// What an area has that does not have its own page yet.
 pub fn of_area(area: Area) -> Vec<Start> {
-    let snap = |shape, name, place, purpose| {
-        start(
-            shape,
-            name,
-            "Move the window in front",
-            Request::Snap(place),
-            Some(purpose),
-        )
-    };
     match area {
         Area::Home => Vec::new(),
         Area::Captures => vec![
@@ -170,22 +160,8 @@ pub fn of_area(area: Area) -> Vec<Start> {
                 None,
             ),
         ],
-        Area::Windows => vec![
-            snap(icons::SNAP, "Left half", Place::Left, Purpose::SnapLeft),
-            snap(icons::SNAP, "Right half", Place::Right, Purpose::SnapRight),
-            snap(icons::SNAP, "Top half", Place::Top, Purpose::SnapTop),
-            snap(
-                icons::SNAP,
-                "Bottom half",
-                Place::Bottom,
-                Purpose::SnapBottom,
-            ),
-            snap(icons::SNAP, "Whole screen", Place::Full, Purpose::SnapFull),
-            snap(icons::SNAP, "Middle", Place::Center, Purpose::SnapCenter),
-            snap(icons::UNDO, "Put it back", Place::Back, Purpose::SnapBack),
-        ],
         // They have their own pages.
-        Area::Colors | Area::Clipboard | Area::System => vec![],
+        Area::Colors | Area::Clipboard | Area::Windows | Area::System => vec![],
     }
 }
 

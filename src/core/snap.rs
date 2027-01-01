@@ -58,7 +58,7 @@ impl Place {
     }
 
     /// The part of a display that belongs to it.
-    fn part(self, area: PointRect) -> PointRect {
+    pub fn part(self, area: PointRect) -> PointRect {
         // Whole units, and no gap between two halves.
         let (left, top) = ((area.width / 2.0).floor(), (area.height / 2.0).floor());
         let (x, width) = match self {

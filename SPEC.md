@@ -205,6 +205,8 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 - It is off at first, and has no keys until the user sets them. The command line can do the same.
 - The window in front goes to the left, right, top or bottom half, a quarter, the whole free part of the screen, or its middle.
   Panels, the Dock and the taskbar stay free. The same keys again take it to the next display.
+- The area **Windows** in the main window has a button for each of the ten places, with its keys, and a small screen that shows where
+  a window goes before anything moves. The main window makes room, the window that was used before it moves, and it comes back.
 - **Put the window back** takes it to where it was before the first of these steps. boomrust remembers that for the last 50 windows,
   only in memory, and forgets it when the tool is turned off.
 - Full-screen windows stay where they are. A window with only one size is moved, but keeps its size.

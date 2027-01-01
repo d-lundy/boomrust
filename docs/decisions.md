@@ -134,6 +134,7 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
   nobody needs all eleven.
 - **Snap Windows has no line in the menu.** On Windows and Linux, the menu itself is in front while it is open. Quick search has it
   neither, for the same reason.
+- **In the area Windows, a place is shown before it is used.** Pointing at it is enough for that, so nobody has to try out what “Top left” means. A click moves the window that was used before, because the one in front is boomrust itself then.
 - **Snap Windows does not follow the mouse.** Dragging windows to an edge would mean watching the mouse all the time, and all three
   systems can do that themselves.
 - **The same keys again go to the next display,** instead of to a third of the screen. So there is no hidden list of sizes to learn.
