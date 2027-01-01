@@ -1875,7 +1875,17 @@ pub fn main() {
     }
     snap_windows(&desktop);
     clipboard_history(&desktop);
-    super::tools::main_window(&self::program());
+    super::tools::main_window(&self::program(), |is_open| {
+        if !is_open {
+            return wait_until("the window to go away", || desktop.is_free());
+        }
+        wait_until("the main window", || has_window(&desktop));
+        sleep(Duration::from_secs(3));
+        // Home, Captures, Settings and the first card.
+        for key in [TAB, TAB, TAB, TAB, ENTER] {
+            desktop.keys(&[key]);
+        }
+    });
     wait_until("the end of the main window", || desktop.is_free());
     if !has_wayland() {
         without_drivers();

@@ -644,8 +644,9 @@ pub fn timer(program: &str) {
 }
 
 /// The main window goes away for a capture, and the process behind it opens it again afterwards. It
-/// presses its keys itself, in each window that opens.
-pub fn main_window(program: &str) {
+/// presses its keys itself, in each window that opens. Only a debug build does that, so `press` can do
+/// it instead. What it gets is whether the window is there.
+pub fn main_window(program: &str, press: impl Fn(bool)) {
     use std::io::{BufRead, BufReader, Write};
 
     let folder = tempfile::tempdir().unwrap();
@@ -666,11 +667,14 @@ pub fn main_window(program: &str) {
     let asked = said.lines().map(Result::unwrap);
     let mut asked = asked.filter(|line| line.starts_with("do "));
     for _ in 0..3 {
+        press(true);
         assert_eq!(asked.next().as_deref(), Some("do capture choose"));
         std::thread::sleep(Duration::from_millis(500));
+        press(false);
         assert!(window.0.try_wait().unwrap().is_none(), "it waits");
         writeln!(to, "resume").unwrap();
     }
+    // It is open again, and ends with the other side.
     drop(to);
     wait_until("the window to end", || {
         window.0.try_wait().unwrap().is_some()

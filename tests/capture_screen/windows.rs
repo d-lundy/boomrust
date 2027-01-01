@@ -147,7 +147,7 @@ pub fn main() {
         println!("skipped: the clipboard history, because it needs the clipboard of the user");
     }
     super::tools::timer(env!("CARGO_BIN_EXE_boomrust"));
-    super::tools::main_window(env!("CARGO_BIN_EXE_boomrust"));
+    super::tools::main_window(env!("CARGO_BIN_EXE_boomrust"), |_| {});
     let requests = || {
         let answer = std::process::Command::new("powercfg")
             .arg("/requests")
