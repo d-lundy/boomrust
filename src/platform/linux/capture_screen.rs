@@ -285,9 +285,9 @@ impl CaptureScreen {
         if is_picking {
             words = match options.then {
                 Then::Measure => {
-                    "Click to copy the size, or drag over something        ← ↑ ↓ →  by one pixel        Esc  cancel"
+                    "Point at something and click, or drag over it        ← ↑ ↓ →  by one pixel        Esc  ends it"
                 }
-                _ => "Click to copy the color        ← ↑ ↓ →  by one pixel        Esc  cancel",
+                _ => "Click a color to copy it        ← ↑ ↓ →  by one pixel        Esc  ends it",
             }
             .into();
         }
@@ -336,6 +336,17 @@ impl CaptureScreen {
 
     pub fn shot(&self) -> &Shot {
         &self.shot
+    }
+
+    /// The pixel whose color the user looks at.
+    pub fn pointed(&self) -> Option<PixelRect> {
+        let (_, (x, y)) = self.color_at(self.pointer)?;
+        Some(PixelRect {
+            x,
+            y,
+            width: 1,
+            height: 1,
+        })
     }
 
     pub fn selection(&self) -> Option<PixelRect> {

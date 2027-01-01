@@ -19,6 +19,7 @@ use super::{
     x11::{self, X11},
 };
 use crate::core::{
+    card::Near,
     document::Color,
     files,
     last_areas::LastAreas,
@@ -58,6 +59,8 @@ pub enum News {
     /// Something is selected, so an editor may be needed soon.
     Selected,
     SettingsChanged,
+    /// Where the thing is that comes next.
+    Near(Near),
     Color(Color),
     /// What the ruler found, as it is copied.
     Measured(String),
@@ -112,6 +115,7 @@ impl News {
             Self::Open => "open".into(),
             Self::Selected => "selected".into(),
             Self::SettingsChanged => "settings-changed".into(),
+            Self::Near(near) => format!("near {}", near.to_words()),
             Self::Color(color) => format!("color {}", color_text(*color)),
             Self::Measured(size) => format!("measured {size}"),
             Self::Wish(wish, place, scale) => {
@@ -131,6 +135,7 @@ impl News {
             ("open", "") => Self::Open,
             ("selected", "") => Self::Selected,
             ("settings-changed", "") => Self::SettingsChanged,
+            ("near", near) => Self::Near(Near::from_words(near.split(' '))?),
             ("color", color) => Self::Color(settings::color(color)?),
             ("measured", size) if !size.is_empty() => Self::Measured(size.into()),
             ("failed", reason) => Self::Failed(reason.into()),
@@ -186,11 +191,14 @@ fn select(then: Then) -> Result<(), String> {
         let shot = screens[at].shot();
         let (wish, area) = match outcome {
             Outcome::Color(color) => {
+                let at = screens[at].pointed().unwrap_or_default();
+                say(&News::Near(shot.near(at)));
                 say(&News::Color(color));
                 return Ok(());
             }
             Outcome::Measure(area) => {
                 let scale = settings.ruler_scale(shot.display.scale);
+                say(&News::Near(shot.near(area)));
                 say(&News::Measured(size_text(area, scale)));
                 return Ok(());
             }
@@ -199,7 +207,10 @@ fn select(then: Then) -> Result<(), String> {
             Outcome::CopyAndSave(area) => (Wish::Both, area),
             Outcome::Edit(area) => (Wish::Edit, area),
             Outcome::Pin(area) => (Wish::Pin, area),
-            Outcome::Text(area) => (Wish::Text, area),
+            Outcome::Text(area) => {
+                say(&News::Near(shot.near(area)));
+                (Wish::Text, area)
+            }
             Outcome::Record(area) | Outcome::Scroll(area) => {
                 let place = shot.display.area;
                 let order = Order {

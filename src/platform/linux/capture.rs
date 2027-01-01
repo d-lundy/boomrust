@@ -2,6 +2,7 @@
 
 use super::canvas::Canvas;
 use crate::core::{
+    card::Near,
     picture::Picture,
     selection::{PixelRect, PointRect},
 };
@@ -43,6 +44,15 @@ impl Shot {
             y: display.y + f64::from(area.y) * down,
             width: f64::from(area.width) * across,
             height: f64::from(area.height) * down,
+        }
+    }
+
+    /// The same for a window of another process. Those have numbers of their own for the displays.
+    pub fn near(&self, area: PixelRect) -> Near {
+        Near {
+            display: 0,
+            screen: self.display.area,
+            area: self.place_of(area),
         }
     }
 }

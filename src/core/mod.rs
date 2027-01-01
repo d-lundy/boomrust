@@ -3,6 +3,7 @@
 
 pub mod awake;
 pub mod calculator;
+pub mod card;
 pub mod change;
 pub mod checksum;
 pub mod clip;

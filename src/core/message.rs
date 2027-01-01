@@ -10,6 +10,7 @@ use std::{
 
 use super::{
     awake::Awake,
+    card::Card,
     color,
     document::Color,
     history::{self, Entry, Source},
@@ -128,6 +129,8 @@ pub enum ToWindow {
     Running(Running),
     /// The colors that were picked last, the newest first.
     Colors(Vec<Color>),
+    /// What the card shows.
+    Card(Card),
     /// Why something could not be done with an entry.
     HistoryRefused(String),
 }
@@ -270,6 +273,7 @@ impl ToWindow {
             Self::Captures => "captures".into(),
             Self::Running(running) => format!("running {}", running.to_words()),
             Self::Colors(all) => format!("colors {}", color::to_words(all)),
+            Self::Card(card) => format!("card {}", card.to_words()),
             Self::Rest => "rest".into(),
             Self::Resume => "resume".into(),
             Self::HistoryRefused(reason) => format!("history-refused {}", escape(reason)),
@@ -300,6 +304,7 @@ impl ToWindow {
             ("captures", "") => Self::Captures,
             ("running", words) => Self::Running(Running::from_words(words)?),
             ("colors", words) => Self::Colors(color::from_words(words)?),
+            ("card", words) => Self::Card(Card::from_words(words)?),
             ("rest", "") => Self::Rest,
             ("resume", "") => Self::Resume,
             ("history-refused", reason) => Self::HistoryRefused(unescape(reason)),

@@ -41,11 +41,17 @@ impl Found {
         }
     }
 
+    /// How many lines have something in them.
+    pub fn lines(&self) -> usize {
+        let lines = self.text().unwrap_or_default().lines();
+        lines.filter(|line| !line.trim().is_empty()).count()
+    }
+
     /// What the user reads after it was copied.
     pub fn says(&self) -> String {
         match self {
             Self::Nothing => "No text or QR code found".into(),
-            Self::Text(text) => match text.lines().filter(|line| !line.trim().is_empty()).count() {
+            Self::Text(_) => match self.lines() {
                 1 => "Copied 1 line of text".into(),
                 lines => format!("Copied {lines} lines of text"),
             },
@@ -54,12 +60,18 @@ impl Found {
     }
 }
 
+/// On one line, and without signs that would show it as something else.
+pub fn plain(text: &str) -> String {
+    let is_shown = |letter: &char| !is_hidden(*letter);
+    let letter = |letter: char| if letter.is_control() { ' ' } else { letter };
+    text.trim().chars().filter(is_shown).map(letter).collect()
+}
+
 /// The beginning, on one line and without signs that would show it as something else.
 fn short(code: &str) -> String {
     const MOST: usize = 48;
-    let is_shown = |letter: &char| !is_hidden(*letter);
-    let letter = |letter: char| if letter.is_control() { ' ' } else { letter };
-    let mut letters = code.trim().chars().filter(is_shown).map(letter);
+    let code = plain(code);
+    let mut letters = code.chars();
     let mut short: String = letters.by_ref().take(MOST).collect();
     if letters.next().is_some() {
         short.push('…');

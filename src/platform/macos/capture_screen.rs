@@ -119,6 +119,17 @@ impl CaptureScreen {
         &self.view.ivars().shot
     }
 
+    /// The pixel whose color the user looks at.
+    pub fn pointed(&self) -> Option<PixelRect> {
+        let (_, (x, y)) = self.view.color_at(self.view.ivars().pointer.get())?;
+        Some(PixelRect {
+            x,
+            y,
+            width: 1,
+            height: 1,
+        })
+    }
+
     /// Takes the window off the screen, for example while a dialog is open.
     pub fn hide(&self) {
         self.panel.orderOut(None);
@@ -972,10 +983,10 @@ impl Layers {
             Then::Record => "To record, drag, or click a window        ⌥  part of it",
             Then::Text => "To copy text, drag, or click a window        ⌥  part of it",
             Then::Color => {
-                "Click to copy the color        ← ↑ ↓ →  by one pixel        Esc  cancel"
+                "Click a color to copy it        ← ↑ ↓ →  by one pixel        Esc  ends it"
             }
             Then::Measure => {
-                "Click to copy the size, or drag over something        ← ↑ ↓ →  by one pixel        Esc  cancel"
+                "Point at something and click, or drag over it        ← ↑ ↓ →  by one pixel        Esc  ends it"
             }
             _ => "Drag, or click a window        ⌥  part of it",
         });

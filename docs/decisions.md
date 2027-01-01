@@ -151,6 +151,11 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **A video that was left over waits** while Recording is off. boomrust offers it at the first start with Recording on.
 - **In the settings file, the switches are under `[toolbox]`,** because `[tools]` already holds the drawing tools of the editor.
 - **On Linux, a right-click on boomrust in the list of programs always shows all commands for the screen,** because the desktop reads these from a fixed file. If the tool is off, boomrust says so.
+- **A card says what was copied from the screen** (2027-01-01). A size, a text or a color is copied at once, as before. The card adds what
+  people often want next. It does not take the keyboard, because the next thing they press is often the key that pastes. Everything
+  on it can also be reached with the keyboard: with the shortcut of the tool, and in the areas Colors and Clipboard.
+- **No card while a recording runs,** because it would be in the video, or where a window can't choose its place, as on GNOME with
+  Wayland. There the short text says it, as before.
 
 ## License
 

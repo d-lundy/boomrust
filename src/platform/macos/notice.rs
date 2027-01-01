@@ -125,7 +125,7 @@ impl Drop for Notice {
 }
 
 /// Reads the text aloud for people who use VoiceOver.
-fn announce(mtm: MainThreadMarker, text: &str) {
+pub fn announce(mtm: MainThreadMarker, text: &str) {
     let app = NSApplication::sharedApplication(mtm);
     let text = NSString::from_str(text);
     let text: &AnyObject = &text;

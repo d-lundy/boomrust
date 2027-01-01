@@ -24,7 +24,7 @@ use super::{
     clipboard, delegate, dialog, drawing, front_window,
     link::{self, WindowLink},
     log,
-    notice::Notice,
+    notice::{Notice, announce},
     permission::{self, Permission},
     pin::{self, Pin, Wish},
     recorder::{News, Recorder},
@@ -34,6 +34,7 @@ use super::{
 };
 use crate::core::snap::Place;
 use crate::core::{
+    card::{Card, Near, What},
     color::{Lines, Picked},
     command,
     document::Color,
@@ -405,6 +406,7 @@ fn answer(request: Request) {
         Request::Timer(wish) => timer::answer(wish),
         Request::History => show_history(Source::Copied),
         Request::Change => show_area(Request::Change),
+        Request::Colors => show_area(Request::Colors),
         Request::Ports => show_area(Request::Ports),
         Request::Rename => show_area(Request::Rename),
         Request::Password => show_area(Request::Password),
@@ -1073,7 +1075,6 @@ fn window_message(id: u32, message: FromWindow) {
         }
         // It closes now, and would end up in the picture.
         FromWindow::Do(request) => {
-            const CLOSING: u64 = 300;
             return after(CLOSING, move || {
                 rest(id);
                 answer(request);
@@ -1391,6 +1392,9 @@ fn start_capture() {
 }
 
 fn start_capture_for(then: Then) {
+    if end_card() {
+        return after(CLOSING, move || start_capture_for(then));
+    }
     timing::mark("trigger");
     if !then.only_reads() && (finish_scrolling() || stop_recording(false)) {
         return;
@@ -1572,18 +1576,26 @@ fn finish_now(outcome: Outcome) {
         Outcome::Color(color) => {
             let name = remember_color(color);
             let frame = screen.shot().frame;
+            let near = screen.shot().near(screen.pointed().unwrap_or_default());
             drop((screen, next_editor));
+            // Without the tool, there is nothing more to do with it.
+            let what = settings()
+                .color_picker
+                .then(|| What::Color(name.clone(), color));
             return match clipboard::copy_text(&name) {
-                Ok(()) => tell(frame, &format!("Copied {name}")),
+                Ok(()) => show_card(frame, what, near, &format!("Copied {name}")),
                 Err(reason) => dialog::error(mtm, "The color could not be copied", &reason),
             };
         }
         Outcome::Measure(area) => {
             let size = size_text(area, settings().ruler_scale(screen.shot().scale));
             let frame = screen.shot().frame;
+            let near = screen.shot().near(area);
             drop((screen, next_editor));
             return match clipboard::copy_text(&size) {
-                Ok(()) => tell(frame, &format!("Copied {size}")),
+                Ok(()) => {
+                    show_card(frame, What::of_size(&size), near, &format!("Copied {size}"));
+                }
                 Err(reason) => dialog::error(mtm, "The size could not be copied", &reason),
             };
         }
@@ -1620,8 +1632,9 @@ fn finish_now(outcome: Outcome) {
             return open_editor(next_editor, picture);
         }
         Outcome::Text(_) => {
+            let near = screen.shot().near(area);
             drop((screen, next_editor));
-            return copy_text_in(picture, frame);
+            return copy_text_in(picture, frame, near);
         }
         Outcome::Pin(_) => {
             // It stays where it was on the screen.
@@ -1669,7 +1682,7 @@ fn finish_now(outcome: Outcome) {
 }
 
 /// Copies the text or the QR code in the picture.
-fn copy_text_in(picture: Picture, screen: objc2_foundation::NSRect) {
+fn copy_text_in(picture: Picture, screen: objc2_foundation::NSRect, near: Near) {
     if settings().confirmations {
         // It stays until there is an answer.
         let timer = show_notice(screen, "Reading the text…");
@@ -1681,18 +1694,21 @@ fn copy_text_in(picture: Picture, screen: objc2_foundation::NSRect) {
         });
     }
     reader::read(picture, move |answer| {
-        run_soon(move || text_arrived(screen, answer))
+        run_soon(move || text_arrived(screen, near, answer))
     });
 }
 
-fn text_arrived(screen: objc2_foundation::NSRect, answer: Result<Found, String>) {
+fn text_arrived(screen: objc2_foundation::NSRect, near: Near, answer: Result<Found, String>) {
     with_app(|app| {
         app.timer += 1;
         app.notice = None;
     });
     match answer {
         Ok(found) => match found.text().map(clipboard::copy_text) {
-            Some(Ok(())) => tell(screen, &found.says()),
+            Some(Ok(())) => {
+                let text = found.says();
+                show_card(screen, What::of_text(found), near, &text);
+            }
             // Otherwise it would look as if something was copied.
             None => tell_always(screen, &found.says()),
             Some(Err(reason)) => say("The text could not be copied", reason),
@@ -2122,6 +2138,44 @@ fn tell(screen: objc2_foundation::NSRect, text: &str) {
     if settings().confirmations {
         tell_always(screen, text);
     }
+}
+
+/// Until a window is off the screen, in milliseconds.
+const CLOSING: u64 = 300;
+
+/// Shows what was copied and what can be done with it, next to where it is. Without such a card, a short text
+/// says it, and while a recording runs, because the card would be in the video.
+fn show_card(screen: objc2_foundation::NSRect, what: Option<What>, near: Near, text: &str) {
+    if !settings().confirmations {
+        return;
+    }
+    let is_recording = with_app(|app| app.recording.is_some()) == Some(true);
+    let can_show = !is_recording && drawing::problem_now().is_none();
+    let Some(what) = what.filter(|_| can_show) else {
+        return tell(screen, text);
+    };
+    end_card();
+    match link::open("card", HANDLER) {
+        Ok(window) => {
+            announce(main_thread(), text);
+            window.send(&ToWindow::Card(Card { what, near }));
+            with_app(|app| app.windows.push((window, "card")));
+        }
+        Err(_) => tell(screen, text),
+    }
+}
+
+/// Takes the card away. It would be in the next picture.
+fn end_card() -> bool {
+    let window = with_app(|app| {
+        let at = app.windows.iter().position(|(_, kind)| *kind == "card")?;
+        Some(app.windows.remove(at).0)
+    });
+    let window = window.flatten();
+    if let Some(window) = &window {
+        window.end();
+    }
+    window.is_some()
 }
 
 /// Shows it until something else takes its place.

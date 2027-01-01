@@ -766,6 +766,48 @@ fn ruler(desktop: &Desktop, program: &Program) {
     println!("ok: a click copies how much room is around the pixel, and a drag its size");
 }
 
+/// The card after measuring is next to the place, goes away for a capture and is not in it.
+fn card(desktop: &Desktop, program: &Program) {
+    if has_wayland() && !wayland::has_layers() {
+        return;
+    }
+    let _compositor = Compositor::start();
+    let file = SettingsFile::new(program.folder.path().join("settings.toml"));
+    let show = |on| {
+        file.save(&Change::Switch(Switch::Confirmations, on))
+            .unwrap();
+    };
+    // The settings are read before each capture.
+    show(true);
+    program.run(&["measure"]);
+    wait_until("the capture screen", || !desktop.is_free());
+    desktop.drag((100, 120), (420, 330));
+    wait_until("the card", || program.helper("--window card").is_some());
+    let is_covered = || {
+        let now = desktop.now();
+        now.color(260, 400) != Some(color(260, 400))
+    };
+    wait_until("the card on the screen", is_covered);
+    sleep(Duration::from_secs(1));
+    desktop.keep("1-card");
+    show(false);
+    // What was measured can still be seen.
+    assert_eq!(desktop.now().color(260, 200), Some(color(260, 200)));
+    program.run(&["capture", "--copy"]);
+    wait_until("the card to go", || {
+        program.helper("--window card").is_none()
+    });
+    wait_until("the capture screen", || {
+        program.helper("--select").is_some()
+    });
+    sleep(Duration::from_secs(1));
+    desktop.drag((150, 340), (400, 440));
+    wait_until("the end of the capture", || desktop.is_free());
+    wait_until("the copy", || copied().size() == (251, 101));
+    check(&copied(), (150, 340), (400, 440));
+    println!("ok: the card is next to what was measured, and not in the next picture");
+}
+
 /// Copies the text of a window that is really on the screen.
 fn copy_text(desktop: &Desktop, program: &Program) {
     program.run(&["settings"]);
@@ -1844,6 +1886,7 @@ pub fn main() {
     command_line(&desktop, &program);
     pick_colors(&desktop, &program);
     ruler(&desktop, &program);
+    card(&desktop, &program);
     copy_text(&desktop, &program);
     change_text(&desktop, &program);
     port_finder(&desktop, &program);

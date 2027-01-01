@@ -124,7 +124,8 @@ microphone.
 
 <img src="images/color.webp" width="640" alt="The magnifier over a picture, with the color of the pixel in its middle">
 
-Click anywhere on the screen to copy its color. The arrow keys move by one pixel.
+Click anywhere on the screen to copy its color. The arrow keys move by one pixel. A small card then shows the color, and **Open Colors**
+leads to everything else about it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/colors-dark.webp">
@@ -144,10 +145,28 @@ contrast of the top two: from 4.5:1, text in one color can be read well on the o
 Lines go from the pointer to where the color changes, and you see how much room that is. A click copies the size. Or drag over
 something to measure that.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/card-size-dark.webp">
+  <img src="images/card-size-light.webp" width="430" alt="A card with the size 116 × 56, and the buttons Width, Height and Again">
+</picture>
+
+A card next to it shows what was copied. **Width** and **Height** copy only that number, and **Again** measures the next thing.
+
 ## Copy Text
 
 Drag over a video, a picture or a window that lets you select nothing, and its text is copied. If there is a QR code, you get what
 it says. On Linux, this [needs Tesseract](install.md#linux).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/card-text-dark.webp">
+  <img src="images/card-text-light.webp" width="430" alt="A card with the two lines that were copied, and the buttons One Line, Edit and Select Again">
+</picture>
+
+A card shows the text, so you see whether all of it is there. **One Line** copies it without the line breaks, **Edit…** opens
+[Change Text](#change-text), and **Select Again** starts over.
+
+Such a card goes away by itself after a few seconds, but not while the pointer is on it. It never takes the keyboard, so you can paste
+at once. While a recording runs, a short text takes its place, because the card would be in the video.
 
 ## Draw on Screen
 

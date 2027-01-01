@@ -3,6 +3,8 @@
 use objc2::MainThreadMarker;
 use objc2_app_kit::NSApplication;
 
+use crate::core::card::Near;
+
 /// Why this can't work here.
 pub fn problem_now() -> Option<&'static str> {
     problem()
@@ -10,6 +12,13 @@ pub fn problem_now() -> Option<&'static str> {
 
 pub fn problem() -> Option<&'static str> {
     None
+}
+
+/// The card has a shadow of its own. macOS would draw another one around it.
+pub fn settle_card(mtm: MainThreadMarker, _: Near, _: &str) {
+    for window in NSApplication::sharedApplication(mtm).windows() {
+        window.setHasShadow(false);
+    }
 }
 
 /// Finishes the window that was opened last. This process has no others.

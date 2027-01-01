@@ -24,6 +24,8 @@ pub enum Request {
     Open,
     /// Show what was copied before.
     History,
+    /// Show the colors that were picked last.
+    Colors,
     /// Show what can be done with the copied text.
     Change,
     /// Show which programs have a port open.
@@ -71,6 +73,7 @@ boomrust measure             measure something on the screen and copy its size
 boomrust text                copy the text or the QR code in a part of the screen
 boomrust history             find and copy again what you copied before
 boomrust change              change the text that you copied
+boomrust colors              show the colors that you picked
 boomrust ports               see which programs have a port open
 boomrust convert             save pictures in another format or size
 boomrust search              find a program and start it, or calculate
@@ -109,6 +112,7 @@ boomrust measure             measure something on the screen and copy its size
 boomrust text                copy the text or the QR code in a part of the screen
 boomrust history             find and copy again what you copied before
 boomrust change              change the text that you copied
+boomrust colors              show the colors that you picked
 boomrust ports               see which programs have a port open
 boomrust convert             save pictures in another format or size
 boomrust search              find a program and start it, or calculate
@@ -143,6 +147,7 @@ pub fn parse(arguments: &[String], folder: &Path) -> Result<Request, String> {
         ["open"] => Ok(Request::Open),
         ["history"] => Ok(Request::History),
         ["change"] => Ok(Request::Change),
+        ["colors"] => Ok(Request::Colors),
         ["ports"] => Ok(Request::Ports),
         ["rename"] => Ok(Request::Rename),
         ["password"] => Ok(Request::Password),
@@ -213,6 +218,7 @@ impl Request {
             Self::Edit(_) | Self::Open | Self::Recent => Some(Switch::Screenshots),
             #[cfg(target_os = "linux")]
             Self::Clipboard => Some(Switch::Screenshots),
+            Self::Colors => Some(Switch::ColorPicker),
             Self::History => Some(Switch::ClipboardHistory),
             Self::Change => Some(Switch::ChangeText),
             Self::Ports => Some(Switch::PortFinder),
@@ -243,6 +249,7 @@ impl Request {
             Self::Open => "open".into(),
             Self::History => "history".into(),
             Self::Change => "change".into(),
+            Self::Colors => "colors".into(),
             Self::Ports => "ports".into(),
             Self::Rename => "rename".into(),
             Self::Password => "password".into(),
@@ -273,6 +280,7 @@ impl Request {
             ("open", "") => Self::Open,
             ("history", "") => Self::History,
             ("change", "") => Self::Change,
+            ("colors", "") => Self::Colors,
             ("ports", "") => Self::Ports,
             ("rename", "") => Self::Rename,
             ("password", "") => Self::Password,

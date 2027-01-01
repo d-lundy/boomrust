@@ -14,6 +14,7 @@ use windows::{
         },
         System::Threading::GetCurrentThreadId,
         UI::{
+            Accessibility::NotifyWinEvent,
             Controls::{
                 TASKDIALOG_BUTTON, TASKDIALOG_NOTIFICATIONS, TASKDIALOGCONFIG, TASKDIALOGCONFIG_0,
                 TASKDIALOGCONFIG_1, TDF_ALLOW_DIALOG_CANCELLATION, TDF_SIZE_TO_CONTENT,
@@ -26,10 +27,11 @@ use windows::{
                 SHGetKnownFolderItem, SIGDN_FILESYSPATH,
             },
             WindowsAndMessaging::{
-                DLGTEMPLATE, DialogBoxIndirectParamW, EndDialog, EnumThreadWindows, GetDlgItem,
-                GetDlgItemTextW, ICON_BIG, ICON_SMALL, IDCANCEL, IDOK, IsWindowVisible, LoadIconW,
-                SW_RESTORE, SendMessageW, SetDlgItemTextW, SetForegroundWindow, ShowWindowAsync,
-                WM_COMMAND, WM_INITDIALOG, WM_SETICON,
+                CHILDID_SELF, DLGTEMPLATE, DialogBoxIndirectParamW, EVENT_SYSTEM_ALERT, EndDialog,
+                EnumThreadWindows, GetDlgItem, GetDlgItemTextW, ICON_BIG, ICON_SMALL, IDCANCEL,
+                IDOK, IsWindowVisible, LoadIconW, OBJID_WINDOW, SW_RESTORE, SendMessageW,
+                SetDlgItemTextW, SetForegroundWindow, SetWindowTextW, ShowWindowAsync, WM_COMMAND,
+                WM_INITDIALOG, WM_SETICON,
             },
         },
     },
@@ -105,6 +107,24 @@ pub fn restore_window() {
     if let Some(window) = own_window() {
         // SAFETY: the window belongs to this process.
         let _ = unsafe { ShowWindowAsync(window, SW_RESTORE) };
+    }
+}
+
+/// Has screen readers read the window of this program aloud, although it does not have the keyboard.
+pub fn say(text: &str) {
+    let Some(window) = own_window() else {
+        return;
+    };
+    let title = wide(text);
+    // SAFETY: the window belongs to this process, and the title ends with a zero.
+    unsafe {
+        let _ = SetWindowTextW(window, PCWSTR(title.as_ptr()));
+        NotifyWinEvent(
+            EVENT_SYSTEM_ALERT,
+            window,
+            OBJID_WINDOW.0,
+            CHILDID_SELF as i32,
+        );
     }
 }
 
