@@ -32,6 +32,9 @@ SetupIconFile=boomrust.ico
 UninstallDisplayName=boomrust
 UninstallDisplayIcon={app}\boomrust.exe
 WizardStyle=modern
+; Otherwise the installer would carry two larger pictures of Inno Setup.
+WizardImageFile=
+WizardSmallImageFile=..\linux\boomrust-128.png
 OutputDir=..\..\dist
 OutputBaseFilename=boomrust-{#Version}-windows-{#Arch}-setup
 

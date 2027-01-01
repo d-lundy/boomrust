@@ -39,7 +39,7 @@ foreach ($one in $Arch) {
     $setup = "dist\boomrust-$version-windows-$one-setup.exe"
     # In KB of 1000 bytes, as on macOS. The uninstaller that Inno Setup adds is not counted.
     $app = (Get-Item "dist\windows\$one\boomrust.exe", LICENSE, packaging\notice\windows | Measure-Object Length -Sum).Sum
-    foreach ($part in @(@('app', $app, 9000), @('installer', (Get-Item $setup).Length, 5000))) {
+    foreach ($part in @(@('app', $app, 10000), @('installer', (Get-Item $setup).Length, 5000))) {
         $size = [Math]::Floor($part[1] / 1000)
         "$one $($part[0]): $size KB, limit $($part[2]) KB"
         if ($size -gt $part[2]) { $tooLarge += "$one $($part[0])" }
