@@ -177,15 +177,17 @@ It doesn't work on GNOME with Wayland, which lets no program draw over the other
 ## Snap Windows
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/snap-dark.webp">
-  <img src="images/snap-light.webp" width="640" alt="The page of Snap Windows in Settings">
+  <source media="(prefers-color-scheme: dark)" srcset="images/windows-dark.webp">
+  <img src="images/windows-light.webp" width="640" alt="The area Windows with a small screen that shows where a window goes, and a button for each of ten places">
 </picture>
 
-Put the window in front where you want it: in one half or quarter of the screen, over all of it, or in the middle. Turn the tool on,
-choose **Choose Keys**, and set keys for the places that you need. There are none at first. A good start is `Ctrl+Alt+Left` and
-`Ctrl+Alt+Right`, if nothing else uses them.
+Put a window where you want it: in one half or quarter of the screen, over all of it, or in the middle. Open the area **Windows** and
+point at a place to see it on the small screen. Click it, and the window that you used before goes there. **Put It Back** takes it to
+where it was.
 
-Press the same keys again, and the window goes to the next display. **Put the window back** takes it to where it was.
+With keys it is quicker, and works in any program. There are none at first: press **Choose Keys in Settings…** and set them for the
+places that you need. A good start is `Ctrl+Alt+Left` and `Ctrl+Alt+Right`, if nothing else uses them. Press the same keys again, and
+the window goes to the next display.
 
 **On a Mac, this needs the Accessibility permission.** It lets an app control other apps. boomrust uses it only to move and resize
 the window in front, and only when you press your keys or use the command. No other tool uses it. macOS asks when you press **Ask macOS**

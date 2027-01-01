@@ -12,6 +12,7 @@ mod copies;
 mod gauges;
 mod home;
 mod passwords;
+mod places;
 mod running;
 mod shelf;
 mod starts;
@@ -32,6 +33,7 @@ use self::{
     copies::Copies,
     gauges::{Past, remember},
     passwords::Passwords,
+    places::{Moving, moving},
     running::Other,
     shelf::{Item, Shelf},
     starts::{Start, tools_of},
@@ -54,6 +56,7 @@ use crate::core::{
     monitor::{Counters, Load},
     request::Request,
     settings::{Change, Settings, Switch},
+    snap::Place,
     vault::Key,
 };
 
@@ -136,6 +139,8 @@ pub struct Hub {
     /// The colors that were picked last, and the one that the page is about.
     colors: Vec<Color>,
     color: Option<Chosen>,
+    /// Where another window was sent last.
+    place: Place,
     /// Where the window was when it went away for a moment.
     resting: Option<WindowBounds>,
     /// Made when they are seen first.
@@ -162,6 +167,7 @@ impl Hub {
             chosen: None,
             colors: Vec::new(),
             color: None,
+            place: Place::Left,
             resting: None,
             snippets: None,
             wish: None,
@@ -243,6 +249,9 @@ pub struct MainWindow {
     passwords: Passwords,
     /// A time that is being typed.
     other: Option<Other>,
+    /// The place under the mouse pointer.
+    seen_place: Option<Place>,
+    moving: Moving,
     /// What was copied last in the area Colors, or why not.
     copied_color: Option<Result<(ColorFormat, String), String>>,
     /// What happened to an entry of the clipboard.
@@ -274,6 +283,11 @@ impl MainWindow {
             !asks.unwrap_or(false)
         });
         hub.update(cx, Hub::read_files);
+        let outside = hub.read(cx).outside.clone();
+        let moving = moving(&outside, window, cx);
+        if let Some(moving) = &moving {
+            cx.observe(moving, |_, _, cx| cx.notify()).detach();
+        }
         let mut this = Self {
             hub,
             page: Page::new(window, cx),
@@ -288,6 +302,8 @@ impl MainWindow {
             copies: Copies::new(cx),
             passwords: Passwords::new(cx),
             other: None,
+            seen_place: None,
+            moving,
             copied_color: None,
             copied: None,
         };
@@ -345,6 +361,7 @@ impl MainWindow {
             self.page.to_top();
             self.copied = None;
             self.copied_color = None;
+            self.seen_place = None;
             self.other = None;
             self.passwords.forget();
             self.hub.update(cx, |hub, _| hub.refused = None);
@@ -526,11 +543,12 @@ impl Render for MainWindow {
         let title = Title(area.name(), search);
         let page = if matches!(
             area,
-            Area::Captures | Area::Colors | Area::Clipboard | Area::System
+            Area::Captures | Area::Colors | Area::Clipboard | Area::Windows | Area::System
         ) {
             let content = match area {
                 Area::System => self.system(colors, window, cx).into_any_element(),
                 Area::Colors => self.colors(colors, cx).into_any_element(),
+                Area::Windows => self.places(colors, cx).into_any_element(),
                 Area::Clipboard => self.clipboard(colors, window, cx).into_any_element(),
                 _ => self.captures(colors, window, cx).into_any_element(),
             };

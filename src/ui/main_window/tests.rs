@@ -433,6 +433,62 @@ mod home {
     }
 
     #[gpui::test]
+    fn a_window_goes_where_the_user_clicks(cx: &mut TestAppContext) {
+        let (hub, outside, cx) = open(&[Switch::SnapWindows], cx);
+        click(cx, "Windows");
+        check_controls(cx, 15);
+        // The place is seen before anything moves.
+        let fill = cx.debug_bounds("Fill").unwrap().center();
+        cx.simulate_mouse_move(fill, None, Modifiers::default());
+        cx.run_until_parked();
+        assert!(outside.sent.borrow().is_empty());
+        click(cx, "Choose Keys in Settings…");
+        assert_eq!(outside.sent.take(), [FromWindow::Now(Request::Settings)]);
+        cx.simulate_resize(size(px(LEAST.0), px(LEAST.1)));
+        cx.run_until_parked();
+        for name in ["Put It Back", "Middle", "Choose Keys in Settings…"] {
+            let place = cx.debug_bounds(name).unwrap();
+            assert!(place.bottom() < px(LEAST.1) && place.right() < px(LEAST.0));
+        }
+        click(cx, "Top right");
+        assert_eq!(
+            *outside.sent.borrow(),
+            [FromWindow::Do(Request::Snap(Place::TopRight))]
+        );
+        assert!(cx.windows().is_empty(), "it makes room");
+        // It is still known when the window comes back.
+        assert_eq!(hub.read_with(cx, |hub, _| hub.place), Place::TopRight);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[gpui::test]
+    fn without_the_permission_it_asks_first(cx: &mut TestAppContext) {
+        let (_, outside, cx) = open(&[Switch::SnapWindows], cx);
+        *outside.permission_to_move.borrow_mut() =
+            || crate::platform::permission::Permission::Missing;
+        cx.deactivate_window();
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        click(cx, "Windows");
+        click(cx, "Left half");
+        click(cx, "Put It Back");
+        assert!(outside.sent.borrow().is_empty());
+        click(cx, "Ask macOS");
+        assert_eq!(*outside.requests.borrow(), 1);
+        check_controls(cx, 6);
+    }
+
+    #[gpui::test]
+    fn where_no_window_can_be_moved_it_says_so(cx: &mut TestAppContext) {
+        let (hub, outside, cx) = open(&[Switch::SnapWindows], cx);
+        click(cx, "Windows");
+        *outside.tool_problem.borrow_mut() = Some((Switch::SnapWindows, "Not here"));
+        hub.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        assert!(sees(cx, "Not here") && cx.debug_bounds("Fill").is_none());
+    }
+
+    #[gpui::test]
     fn keep_awake_and_the_timer_start_and_stop(cx: &mut TestAppContext) {
         let (hub, outside, cx) = open(&[Switch::KeepAwake, Switch::Timer], cx);
         let wishes = |cx: &mut VisualTestContext| {

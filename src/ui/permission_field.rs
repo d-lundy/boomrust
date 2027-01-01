@@ -109,7 +109,7 @@ impl Render for PermissionField {
             Some(_) if self.kind == Kind::MoveWindows => {
                 "To move the windows of other apps, boomrust needs the Accessibility permission of macOS. It lets an \
                  app control other apps. boomrust uses it only to move and resize the window in front, \
-                 and only when you press your keys. No other tool uses it. Turn on boomrust in the \
+                 and only when you ask for it. No other tool uses it. Turn on boomrust in the \
                  list, then come back here."
             }
             Some(Permission::Granted) => "boomrust can see your screen.",
