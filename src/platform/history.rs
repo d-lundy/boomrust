@@ -464,7 +464,7 @@ pub fn has_unsaved() -> bool {
 /// Why there is no list to show.
 pub fn problem(source: Source) -> Option<String> {
     if source == Source::Recent {
-        let off = "Turn on Keep recent captures in Settings, under Screenshots.";
+        let off = "Turn on Keep recent captures in Settings, under Captures.";
         return recent::list().is_none().then(|| off.into());
     }
     with(|state| state.problem.clone()).flatten()

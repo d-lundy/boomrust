@@ -2,8 +2,8 @@
 //! stays at the bottom.
 
 use gpui::{
-    AnyElement, App, Context, Div, FocusHandle, FontWeight, Pixels, Role, ScrollHandle, Window,
-    div, point, prelude::*, px,
+    AnyElement, App, Context, Div, FocusHandle, FontWeight, Pixels, Role, ScrollHandle, Stateful,
+    Window, div, point, prelude::*, px,
 };
 
 use super::{
@@ -31,12 +31,73 @@ impl From<&'static str> for Title {
     }
 }
 
-pub struct Page {
-    focus: FocusHandle,
+/// Sections that scroll, also to the one that Tab reaches.
+#[derive(Default)]
+pub struct Sections {
     scroll: ScrollHandle,
     /// One for each section, to find the one that has the focus.
-    sections: Vec<FocusHandle>,
+    each: Vec<FocusHandle>,
     last_focus: Option<FocusHandle>,
+}
+
+impl Sections {
+    /// All of them, without any space around them.
+    pub fn show<V>(
+        &mut self,
+        sections: Vec<Div>,
+        window: &mut Window,
+        cx: &mut Context<V>,
+    ) -> Stateful<Div> {
+        self.follow_focus(window, cx);
+        self.each
+            .resize_with(sections.len().max(self.each.len()), || cx.focus_handle());
+        let sections = sections
+            .into_iter()
+            .zip(&self.each)
+            .map(|(section, handle)| section.flex_none().track_focus(handle));
+        div()
+            .id("page")
+            .track_scroll(&self.scroll)
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .children(sections)
+    }
+
+    /// Another page starts at its top.
+    pub fn to_top(&self) {
+        self.scroll.set_offset(point(px(0.0), px(0.0)));
+    }
+
+    /// Tab can reach a control outside the visible part, so scroll there.
+    fn follow_focus<V>(&mut self, window: &Window, cx: &Context<V>) {
+        let focus = window.focused(cx);
+        if focus == self.last_focus {
+            return;
+        }
+        self.last_focus = focus;
+        let section = self
+            .each
+            .iter()
+            .position(|section| section.contains_focused(window, cx));
+        if let Some(section) = section
+            && window.last_input_was_keyboard()
+        {
+            self.scroll.scroll_to_item(section);
+        }
+    }
+
+    #[cfg(test)]
+    pub fn scrolled(&self) -> gpui::Pixels {
+        -self.scroll.offset().y
+    }
+}
+
+pub struct Page {
+    focus: FocusHandle,
+    sections: Sections,
     /// Space below the last section.
     below: f32,
 }
@@ -48,9 +109,7 @@ impl Page {
         keep_focus(&focus, window, cx);
         Self {
             focus,
-            scroll: ScrollHandle::new(),
-            sections: Vec::new(),
-            last_focus: None,
+            sections: Sections::default(),
             below: EDGE,
         }
     }
@@ -67,35 +126,20 @@ impl Page {
         window: &mut Window,
         cx: &mut Context<V>,
     ) -> Div {
-        self.follow_focus(window, cx);
-        self.sections
-            .resize_with(sections.len().max(self.sections.len()), || {
-                cx.focus_handle()
-            });
-        let sections = sections
-            .into_iter()
-            .zip(&self.sections)
-            .map(|(section, handle)| section.flex_none().track_focus(handle));
         // The row at the bottom has its own space above it.
         self.below = if bottom.is_some() { 0.0 } else { EDGE };
-        let is_cut = self.scroll.max_offset().y > px(1.0);
+        let is_cut = self.sections.scroll.max_offset().y > px(1.0);
         let line = if is_cut {
             colors.line
         } else {
             gpui::transparent_black()
         };
-        let content = div()
-            .id("page")
-            .track_scroll(&self.scroll)
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .flex()
-            .flex_col()
+        let content = self
+            .sections
+            .show(sections, window, cx)
             .px(px(EDGE))
             .pt(px(TOP))
-            .pb(px(self.below))
-            .children(sections);
+            .pb(px(self.below));
         let bottom = bottom.map(|bottom| {
             bottom
                 .flex_none()
@@ -166,12 +210,12 @@ impl Page {
 
     /// How high the window has to be to show everything and no more. Known once it was drawn.
     pub fn whole_height(&self, window: &Window) -> Option<Pixels> {
-        let first = self.scroll.bounds_for_item(0)?;
+        let first = self.sections.scroll.bounds_for_item(0)?;
         let last = (0..)
-            .map_while(|index| self.scroll.bounds_for_item(index))
+            .map_while(|index| self.sections.scroll.bounds_for_item(index))
             .last()?;
         let content = px(TOP) + (last.bottom() - first.top()) + px(self.below);
-        let around = window.viewport_size().height - self.scroll.bounds().size.height;
+        let around = window.viewport_size().height - self.sections.scroll.bounds().size.height;
         Some((around + content).ceil())
     }
 
@@ -182,29 +226,6 @@ impl Page {
 
     /// Another page starts at its top.
     pub fn to_top(&self) {
-        self.scroll.set_offset(point(px(0.0), px(0.0)));
-    }
-
-    /// Tab can reach a control outside the visible part, so scroll there.
-    fn follow_focus<V>(&mut self, window: &Window, cx: &Context<V>) {
-        let focus = window.focused(cx);
-        if focus == self.last_focus {
-            return;
-        }
-        self.last_focus = focus;
-        let section = self
-            .sections
-            .iter()
-            .position(|section| section.contains_focused(window, cx));
-        if let Some(section) = section
-            && window.last_input_was_keyboard()
-        {
-            self.scroll.scroll_to_item(section);
-        }
-    }
-
-    #[cfg(test)]
-    pub fn scrolled(&self) -> gpui::Pixels {
-        -self.scroll.offset().y
+        self.sections.to_top();
     }
 }

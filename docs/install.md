@@ -56,7 +56,7 @@ What boomrust can do depends on the desktop:
 
 - **Set the key yourself:** where boomrust can't have a shortcut, add one for the command `boomrust capture` in your
   desktop's keyboard settings. boomrust's first window says so if you need it.
-- **Without an icon in the panel,** open boomrust again to get to Settings. `boomrust quit` ends it.
+- **Without an icon in the panel,** open boomrust again to get to its window. `boomrust quit` ends it.
 - **GNOME asks once** whether boomrust may take pictures of the screen. With displays at different scales, captures of the
   coarser one are a little soft there, because GNOME gives only one picture of all.
 - **On Wayland, no app can see where other windows are.** So boomrust can't highlight them, and a click captures the whole

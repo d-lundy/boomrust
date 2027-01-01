@@ -472,7 +472,7 @@ impl Render for Panel {
         let has_nothing = cards.is_none() && rows.is_none() && self.room == 0;
         let nothing = has_nothing.then(|| {
             let choose = button("choose", "Choose What boomrust Does…", colors).w_full();
-            self.leads(choose, FromWindow::Tools, cx)
+            self.leads(choose, FromWindow::Now(Request::Settings), cx)
         });
         let home = main_button("Open boomrust", "Open boomrust", colors).flex_1();
         let settings = button("Settings", "Settings", colors).flex_1();

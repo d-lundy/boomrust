@@ -16,7 +16,6 @@ use super::{
 use crate::{
     core::{
         history::{Entry, Source, ago},
-        message::FromWindow,
         monitor::percent,
         request::Request,
         settings::{Change, Switch},
@@ -26,6 +25,7 @@ use crate::{
     ui::{
         controls::{Colors, Look, SMALL, Urgency, button, message, pressable, words},
         history, icons,
+        settings::Tab,
     },
 };
 
@@ -99,8 +99,8 @@ impl MainWindow {
     fn more(colors: Colors, cx: &mut Context<Self>) -> Div {
         let more = button("more", "Choose What boomrust Does…", colors)
             .px(px(12.0))
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.hub.read(cx).outside.send(FromWindow::Tools);
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.show_settings(Some(Tab::Areas), window, cx);
             }));
         div()
             .flex()

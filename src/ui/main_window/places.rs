@@ -23,6 +23,7 @@ use crate::{
         icons,
         outside::Shared,
         permission_field::{Kind, PermissionField},
+        settings::Tab,
     },
 };
 
@@ -194,7 +195,7 @@ impl MainWindow {
                         button("keys", "Choose Keys in Settings…", colors)
                             .px(px(12.0))
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                this.open(&Request::Settings, window, cx);
+                                this.show_settings(Some(Tab::Shortcuts), window, cx);
                             })),
                     ),
             )

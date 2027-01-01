@@ -2,9 +2,9 @@
 
 What each tool of boomrust does, and its keys. [Back to the README](../README.md)
 
-Turn tools on and off in Settings under **Tools**. At first, only Screenshots and Recording are on. A tool that is off is not in
-the menu, its shortcut is free for other apps, and nothing of it runs. Most tools can have a shortcut of their own: set it on the
-tool's page in Settings. The [command line](#command-line) can open all of them.
+boomrust has six areas: Captures, Colors, Clipboard, Files, Windows and System. Turn on the ones that you want in
+[Settings](#settings). What is off is not in the app or its menu, its shortcuts are free for other apps, and nothing of it runs. The
+[command line](#command-line) can open everything that is on.
 
 | Screen | Text, clipboard and pictures | Computer |
 | --- | --- | --- |
@@ -57,7 +57,7 @@ if you turned on [recent captures](#pins-whole-pages-and-recent-captures).
 
 **Remove…** asks whether only the line in the list goes, or the file too, to the Trash. **Clear List…** never touches a file. boomrust
 only remembers where it saved something, the last 200 times, and doesn't look through your disk. To turn the list off, go to Settings,
-**Screenshots**, **List saved captures**.
+**Captures**, **List saved captures**.
 
 | Do this | Mac | Windows, Linux |
 | --- | --- | --- |
@@ -65,6 +65,23 @@ only remembers where it saved something, the last 200 times, and doesn't look th
 | Edit it | `Return` or a double-click | `Enter` or a double-click |
 | Copy it | `Cmd+C` | `Ctrl+C` |
 | Remove it | `Delete` | `Delete` |
+
+### Settings
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/settings-dark.webp">
+  <img src="images/settings-light.webp" width="640" alt="Settings with four pages. Areas has a switch for each area, and below some of them what belongs to it">
+</picture>
+
+Settings is at the bottom of the list, and has four pages. Each change counts at once.
+
+- **Areas** turns whole areas on and off. Below some of them is what needs a switch of its own, such as **Remember what I copy**.
+- **Shortcuts** lists everything that can have keys. Click the keys, or **Choose keys**, and press new ones. boomrust asks you to press
+  them once more, because another program may catch them. The cross takes them away.
+- **Captures** says what happens after a capture, where pictures and videos go, and what the area Captures remembers.
+- **General** has the start at login, updates, and the way to take your settings to [a new computer](#a-new-computer).
+
+**More** at the end of a page shows what few people need.
 
 ## Screenshots
 
@@ -106,7 +123,7 @@ Press `?` for all keys.
 ### Pins, whole pages and recent captures
 
 - **Pinned pictures** stay above all windows. Drag one, scroll to resize it, double-click to edit it, right-click for more.
-- **A whole page** fits into one picture, if you turn on **Scrolling capture** in Settings. Select the part that scrolls, press
+- **A whole page** fits into one picture, if you turn on **Scrolling capture** in Settings under **Captures**. Select the part that scrolls, press
   **Scroll**, and scroll down slowly. The shortcut finishes, and the picture opens in the editor.
 - **Recent captures** can come back, if you turn that on: choose one of the last 20 to copy it or to edit it. They are encrypted on
   the disk, and gone when you quit boomrust.
@@ -130,7 +147,7 @@ Select an area and press **Record**, or choose **Record** in the menu. A bar ask
 
 A thin frame marks the area. Neither the frame nor the bar is in the video. If you record a whole display, there is no room for them,
 so stop with the shortcut or in the menu. Some Linux desktops, such as GNOME, let no program show such a bar. There, the recording starts
-at once, with what Settings say under Recording.
+at once, with what Settings say under **Captures**, **More**.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/trim-dark.webp">
@@ -234,7 +251,7 @@ the window goes to the next display.
 
 **On a Mac, this needs the Accessibility permission.** It lets an app control other apps. boomrust uses it only to move and resize
 the window in front, and only when you press your keys or use the command. No other tool uses it. macOS asks when you press **Ask macOS**
-on the tool's page. You can take the permission away in System Settings at any time, and everything else goes on working.
+in the area **Windows**. You can take the permission away in System Settings at any time, and everything else goes on working.
 
 Full-screen windows stay where they are, and a window that has only one size keeps it. On Windows, a program that runs as administrator
 can't be moved. On Linux, it works on X11 only: Wayland lets no program move the windows of others.
@@ -358,7 +375,7 @@ words work too: `screenshot`, `cpu`, `left half`, `timer 10 min`, `password`. `E
 Type the beginning of a name, or the first letters of its words, such as `vsc` for Visual Studio Code. `Return` starts the program.
 It finds the tools of boomrust too, and it calculates and converts units: `(12 + 8) * 3`, `5 km in miles`. What you type is not kept.
 
-To have it in any program, turn on Quick Search in Settings and give it a shortcut. A small window opens then, without the main one.
+To have it in any program, turn on **Search without this window** in Settings under **General**, and give it a shortcut. A small window opens then, without the main one.
 
 It also calculates with dates, and `Return` copies the result:
 

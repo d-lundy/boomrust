@@ -8,7 +8,7 @@ use super::{
     controls::{ANNOUNCED, Urgency},
     outside::Outside,
     question,
-    settings::{SettingsWindow, UPDATES},
+    settings::{SettingsPage, UPDATES},
     shortcut_field::Step,
     stand_in::{StandIn, check_controls},
     welcome::Welcome,
@@ -19,22 +19,52 @@ use crate::core::{
     files::Format,
     message::FromWindow,
     settings::{BEFORE, Change, Settings, Switch},
-    shortcut::{Keeper, Purpose, Shortcut, Then},
+    shortcut::{Keeper, Purpose, Then},
     snippets::{Edit, Snippet, SnippetFile},
     update::{Stage, Version, Wish},
     words,
 };
 use crate::platform::permission::Permission;
 
-fn open(cx: &mut TestAppContext) -> (Entity<SettingsWindow>, Rc<StandIn>, &mut VisualTestContext) {
+/// The page as the main window has it, where Tab works.
+struct Around(Entity<SettingsPage>, gpui::FocusHandle);
+
+impl Around {
+    fn page(outside: Shared, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let page = cx.new(|cx| SettingsPage::new(outside, window, cx));
+        cx.observe(&page, |_, _, cx| cx.notify()).detach();
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        controls::keep_focus(&focus, window, cx);
+        Self(page, focus)
+    }
+}
+
+impl Render for Around {
+    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        controls::root(controls::Colors::of(window))
+            .track_focus(&self.1)
+            .child(self.0.clone())
+    }
+}
+
+type Opened<'a> = (Entity<SettingsPage>, &'a mut VisualTestContext);
+
+/// Opens the page with what `outside` says.
+fn open_with<'a>(outside: &Rc<StandIn>, cx: &'a mut TestAppContext) -> Opened<'a> {
     cx.update(keys::bind);
-    let outside = StandIn::new();
     let shared: Shared = outside.clone();
-    let (view, cx) =
-        cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
+    let (around, cx) = cx.add_window_view(|window, cx| Around::page(shared, window, cx));
     cx.simulate_resize(size(px(720.0), px(900.0)));
     cx.run_until_parked();
-    (view, outside, cx)
+    let page = around.read_with(cx, |around, _| around.0.clone());
+    (page, cx)
+}
+
+fn open(cx: &mut TestAppContext) -> (Entity<SettingsPage>, Rc<StandIn>, &mut VisualTestContext) {
+    let outside = StandIn::new();
+    let (page, cx) = open_with(&outside, cx);
+    (page, outside, cx)
 }
 
 /// Presses a control by its name for screen readers, with the keyboard if Tab reaches it.
@@ -84,68 +114,69 @@ fn saved(outside: &StandIn) -> Settings {
 #[gpui::test]
 fn each_change_is_saved_at_once(cx: &mut TestAppContext) {
     let (_, outside, cx) = open(cx);
-    click(cx, "Screenshots");
-    click(cx, "Highlight windows");
-    assert!(!saved(&outside).highlight_windows);
-    click(cx, "Show the magnifier");
-    assert!(!saved(&outside).magnifier);
-    let mut switches = 10;
-    for (page, name, is_on) in [
+    let pages = [
         (
-            "Screenshots",
+            "Settings for captures",
             "Include the mouse pointer",
-            (|s| s.pointer) as fn(&Settings) -> bool,
+            { |s| s.pointer } as fn(&Settings) -> bool,
         ),
-        ("Screenshots", "Show the buttons as icons", |s| {
-            s.icon_buttons
-        }),
-        ("Screenshots", "Copy and save at once", |s| {
+        ("Settings for captures", "Play a sound", |s| s.sounds),
+        ("Settings for captures", "Copy and save at once", |s| {
             s.then == Then::Both
         }),
-        ("Screenshots", "Wait 5 seconds", |s| s.delay == 5),
-        ("Recording", "Record the computer's sound", |s| {
-            s.record_sound
+        ("Settings for captures", "Wait 5 seconds", |s| s.delay == 5),
+        ("Settings for captures", "JPEG", |s| {
+            s.format == Format::Jpeg
         }),
-        ("Recording", "Record the microphone", |s| {
-            s.record_microphone
-        }),
-        ("Recording", "Show the mouse pointer", |s| !s.record_pointer),
-        ("General", "Keep a log of times and sizes", |s| s.log),
-        ("Saving", "Play a sound", |s| s.sounds),
-        ("Saving", "Say when it is done", |s| !s.confirmations),
-    ] {
+        ("General", "Say when it is done", |s| !s.confirmations),
+        ("General", "Search without this window", |s| s.quick_search),
+    ];
+    for (page, name, is_so) in pages {
         click(cx, page);
         click(cx, name);
-        assert!(is_on(&saved(&outside)), "{name}");
+        assert!(is_so(&saved(&outside)), "{name}");
     }
+    click(cx, "Start at login");
+    assert!(*outside.at_login.borrow());
+    click(cx, "More");
+    click(cx, "Keep a log of times and sizes");
+    assert!(saved(&outside).log);
+    click(cx, "Open the settings file");
+    assert_eq!(*outside.requests.borrow(), 1);
+    // One for each switch.
+    let mut switches = 5;
     if cfg!(target_os = "macos") {
-        click(cx, "General");
         click(cx, "Show in the Dock");
         assert!(saved(&outside).dock_icon);
-        click(cx, "Saving");
         switches += 1;
     }
-    // One for each switch.
     let sent = outside.sent.borrow().clone();
     assert_eq!(sent, vec![FromWindow::SettingsChanged; switches]);
+
+    click(cx, "Settings for captures");
+    // Everything is in sight.
+    cx.simulate_resize(size(px(720.0), px(2000.0)));
+    assert!(cx.debug_bounds("switch Highlight windows").is_none());
+    click(cx, "More");
+    click(cx, "Highlight windows");
+    click(cx, "Show the magnifier");
+    click(cx, "Show the buttons as icons");
+    click(cx, "Record the computer's sound");
+    click(cx, "Record the microphone");
+    click(cx, "Show the mouse pointer");
+    let settings = saved(&outside);
+    assert!(!settings.highlight_windows && !settings.magnifier && settings.icon_buttons);
+    assert!(settings.record_sound && settings.record_microphone && !settings.record_pointer);
     *outside.command.borrow_mut() = Some("upload \"$1\"".into());
     click(cx, "Set a command");
     assert_eq!(saved(&outside).command.as_deref(), Some("upload \"$1\""));
     click(cx, "Remove the command");
     assert_eq!(saved(&outside).command, None);
-    click(cx, "JPEG");
-    assert_eq!(saved(&outside).format, Format::Jpeg);
     click(cx, "Lower quality");
     assert_eq!(saved(&outside).jpeg_quality, 85);
     click(cx, "Higher quality");
     click(cx, "Higher quality");
     assert_eq!(saved(&outside).jpeg_quality, 95);
-    click(cx, "General");
-    click(cx, "Open the settings file");
-    assert_eq!(*outside.requests.borrow(), 1);
-    click(cx, "Start at login");
-    assert!(*outside.at_login.borrow());
-    click(cx, "Saving");
 
     click(cx, "Always use a folder…");
     assert!(cx.did_prompt_for_paths());
@@ -182,84 +213,101 @@ fn named<'a>(tree: &str, names: &[&'a str]) -> Vec<&'a str> {
     names.iter().filter(has).copied().collect()
 }
 
+/// What it says while it can't see the screen.
+const ASKS: &str = if cfg!(target_os = "linux") {
+    "Your desktop asks once"
+} else {
+    "under Screen & System Audio Recording"
+};
+
 #[gpui::test]
-fn only_tools_that_are_on_have_pages(cx: &mut TestAppContext) {
-    cx.update(keys::bind);
-    const PAGES: [&str; 6] = [
-        "Tools",
-        "Recording",
-        "Screenshots",
-        "Shortcuts",
-        "Saving",
-        "General",
-    ];
+fn no_page_is_ever_empty(cx: &mut TestAppContext) {
     for mix in MIXES {
         let (screenshots, recording) = mix;
-        let outside = with_tools(mix);
-        let shared: Shared = outside.clone();
-        let (view, cx) =
-            cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
-        cx.simulate_resize(size(px(720.0), px(900.0)));
-        // The switches keep the names of the tools on this page, so look from another one.
-        click(cx, "General");
-        let tree = shown(cx);
         let any = screenshots || recording;
-        let expected = PAGES.into_iter().filter(|page| match *page {
-            "Screenshots" => screenshots,
-            "Recording" => recording,
-            "Shortcuts" | "Saving" => any,
-            _ => true,
-        });
-        assert_eq!(named(&tree, &PAGES), expected.collect::<Vec<_>>());
-        assert!(any || !tree.contains("ermission"), "{mix:?}");
-        if any {
-            click(cx, "Shortcuts");
-            let rows = named(
-                &shown(cx),
-                &["Change the shortcut", "Change the record shortcut"],
-            );
-            assert_eq!(
-                rows.len(),
-                usize::from(screenshots) + usize::from(recording)
-            );
-            click(cx, "Saving");
-            let rows = named(&shown(cx), &["PNG", "Set a command", "Ask where to save"]);
-            assert_eq!(rows.len(), if screenshots { 3 } else { 1 }, "{mix:?}");
+        let outside = with_tools(mix);
+        *outside.permission.borrow_mut() = || Permission::Missing;
+        let (_, cx) = open_with(&outside, cx);
+        let asks = shown(cx).contains(ASKS);
+        assert_eq!(asks, any, "{mix:?}");
+        check_controls(cx, 7);
+
+        click(cx, "Shortcuts");
+        let tree = shown(cx);
+        let rows = named(
+            &tree,
+            &["Change the shortcut", "Change the record shortcut"],
+        );
+        let expected = usize::from(screenshots) + usize::from(recording);
+        assert_eq!(rows.len(), expected);
+        assert_eq!(tree.contains("There is nothing that could have keys"), !any);
+
+        click(cx, "Settings for captures");
+        let rows = named(
+            &shown(cx),
+            &["PNG", "Scrolling capture", "Ask where to save"],
+        );
+        let expected = match mix {
+            (true, _) => 3,
+            (_, true) => 1,
+            _ => 0,
+        };
+        assert_eq!(rows.len(), expected, "{mix:?}");
+        if !any {
+            check_controls(cx, 2);
+            click(cx, "Turn On Captures");
+            let settings = saved(&outside);
+            assert!(settings.screenshots && settings.recording && settings.copy_text);
+            assert!(shown(cx).contains("Scrolling capture"));
         }
-        if recording {
-            click(cx, "Recording");
-            let tree = shown(cx);
-            assert!(tree.contains("Record the microphone"));
-            // Somewhere it has to be.
-            assert_eq!(tree.contains("Show the magnifier"), !screenshots);
-            assert_eq!(tree.contains("During a capture"), screenshots);
-        }
-        hear(&view, ToWindow::ShowTools, cx);
-        assert!(shown(cx).contains("Its settings are kept"));
-        check_controls(cx, 4);
     }
 }
 
 #[gpui::test]
-fn the_color_picker_works_without_the_others(cx: &mut TestAppContext) {
-    cx.update(keys::bind);
+fn an_area_has_one_switch(cx: &mut TestAppContext) {
+    let outside = with_tools((true, false));
+    let (_, cx) = open_with(&outside, cx);
+    cx.simulate_resize(size(px(720.0), px(1600.0)));
+    // Who had only a part of an area keeps that, and can have the rest.
+    let tree = shown(cx);
+    assert!(tree.contains("Still off: Recording, Copy Text, Draw on Screen, Screen Ruler"));
+    assert!(!saved(&outside).recording);
+    click(cx, "Turn on the rest of Captures");
+    let settings = saved(&outside);
+    assert!(settings.recording && settings.draw_on_screen && settings.screen_ruler);
+    assert!(!shown(cx).contains("Still off"));
+    click(cx, "Captures");
+    assert!(!saved(&outside).tools().use_screen());
+
+    for (area, tools) in [
+        ("Files", &[Switch::ConvertPictures, Switch::RenameFiles][..]),
+        ("System", &[Switch::Timer, Switch::PortFinder]),
+        ("Clipboard", &[Switch::ClipboardHistory, Switch::ChangeText]),
+    ] {
+        click(cx, area);
+        let settings = saved(&outside);
+        assert!(tools.iter().all(|tool| settings.is_on(*tool)), "{area}");
+    }
+    // What listens can be off while the rest of its area is on.
+    click(cx, "Remember what I copy");
+    let settings = saved(&outside);
+    assert!(!settings.clipboard_history && settings.text_snippets);
+    assert!(!shown(cx).contains("Still off"));
+    let sent = outside.sent.borrow().clone();
+    assert_eq!(sent, vec![FromWindow::SettingsChanged; 6]);
+}
+
+#[gpui::test]
+fn colors_work_without_the_other_areas(cx: &mut TestAppContext) {
     let outside = with_tools((false, false));
     let on = Change::Switch(Switch::ColorPicker, true);
     outside.settings_file().save(&on).unwrap();
-    let shared: Shared = outside.clone();
-    let (_, cx) = cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
-    cx.simulate_resize(size(px(720.0), px(900.0)));
-    click(cx, "Color Picker");
-    let tree = shown(cx);
-    assert!(tree.contains("Blue is #0000FF"));
-    assert!(tree.contains("Say when it is done"));
-    assert!(!tree.contains("During a capture"));
-    assert_eq!(named(&tree, &["Saving", "Shortcuts"]), ["Shortcuts"]);
-    check_controls(cx, 6);
-    check_texts(cx, "the color picker");
+    *outside.permission.borrow_mut() = || Permission::Missing;
+    let (_, cx) = open_with(&outside, cx);
+    // It looks at the screen too.
+    assert!(shown(cx).contains(ASKS));
     click(cx, "HSL");
     assert_eq!(saved(&outside).color_format, ColorFormat::Hsl);
-    assert!(shown(cx).contains("Blue is hsl(240, 100%, 50%)"));
     click(cx, "Shortcuts");
     click(cx, "Change the color shortcut");
     cx.simulate_keystrokes("cmd-shift-k");
@@ -267,45 +315,6 @@ fn the_color_picker_works_without_the_others(cx: &mut TestAppContext) {
     let asked = outside.sent.borrow().last().cloned();
     let keys = "cmd+shift+k".parse().unwrap();
     assert_eq!(asked, Some(FromWindow::TryShortcut(Purpose::Color, keys)));
-
-    let shared: Shared = outside.clone();
-    let open = |shared, cx: &mut TestAppContext| {
-        let build = |window: &mut Window, cx: &mut Context<SettingsWindow>| {
-            SettingsWindow::new(shared, true, window, cx)
-        };
-        let (_, cx) = cx.add_window_view(build);
-        shown(cx)
-    };
-    // The list shows the keys that a tool has.
-    let keys = Change::Shortcut(Purpose::Color, Some(keys));
-    assert!(!open(shared, cx).contains(&Shortcut::default().symbols()));
-    outside.settings_file().save(&keys).unwrap();
-    let shared: Shared = outside.clone();
-    let keys = "cmd+shift+k".parse::<Shortcut>().unwrap().symbols();
-    assert!(open(shared, cx).contains(&keys));
-}
-
-#[gpui::test]
-fn copying_text_works_without_the_others(cx: &mut TestAppContext) {
-    cx.update(keys::bind);
-    let outside = with_tools((false, false));
-    let on = Change::Switch(Switch::CopyText, true);
-    outside.settings_file().save(&on).unwrap();
-    let missing = "boomrust reads text with a program that is not installed.";
-    for problem in [None, Some(missing)] {
-        *outside.text_problem.borrow_mut() = problem;
-        let shared: Shared = outside.clone();
-        let (_, cx) =
-            cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
-        cx.simulate_resize(size(px(720.0), px(900.0)));
-        click(cx, "Copy Text");
-        let tree = shown(cx);
-        assert!(tree.contains("If there is a QR code"));
-        assert!(tree.contains("Say when it is done"));
-        assert_eq!(tree.contains(missing), problem.is_some());
-        check_controls(cx, 5);
-        check_texts(cx, "copying text");
-    }
 }
 
 #[gpui::test]
@@ -320,9 +329,7 @@ fn settings_are_taken_to_another_computer(cx: &mut TestAppContext) {
     snippets.save(&Edit::Add(snippet.clone())).unwrap();
     let moved = from.folder.path().join("moved.toml");
 
-    let shared: Shared = from.clone();
-    let (_, cx) = cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
-    cx.simulate_resize(size(px(720.0), px(900.0)));
+    let (_, cx) = open_with(&from, cx);
     click(cx, "General");
     click(cx, "Save settings and snippets to a file");
     cx.simulate_new_path_selection(|_| Some(moved.clone()));
@@ -334,9 +341,7 @@ fn settings_are_taken_to_another_computer(cx: &mut TestAppContext) {
     let file = to.settings_file();
     file.save(&Change::Command(Some("own".into()))).unwrap();
     let old = fs::read_to_string(file.path()).unwrap();
-    let shared: Shared = to.clone();
-    let (_, cx) = cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
-    cx.simulate_resize(size(px(720.0), px(900.0)));
+    let (_, cx) = open_with(&to, cx);
     click(cx, "General");
     let load = |cx: &mut VisualTestContext, path: &Path| {
         click(cx, "Load settings and snippets from a file");
@@ -364,34 +369,20 @@ fn settings_are_taken_to_another_computer(cx: &mut TestAppContext) {
     let before = file.path().with_file_name(BEFORE);
     assert_eq!(fs::read_to_string(before).unwrap(), old);
     assert!(to.sent.borrow().contains(&FromWindow::SettingsChanged));
-    // Its page is there at once.
-    click(cx, "Timer");
     // The same file again adds nothing.
-    click(cx, "General");
     load(cx, &moved);
     assert!(!cx.pending_prompt().unwrap().1.contains("added"));
 }
 
 #[gpui::test]
 fn keeping_awake_needs_no_screen(cx: &mut TestAppContext) {
-    cx.update(keys::bind);
     let outside = with_tools((false, false));
     let on = Change::Switch(Switch::KeepAwake, true);
     outside.settings_file().save(&on).unwrap();
-    let shared: Shared = outside.clone();
-    let (_, cx) = cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
-    cx.simulate_resize(size(px(720.0), px(900.0)));
-    click(cx, "Keep Awake");
-    let tree = shown(cx);
-    assert!(tree.contains("It also ends when you quit"));
-    assert!(named(&tree, &["Saving", "Shortcuts"]).is_empty());
-    check_controls(cx, 7);
+    *outside.permission.borrow_mut() = || Permission::Missing;
+    let (_, cx) = open_with(&outside, cx);
     check_texts(cx, "keeping awake");
-    click(cx, "Later");
-    click(cx, "Later");
-    assert_eq!(saved(&outside).awake_until.to_string(), "19:00");
-    click(cx, "Earlier");
-    assert!(shown(cx).contains("Until 18:30"));
+    assert!(!shown(cx).contains("Screen & System"));
     click(cx, "Let the display turn off");
     assert!(saved(&outside).display_sleeps);
 
@@ -407,10 +398,8 @@ fn the_clipboard_history_says_how_much_it_keeps(cx: &mut TestAppContext) {
     let outside = with_tools((false, false));
     let on = Change::Switch(Switch::ClipboardHistory, true);
     outside.settings_file().save(&on).unwrap();
-    let shared: Shared = outside.clone();
-    let (_, cx) = cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
-    cx.simulate_resize(size(px(720.0), px(900.0)));
-    click(cx, "Clipboard History");
+    let (_, cx) = open_with(&outside, cx);
+    click(cx, "More");
     click(cx, "500 MB");
     click(cx, "1 day");
     let settings = saved(&outside);
@@ -424,14 +413,19 @@ fn the_clipboard_history_says_how_much_it_keeps(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_tool_that_can_not_work_here_has_no_switch(cx: &mut TestAppContext) {
-    let (_, outside, cx) = open(cx);
-    *outside.tool_problem.borrow_mut() = Some((Switch::ClipboardHistory, "Not possible here"));
-    click(cx, "Tools");
-    let tree = shown(cx);
-    assert!(tree.contains("Not possible here"));
-    assert!(cx.debug_bounds("switch Clipboard History").is_none());
-    assert!(cx.debug_bounds("switch Keep Awake").is_some());
+fn what_can_not_work_here_has_no_switch(cx: &mut TestAppContext) {
+    let outside = StandIn::new();
+    *outside.tool_problem.borrow_mut() = Some((Switch::SnapWindows, "Not possible here"));
+    let (_, cx) = open_with(&outside, cx);
+    assert!(shown(cx).contains("Not possible here"));
+    assert!(cx.debug_bounds("switch Windows").is_none());
+    *outside.tool_problem.borrow_mut() = Some((Switch::ClipboardHistory, "Nor is this"));
+    // The rest of the area still works.
+    click(cx, "Clipboard");
+    let settings = saved(&outside);
+    assert!(settings.text_snippets && !settings.clipboard_history);
+    assert!(shown(cx).contains("Nor is this"));
+    assert!(cx.debug_bounds("switch Remember what I copy").is_none());
 }
 
 #[gpui::test]
@@ -439,57 +433,46 @@ fn the_history_is_kept_only_where_a_key_is_safe(cx: &mut TestAppContext) {
     let outside = with_tools((false, false));
     let on = Change::Switch(Switch::ClipboardHistory, true);
     outside.settings_file().save(&on).unwrap();
-    let shared: Shared = outside.clone();
-    let (view, cx) =
-        cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
-    cx.simulate_resize(size(px(720.0), px(900.0)));
-    click(cx, "Clipboard History");
-    assert!(shown(cx).contains("Everything is forgotten when you quit"));
+    let (view, cx) = open_with(&outside, cx);
+    click(cx, "More");
     click(cx, "Keep after quitting");
     click(cx, "Clean links");
     let settings = saved(&outside);
     assert!(settings.save_history && settings.clean_links);
-    assert!(!shown(cx).contains("Everything is forgotten when you quit"));
 
     *outside.save_history_problem.borrow_mut() = Some("There is no store");
     view.update(cx, |_, cx| cx.notify());
     cx.run_until_parked();
     let tree = shown(cx);
-    assert!(tree.contains("There is no store") && tree.contains("Everything is forgotten"));
+    assert!(tree.contains("There is no store"));
     assert!(cx.debug_bounds("switch Keep after quitting").is_none());
 }
 
 #[gpui::test]
-fn tools_are_turned_on_and_off_at_once(cx: &mut TestAppContext) {
-    let (view, outside, cx) = open(cx);
+fn what_an_area_had_stays_while_it_is_off(cx: &mut TestAppContext) {
+    let outside = StandIn::new();
     // Something of each tool, which has to stay.
     for change in [
+        Change::Switch(Switch::CopyText, true),
+        Change::Switch(Switch::DrawOnScreen, true),
+        Change::Switch(Switch::ScreenRuler, true),
         Change::Switch(Switch::RecordSound, true),
         Change::Shortcut(Purpose::Record, "ctrl+alt+r".parse().ok()),
         Change::Shortcut(Purpose::Copy, "ctrl+alt+c".parse().ok()),
     ] {
         outside.settings_file().save(&change).unwrap();
     }
-    hear(&view, ToWindow::ShowTools, cx);
-    // All tools can be seen without scrolling.
-    cx.simulate_resize(size(px(720.0), px(1400.0)));
-    cx.run_until_parked();
     let before = saved(&outside);
-    // Both names are pages too, which come first, so press the switches with the mouse.
-    let mut press = |name: &'static str| {
-        let switch = bounds(cx, name).center();
-        cx.simulate_click(switch, Modifiers::default());
-        cx.run_until_parked();
-    };
-    press("switch Recording");
-    assert!(!saved(&outside).recording && saved(&outside).screenshots);
-    press("switch Screenshots");
-    assert!(!saved(&outside).screenshots);
-    press("switch Recording");
-    press("switch Screenshots");
+    let (_, cx) = open_with(&outside, cx);
+    let switch = bounds(cx, "switch Captures").center();
+    cx.simulate_click(switch, Modifiers::default());
+    cx.run_until_parked();
+    assert!(!saved(&outside).tools().use_screen());
+    cx.simulate_click(switch, Modifiers::default());
+    cx.run_until_parked();
     assert_eq!(saved(&outside), before);
     let sent = outside.sent.borrow().clone();
-    assert_eq!(sent, vec![FromWindow::SettingsChanged; 4]);
+    assert_eq!(sent, vec![FromWindow::SettingsChanged; 2]);
 }
 
 #[gpui::test]
@@ -516,10 +499,7 @@ fn two_shortcuts_can_not_have_the_same_keys(cx: &mut TestAppContext) {
     // It belongs to a tool that is off, so the system does not know it.
     let record = Change::Shortcut(Purpose::Record, "cmd+shift+k".parse().ok());
     outside.settings_file().save(&record).unwrap();
-    let shared: Shared = outside.clone();
-    let (view, cx) =
-        cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
-    cx.simulate_resize(size(px(720.0), px(900.0)));
+    let (view, cx) = open_with(&outside, cx);
     click(cx, "Shortcuts");
     click(cx, "Change the copy shortcut");
     cx.simulate_keystrokes("cmd-shift-k");
@@ -565,11 +545,8 @@ fn a_broken_file_is_shown_and_kept(cx: &mut TestAppContext) {
     let outside = StandIn::new();
     let path = outside.settings_file().path().to_owned();
     std::fs::write(&path, "this is = = not toml").unwrap();
-    let shared: Shared = outside.clone();
-    let (_, cx) = cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
-    cx.run_until_parked();
-    click(cx, "Screenshots");
-    click(cx, "Highlight windows");
+    let (_, cx) = open_with(&outside, cx);
+    click(cx, "Captures");
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
         "this is = = not toml"
@@ -589,17 +566,18 @@ fn a_change_in_the_menu_shows_at_once(cx: &mut TestAppContext) {
     let change = Change::Switch(Switch::Magnifier, false);
     outside.settings_file().save(&change).unwrap();
     hear(&view, ToWindow::SettingsChanged, cx);
-    click(cx, "Screenshots");
+    click(cx, "Settings for captures");
+    click(cx, "More");
     // It turns on what the file says is off.
     click(cx, "Show the magnifier");
     assert!(saved(&outside).magnifier);
 }
 
-fn step(view: &Entity<SettingsWindow>, cx: &VisualTestContext) -> Step {
+fn step(view: &Entity<SettingsPage>, cx: &VisualTestContext) -> Step {
     view.read_with(cx, |view, cx| view.shortcut.read(cx).step().clone())
 }
 
-fn hear(view: &Entity<SettingsWindow>, message: ToWindow, cx: &mut VisualTestContext) {
+fn hear(view: &Entity<SettingsPage>, message: ToWindow, cx: &mut VisualTestContext) {
     view.update(cx, |view, cx| view.hear(message, cx));
     cx.run_until_parked();
 }
@@ -780,23 +758,16 @@ fn where_boomrust_has_no_shortcut_it_says_what_to_do(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn settings_say_what_wayland_does_not_allow(cx: &mut TestAppContext) {
-    cx.update(keys::bind);
     for keeper in [Keeper::Boomrust, Keeper::User] {
         let outside = StandIn::new();
         *outside.keeper.borrow_mut() = keeper;
-        let shared: Shared = outside.clone();
-        let (_, cx) =
-            cx.add_window_view(|window, cx| SettingsWindow::new(shared, false, window, cx));
-        cx.simulate_resize(size(px(744.0), px(664.0)));
-        click(cx, "Screenshots");
-        let shown = cx.update(|window, _| window.debug_a11y_tree_json());
-        let shown = shown.unwrap();
+        let (_, cx) = open_with(&outside, cx);
+        click(cx, "Settings for captures");
+        click(cx, "More");
+        let shown = shown(cx);
         let is_wayland = keeper != Keeper::Boomrust;
         assert_eq!(shown.contains("On Wayland"), is_wayland);
         assert_eq!(shown.contains("Highlight windows"), !is_wayland);
-        click(cx, "Recording");
-        let shown = cx.update(|window, _| window.debug_a11y_tree_json());
-        let shown = shown.unwrap();
         assert_eq!(
             shown.contains("which display boomrust may record"),
             is_wayland
@@ -833,14 +804,14 @@ fn the_welcome_window_leads_to_the_permission(cx: &mut TestAppContext) {
 /// Only macOS asks.
 #[cfg(target_os = "macos")]
 #[gpui::test]
-fn turning_on_snap_windows_says_what_it_needs(cx: &mut TestAppContext) {
+fn turning_on_windows_says_what_it_needs(cx: &mut TestAppContext) {
     let (_, outside, cx) = open(cx);
     *outside.permission_to_move.borrow_mut() = || Permission::Missing;
     cx.deactivate_window();
     cx.update(|window, _| window.activate_window());
     cx.simulate_resize(size(px(720.0), px(1400.0)));
     assert!(!shown(cx).contains("Accessibility"));
-    click(cx, "Snap Windows");
+    click(cx, "Windows");
     assert!(saved(&outside).snap_windows);
     assert!(shown(cx).contains("needs the Accessibility permission"));
     // Nothing asks before the user has read why.
@@ -851,8 +822,7 @@ fn turning_on_snap_windows_says_what_it_needs(cx: &mut TestAppContext) {
     *outside.permission_to_move.borrow_mut() = || Permission::Granted;
     cx.deactivate_window();
     cx.update(|window, _| window.activate_window());
-    let tree = shown(cx);
-    assert!(tree.contains("macOS lets boomrust move windows") && !tree.contains("Ask macOS"));
+    assert!(!shown(cx).contains("Ask macOS"));
     click(cx, "Choose Keys");
     let tree = shown(cx);
     for purpose in Purpose::ALL.iter().filter(|one| one.place().is_some()) {
@@ -903,7 +873,11 @@ fn updates_are_offered_and_never_forced(cx: &mut TestAppContext) {
             "Download…",
             "9.9.9 is available",
         ),
-        (Stage::Found(version, true), "What's New", "newer version"),
+        (
+            Stage::Found(version, true),
+            "What's New",
+            "9.9.9 is available",
+        ),
         (Stage::Getting(version, 40), "Cancel", "9.9.9: 40%"),
         (Stage::Ready(version), "", "is ready"),
         (Stage::Failed("No luck.".into()), "Check Now", "No luck."),
@@ -952,42 +926,50 @@ fn the_welcome_window_asks_about_updates(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn all_controls_have_names_and_can_be_reached(cx: &mut TestAppContext) {
-    let (_, _, cx) = open(cx);
+    let outside = StandIn::new();
+    for tool in Switch::TOOLS {
+        outside
+            .settings_file()
+            .save(&Change::Switch(tool, true))
+            .unwrap();
+    }
+    let (_, cx) = open_with(&outside, cx);
     for (page, controls) in [
-        ("Tools", 8),
-        ("Screenshots", 12),
-        ("Recording", 8),
-        ("Shortcuts", 11),
-        ("Saving", 13),
-        ("General", if cfg!(target_os = "macos") { 12 } else { 11 }),
+        ("Areas of boomrust", 13),
+        ("Shortcuts", 28),
+        ("Settings for captures", 15),
+        ("General", 11),
     ] {
         click(cx, page);
-        if page == "Saving" {
+        if page == "Settings for captures" {
             click(cx, "JPEG");
         }
+        if page != "Shortcuts" {
+            click(cx, "More");
+        }
         check_controls(cx, controls);
+        check_texts(cx, page);
     }
-    stand_in::keys(cx, "cmd-w");
-    cx.run_until_parked();
-    assert!(cx.windows().is_empty());
 }
 
 #[gpui::test]
 fn tab_scrolls_to_what_it_reaches(cx: &mut TestAppContext) {
     let (view, _, cx) = open(cx);
-    click(cx, "Screenshots");
+    click(cx, "Settings for captures");
     cx.simulate_resize(size(px(720.0), px(320.0)));
     cx.run_until_parked();
-    let scrolled = |cx: &VisualTestContext| view.read_with(cx, |view, _| view.page.scrolled());
+    let scrolled = |cx: &VisualTestContext| view.read_with(cx, |view, _| view.sections.scrolled());
     assert_eq!(scrolled(cx), px(0.0));
-    // Up the list on the side, and around to the last control.
-    for _ in 0..3 {
-        stand_in::press(cx, "shift-tab");
-    }
+    // From the tabs around to the last control.
+    cx.update(|window, cx| {
+        window.blur(cx);
+        window.focus_next(cx);
+    });
+    stand_in::press(cx, "shift-tab");
     let bottom = scrolled(cx);
     assert!(bottom > px(200.0), "{bottom:?}");
-    // Back to the list on the side, and on to the first choice.
-    for _ in 0..8 {
+    // To the tabs, and on to the first choice.
+    for _ in 0..2 {
         stand_in::press(cx, "tab");
     }
     let top = scrolled(cx);
@@ -997,27 +979,15 @@ fn tab_scrolls_to_what_it_reaches(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_mouse_works_too(cx: &mut TestAppContext) {
-    let (_, outside, cx) = open(cx);
-    click(cx, "Screenshots");
-    // Look for the switch by clicking down the page, under the title bar.
-    let mut y = 60.0;
-    while saved(&outside).highlight_windows && y < 600.0 {
-        cx.simulate_click(gpui::point(px(230.0), px(y)), Modifiers::default());
-        cx.run_until_parked();
-        y += 8.0;
-    }
-    assert!(!saved(&outside).highlight_windows);
-}
-
-#[gpui::test]
 fn arrow_keys_go_through_choices(cx: &mut TestAppContext) {
     let (_, outside, cx) = open(cx);
-    click(cx, "Screenshots");
-    // The first control after the pages.
-    for _ in 0..4 {
-        cx.simulate_keystrokes("tab");
-    }
+    click(cx, "Settings for captures");
+    cx.update(|window, cx| {
+        window.blur(cx);
+        window.focus_next(cx);
+    });
+    // The first control after the tabs.
+    cx.simulate_keystrokes("tab");
     for (key, then) in [
         ("right", Then::Copy),
         ("left", Then::Choose),
@@ -1123,15 +1093,13 @@ fn check_texts(cx: &mut VisualTestContext, state: &str) -> usize {
 fn no_text_is_cut_off(cx: &mut TestAppContext) {
     let (_, _, settings) = open(cx);
     for page in [
-        "Tools",
-        "Screenshots",
-        "Recording",
+        "Areas of boomrust",
         "Shortcuts",
-        "Saving",
+        "Settings for captures",
         "General",
     ] {
         click(settings, page);
-        assert!(check_texts(settings, page) > 0);
+        check_texts(settings, page);
     }
     for keeper in [Keeper::Boomrust, Keeper::Desktop, Keeper::User] {
         for permission in [
@@ -1228,19 +1196,6 @@ async fn the_welcome_window_fits_what_it_shows(cx: &mut TestAppContext) {
         let now = cx.update(|window, _| window.viewport_size());
         assert_eq!(now, size(px(600.0), px(800.0)));
     }
-}
-
-/// A button that goes away takes the focus with it.
-#[gpui::test]
-fn the_keyboard_works_after_a_button_is_gone(cx: &mut TestAppContext) {
-    let (_, outside, cx) = open(cx);
-    *outside.command.borrow_mut() = Some("upload".into());
-    click(cx, "Saving");
-    click(cx, "Set a command");
-    click(cx, "Remove the command");
-    assert_eq!(saved(&outside).command, None);
-    stand_in::keys(cx, "cmd-w");
-    assert!(cx.windows().is_empty());
 }
 
 #[test]

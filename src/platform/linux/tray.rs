@@ -77,8 +77,6 @@ pub enum Command {
     ShowLastSaved,
     /// Takes all pinned pictures away.
     ClosePins,
-    /// The settings, with the page of the tools.
-    Tools,
     /// The main window.
     Home,
     Settings,
@@ -351,7 +349,6 @@ fn entries(state: &State) -> Vec<Entry> {
         Entry::menu("Scr_eenshots", more).shown(screenshots),
         last.usable(state.has_last_saved).shown(saves),
         line().shown(saves || clipboard_history || color_picker),
-        Entry::new("_Tools…", Command::Tools),
         Entry::new("_Settings…", Command::Settings),
         Entry::new(update, Command::Update)
             .usable(is_update_usable)
@@ -880,14 +877,7 @@ mod tests {
         };
         assert_eq!(
             shown([false; 17]),
-            [
-                "Open boomrust",
-                "",
-                "Tools…",
-                "Settings…",
-                "",
-                "Quit boomrust"
-            ]
+            ["Open boomrust", "", "Settings…", "", "Quit boomrust"]
         );
         assert_eq!(
             shown([
@@ -902,7 +892,6 @@ mod tests {
                 "Edit Last Recording…",
                 "Show Last Saved File",
                 "",
-                "Tools…",
                 "Settings…",
                 "",
                 "Quit boomrust"
@@ -935,7 +924,6 @@ mod tests {
                 "Clear Clipboard History",
                 "Last Colors",
                 "",
-                "Tools…",
                 "Settings…",
                 "",
                 "Quit boomrust"
@@ -948,7 +936,7 @@ mod tests {
             ])
             .contains(&"Record".into())
         );
-        assert_eq!(shown([true; 17]).len(), 31);
+        assert_eq!(shown([true; 17]).len(), 30);
     }
 
     /// Fails if it is not in the menu.

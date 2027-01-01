@@ -820,16 +820,16 @@ fn copy_text(desktop: &Desktop, program: &Program) {
     sleep(Duration::from_secs(2));
     let (width, height) = desktop.size;
     desktop.drag((20, 40), (width as i16 - 20, height as i16 - 20));
-    // The first tool in the list. What is below the list can be out of sight.
+    // One of the areas in the list. What is below the list can be out of sight.
     wait_until("the text", || {
-        clipboard::text().is_some_and(|text| text.contains("Sort lines"))
+        clipboard::text().is_some_and(|text| text.contains("Convert and rename"))
     });
     wait_until("the end of the process that reads", || {
         program.helper("--read").is_none()
     });
     desktop.keys(&[CONTROL, W]);
     wait_until("the settings to close", || {
-        program.helper("--window settings").is_none()
+        program.helper("--window main").is_none()
     });
     wait_until("the end of the window", || desktop.is_free());
     println!("ok: the text of a window is copied");
@@ -1076,7 +1076,7 @@ fn tools_off(desktop: &Desktop, program: &Program) {
         desktop.keep(if on { "8-tools-on" } else { "8-tools-off" });
         desktop.keys(&[CONTROL, W]);
         wait_until("the settings to close", || {
-            program.helper("--window settings").is_none()
+            program.helper("--window main").is_none()
         });
         wait_until("the end of the window", || desktop.is_free());
         sleep(Duration::from_secs(2));
@@ -1839,7 +1839,7 @@ fn start_again(desktop: &Desktop, program: &mut Program) {
 /// Without a driver for Vulkan and OpenGL, a window says what is missing.
 fn without_drivers() {
     let mut window = Command::new(program())
-        .args(["--window", "settings"])
+        .args(["--window", "main"])
         .env("VK_DRIVER_FILES", "/none")
         .env("VK_ICD_FILENAMES", "/none")
         .env("__EGL_VENDOR_LIBRARY_FILENAMES", "/none")

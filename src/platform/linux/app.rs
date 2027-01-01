@@ -305,9 +305,9 @@ fn explain_refused(refused: Vec<(Purpose, String)>) {
     if refused.is_empty() {
         return;
     }
-    let shows_shortcuts = |kind: &str| matches!(kind, "settings" | "welcome");
+    let shows_shortcuts = |kind: &str| matches!(kind, "main" | "welcome");
     if with_app(|app| app.windows.iter().any(|(_, kind)| shows_shortcuts(kind))) == Some(false) {
-        open_window("settings");
+        open_window("main");
     }
     with_app(|app| {
         for (window, _) in app.windows.iter().filter(|(_, kind)| shows_shortcuts(kind)) {
@@ -330,11 +330,7 @@ fn set_switch(switch: Switch, on: bool) {
 fn settings_changed() {
     use_switches(&settings());
     with_app(|app| {
-        for (window, _) in app
-            .windows
-            .iter()
-            .filter(|(_, kind)| matches!(*kind, "settings" | "main"))
-        {
+        for (window, _) in app.windows.iter().filter(|(_, kind)| *kind == "main") {
             window.send(&ToWindow::SettingsChanged);
         }
     });
@@ -349,7 +345,7 @@ fn answer(request: Request) {
         && !settings.is_on(tool)
     {
         let title = format!("{} is off", tool.tool_name());
-        return say(title, "Turn it on under Tools in boomrust's settings.");
+        return say(title, "Turn it on in boomrust's settings.");
     }
     match request {
         // Without options it is like the main shortcut.
@@ -539,10 +535,7 @@ fn run_command_now(command: Command) {
             open_window("main");
         }
         Command::Settings => {
-            open_window("settings");
-        }
-        Command::Tools => {
-            open_window("tools");
+            show_area(Request::Settings);
         }
         Command::ClosePins => {
             let pins = with_app(|app| {
@@ -796,7 +789,7 @@ fn asks_first() -> bool {
 }
 
 fn is_about_shortcuts(window: &str) -> bool {
-    matches!(window, "settings" | "welcome")
+    matches!(window, "main" | "welcome")
 }
 
 /// The letters have moved to other keys.
@@ -917,25 +910,20 @@ fn trim(path: Option<PathBuf>) {
 
 fn open_window(kind: &'static str) -> Option<WindowLink> {
     end_drawing();
-    let start = kind;
-    let (kind, wish) = match kind {
-        "tools" => ("settings", ToWindow::ShowTools),
-        kind => (kind, ToWindow::ComeForward),
-    };
-    // One settings window is enough.
+    // One of these is enough.
     let only_one = matches!(
         kind,
-        "main" | "settings" | "welcome" | "history" | "recent" | "search" | "snippets"
+        "main" | "welcome" | "history" | "recent" | "search" | "snippets"
     );
     let open = with_app(|app| {
         let mut open = app.windows.iter().filter(|_| only_one);
         let window = open.find(|(_, open)| *open == kind);
-        window.map(|(window, _)| window.send(&wish))
+        window.map(|(window, _)| window.send(&ToWindow::ComeForward))
     });
     if open.flatten().is_some() {
         return None;
     }
-    match link::open(start, HANDLER) {
+    match link::open(kind, HANDLER) {
         Ok(window) => {
             with_app(|app| {
                 if is_about_shortcuts(kind) {
@@ -946,10 +934,8 @@ fn open_window(kind: &'static str) -> Option<WindowLink> {
                     app.tray.show_drawing(true);
                 }
             });
-            if kind == "settings" {
-                window.send(&ToWindow::Update(updates::stage()));
-            }
             if kind == "main" {
+                window.send(&ToWindow::Update(updates::stage()));
                 window.send(&running::now());
                 let colors = with_app(|app| app.picked.all().to_vec());
                 window.send(&ToWindow::Colors(colors.unwrap_or_default()));
@@ -1048,9 +1034,10 @@ fn window_message(id: u32, message: FromWindow) {
             use_switches(&settings());
             with_app(|app| {
                 // The other one shows them as well.
-                let others = app.windows.iter().filter(|(window, kind)| {
-                    window.id != id && matches!(*kind, "settings" | "main")
-                });
+                let others = app
+                    .windows
+                    .iter()
+                    .filter(|(window, kind)| window.id != id && *kind == "main");
                 for (window, _) in others {
                     window.send(&ToWindow::SettingsChanged);
                 }
@@ -1065,7 +1052,6 @@ fn window_message(id: u32, message: FromWindow) {
             });
         }
         FromWindow::Now(request) => return answer(request),
-        FromWindow::Tools => return run_command_now(Command::Tools),
         FromWindow::Record => return start_asked(),
         FromWindow::Quit => return quit(),
         FromWindow::Saved(ref path) => picture_is_out(Some(path.clone())),
@@ -1111,7 +1097,6 @@ fn window_message(id: u32, message: FromWindow) {
         | FromWindow::History(..)
         | FromWindow::Do(_)
         | FromWindow::Now(_)
-        | FromWindow::Tools
         | FromWindow::Record
         | FromWindow::Quit
         | FromWindow::Pin => {}
@@ -1311,7 +1296,7 @@ const UPDATES: updates::Host = updates::Host {
                 || !app.pins.is_empty()
                 || !app.waiting.is_empty()
                 // These hold nothing of the user's, and close with the icon.
-                || app.windows.iter().any(|(_, kind)| !matches!(*kind, "main" | "settings" | "welcome"))
+                || app.windows.iter().any(|(_, kind)| !matches!(*kind, "main" | "welcome"))
         });
         // A restart would also let the computer sleep, and forget what was copied.
         is_busy != Some(false)
@@ -1323,14 +1308,12 @@ const UPDATES: updates::Host = updates::Host {
     show: |stage| {
         with_app(|app| {
             app.tray.show_update(stage);
-            for (window, _) in app.windows.iter().filter(|(_, kind)| *kind == "settings") {
-                window.send(&ToWindow::Update(stage.clone()));
-            }
+            app.tell_main(&ToWindow::Update(stage.clone()));
         });
     },
     failed: |reason| {
-        // The settings window shows it itself.
-        let is_shown = with_app(|app| app.windows.iter().any(|(_, kind)| *kind == "settings"));
+        // The main window shows it itself.
+        let is_shown = with_app(|app| app.windows.iter().any(|(_, kind)| *kind == "main"));
         if is_shown != Some(true) {
             say("boomrust could not be updated", reason);
         }

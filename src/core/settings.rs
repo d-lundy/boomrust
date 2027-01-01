@@ -1330,7 +1330,15 @@ impl SettingsFile {
 
     /// Saves one change. A file that is not valid TOML is never written to.
     pub fn save(&self, change: &Change) -> Result<(), String> {
-        self.rewrite(|old| edit(old, change))
+        self.save_all(std::slice::from_ref(change))
+    }
+
+    /// Saves all of them, or none.
+    pub fn save_all(&self, changes: &[Change]) -> Result<(), String> {
+        self.rewrite(|old| {
+            let mut changes = changes.iter();
+            changes.try_fold(old.to_owned(), |text, change| edit(&text, change))
+        })
     }
 
     fn rewrite(&self, edit: impl FnOnce(&str) -> Result<String, String>) -> Result<(), String> {
