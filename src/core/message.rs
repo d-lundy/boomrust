@@ -9,7 +9,7 @@ use std::{
 };
 
 use super::{
-    history::{self, Entry},
+    history::{self, Entry, Source},
     picture::{Picture, byte_size},
     request::Request,
     shortcut::{Purpose, Shortcut},
@@ -43,9 +43,13 @@ pub enum FromWindow {
     Restart,
     /// Do this about a newer version.
     Update(Wish),
-    History(Act),
-    /// Start a tool, as soon as this window is gone.
+    History(Source, Act),
+    /// Start a tool, as soon as this window is gone. The main window comes back afterwards.
     Do(Request),
+    /// Start a tool that is not in the way of this window.
+    Now(Request),
+    /// Show the settings with the page of the tools.
+    Tools,
 }
 
 /// What the user does with the clipboard history. The number is the one of an entry.
@@ -58,6 +62,29 @@ pub enum Act {
     Edit(u64),
     /// Everything that is not pinned.
     Clear,
+}
+
+impl Act {
+    fn to_words(self) -> String {
+        match self {
+            Self::Pin(id) => format!("pin {id}"),
+            Self::Unpin(id) => format!("unpin {id}"),
+            Self::Remove(id) => format!("remove {id}"),
+            Self::Edit(id) => format!("edit {id}"),
+            Self::Clear => "clear".into(),
+        }
+    }
+
+    fn from_words(words: &str) -> Option<Self> {
+        Some(match split(words) {
+            ("pin", id) => Self::Pin(id.parse().ok()?),
+            ("unpin", id) => Self::Unpin(id.parse().ok()?),
+            ("remove", id) => Self::Remove(id.parse().ok()?),
+            ("edit", id) => Self::Edit(id.parse().ok()?),
+            ("clear", "") => Self::Clear,
+            _ => return None,
+        })
+    }
 }
 
 /// From the menu bar to a window.
@@ -81,7 +108,7 @@ pub enum ToWindow {
     /// The same, with the page of the tools.
     ShowTools,
     /// After this line come the key and the list, see `history`.
-    History,
+    History(Source),
     /// The tool of this window was turned off.
     Close,
     /// Go away for a moment, because something else needs the keyboard, and come back.
@@ -138,12 +165,10 @@ impl FromWindow {
             Self::ResumeShortcut => "resume-shortcut".into(),
             Self::Restart => "restart".into(),
             Self::Update(wish) => format!("update {}", wish.key()),
-            Self::History(Act::Pin(id)) => format!("history-pin {id}"),
-            Self::History(Act::Unpin(id)) => format!("history-unpin {id}"),
-            Self::History(Act::Remove(id)) => format!("history-remove {id}"),
-            Self::History(Act::Edit(id)) => format!("history-edit {id}"),
-            Self::History(Act::Clear) => "history-clear".into(),
+            Self::History(source, act) => format!("history {} {}", source.window(), act.to_words()),
             Self::Do(request) => format!("do {}", request.to_line()),
+            Self::Tools => "tools".into(),
+            Self::Now(request) => format!("now {}", request.to_line()),
         }
     }
 
@@ -164,12 +189,13 @@ impl FromWindow {
             ("resume-shortcut", "") => Self::ResumeShortcut,
             ("restart", "") => Self::Restart,
             ("update", wish) => Self::Update(Wish::from_key(wish)?),
-            ("history-pin", id) => Self::History(Act::Pin(id.parse().ok()?)),
-            ("history-unpin", id) => Self::History(Act::Unpin(id.parse().ok()?)),
-            ("history-remove", id) => Self::History(Act::Remove(id.parse().ok()?)),
-            ("history-edit", id) => Self::History(Act::Edit(id.parse().ok()?)),
-            ("history-clear", "") => Self::History(Act::Clear),
+            ("history", rest) => {
+                let (source, act) = split(rest);
+                Self::History(Source::of_window(source)?, Act::from_words(act)?)
+            }
             ("do", request) => Self::Do(Request::from_line(request)?),
+            ("tools", "") => Self::Tools,
+            ("now", request) => Self::Now(Request::from_line(request)?),
             _ => return None,
         })
     }
@@ -190,7 +216,7 @@ impl ToWindow {
             Self::Open(path) => format!("open {}", escape(&path.to_string_lossy())),
             Self::ComeForward => "come-forward".into(),
             Self::ShowTools => "show-tools".into(),
-            Self::History => "history".into(),
+            Self::History(source) => format!("history {}", source.window()),
             Self::Close => "close".into(),
             Self::Rest => "rest".into(),
             Self::Resume => "resume".into(),
@@ -216,7 +242,7 @@ impl ToWindow {
             ("open", path) if !path.is_empty() => Self::Open(unescape(path).into()),
             ("come-forward", "") => Self::ComeForward,
             ("show-tools", "") => Self::ShowTools,
-            ("history", "") => Self::History,
+            ("history", source) => Self::History(Source::of_window(source)?),
             ("close", "") => Self::Close,
             ("rest", "") => Self::Rest,
             ("resume", "") => Self::Resume,
@@ -246,8 +272,13 @@ pub fn read_line(from: &mut impl BufRead) -> Option<String> {
 pub type History = (Key, Vec<Entry>);
 
 /// `ToWindow::History` with all that belongs to it.
-pub fn write_history(to: &mut impl Write, key: &Key, entries: &[Entry]) -> io::Result<()> {
-    writeln!(to, "{}", ToWindow::History.to_line())?;
+pub fn write_history(
+    to: &mut impl Write,
+    source: Source,
+    key: &Key,
+    entries: &[Entry],
+) -> io::Result<()> {
+    writeln!(to, "{}", ToWindow::History(source).to_line())?;
     to.write_all(key.bytes())?;
     history::write(to, entries)
 }
@@ -342,12 +373,14 @@ mod tests {
             FromWindow::ResumeShortcut,
             FromWindow::Restart,
             FromWindow::Update(Wish::Look),
-            FromWindow::History(Act::Pin(7)),
-            FromWindow::History(Act::Unpin(u64::MAX)),
-            FromWindow::History(Act::Remove(0)),
-            FromWindow::History(Act::Edit(3)),
-            FromWindow::History(Act::Clear),
+            FromWindow::History(Source::Copied, Act::Pin(7)),
+            FromWindow::History(Source::Copied, Act::Unpin(u64::MAX)),
+            FromWindow::History(Source::Recent, Act::Remove(0)),
+            FromWindow::History(Source::Recent, Act::Edit(3)),
+            FromWindow::History(Source::Copied, Act::Clear),
             FromWindow::Do(Request::Search),
+            FromWindow::Now(Request::Home),
+            FromWindow::Tools,
         ] {
             assert_eq!(FromWindow::from_line(&message.to_line()), Some(message));
         }
@@ -361,7 +394,8 @@ mod tests {
             ToWindow::ShortcutFailed(Purpose::Record, "Taken.".into()),
             ToWindow::ComeForward,
             ToWindow::ShowTools,
-            ToWindow::History,
+            ToWindow::History(Source::Copied),
+            ToWindow::History(Source::Recent),
             ToWindow::Close,
             ToWindow::Rest,
             ToWindow::Resume,

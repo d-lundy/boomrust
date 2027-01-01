@@ -46,6 +46,14 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 
 ## Features
 
+### Main window
+
+- Opening boomrust again, its Dock icon or **Open boomrust** in the menu shows one window with seven areas: Home, Captures, Colors,
+  Clipboard, Files, Windows and System. Settings is at the bottom, and the search at the top.
+- Home starts what people need most often. Each area has what belongs to it. An area disappears when none of its tools is on.
+- For something that looks at the screen, the window goes away, and comes back when that is over. Shortcuts never open it.
+- It is one process, which ends when the window closes.
+
 ### Tools
 
 - Settings opens with the page **Tools**, which has a switch for each tool and shows its shortcut. If a shortcut can't work,
@@ -63,8 +71,8 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 - One copy runs at a time. Starting boomrust again does not add a second icon.
 - The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, measure the screen, copy text, draw on the screen, change copied text, convert pictures, check a file, rename files, make a password, show the open ports, open the quick search, show the text snippets, show the system monitor, show and clear what was copied, start and stop a timer, keep the computer awake, open an image, edit the image on the clipboard, turn common
   options on and off, open Tools and Settings, and quit. What there is only for screenshots is in a menu of its own,
-  **Screenshots**. It has only what the tools that are on can do. It can show the last saved file in Finder or Explorer, also after a restart.
-- On Linux, some desktops have no place for the icon. There, opening boomrust again shows Settings, and the command line
+  **Screenshots**. It has only what the tools that are on can do. Its first line opens the main window. It can show the last saved file in Finder or Explorer, also after a restart.
+- On Linux, some desktops have no place for the icon. There, opening boomrust again shows the main window, and the command line
   does everything else.
 - It can start at login. That is off until the user turns it on. On a Mac, it can also show a Dock icon.
 

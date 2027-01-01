@@ -1,0 +1,375 @@
+//! The main window: its areas on the left, and the search at the top. It is one process that ends when the
+//! window closes.
+//!
+//! While something looks at the screen, this window would be in the way. Then it closes, its process stays, and
+//! the menu bar process says when it may come back. What has to survive that is in the `Hub`.
+
+mod home;
+mod starts;
+
+use gpui::{
+    Bounds, Context, Div, Entity, FontWeight, Pixels, QuitMode, Role, Window, WindowBounds,
+    WindowOptions, div, point, prelude::*, px, size,
+};
+
+use self::starts::{Start, tools_of};
+use super::{
+    News, Shared,
+    controls::{BAR, CORNER, Colors, Look, SMALL, Urgency, message, pressable, title_bar},
+    icons,
+    keys::{AREA_KEYS, FindAnything, GoTo, MAIN, OpenSettings, symbols},
+    next_news,
+    page::{Page, Title},
+};
+use crate::core::{
+    history::{Entry, Source},
+    message::{FromWindow, ToWindow},
+    request::Request,
+    settings::{Settings, Switch},
+    vault::Key,
+};
+
+const WIDTH: f32 = 960.0;
+const HEIGHT: f32 = 620.0;
+/// The smallest one in which everything has its place.
+const LEAST: (f32, f32) = (760.0, 480.0);
+const SIDE: f32 = 176.0;
+const SEARCH: f32 = 232.0;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Area {
+    #[default]
+    Home,
+    Captures,
+    Colors,
+    Clipboard,
+    Files,
+    Windows,
+    System,
+}
+
+impl Area {
+    const ALL: [Self; AREA_KEYS.len()] = [
+        Self::Home,
+        Self::Captures,
+        Self::Colors,
+        Self::Clipboard,
+        Self::Files,
+        Self::Windows,
+        Self::System,
+    ];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Home => "Home",
+            Self::Captures => "Captures",
+            Self::Colors => "Colors",
+            Self::Clipboard => "Clipboard",
+            Self::Files => "Files",
+            Self::Windows => "Windows",
+            Self::System => "System",
+        }
+    }
+
+    fn sign(self) -> &'static str {
+        match self {
+            Self::Home => icons::HOUSE,
+            Self::Captures => icons::IMAGES,
+            Self::Colors => icons::PALETTE,
+            Self::Clipboard => icons::CLIPBOARD,
+            Self::Files => icons::FILES,
+            Self::Windows => icons::SNAP,
+            Self::System => icons::ACTIVITY,
+        }
+    }
+
+    fn is_shown(self, settings: &Settings) -> bool {
+        let tools = tools_of(self);
+        tools.is_empty() || tools.iter().any(|tool| settings.is_on(*tool))
+    }
+}
+
+/// What the menu bar process has told about a list. `None` until it has.
+type List = Option<(Key, Vec<Entry>)>;
+
+/// What all areas share. It stays while the window is away.
+pub struct Hub {
+    outside: Shared,
+    settings: Settings,
+    area: Area,
+    copied: List,
+    recent: List,
+    /// Where the window was when it went away for a moment.
+    resting: Option<WindowBounds>,
+    problem: Option<String>,
+}
+
+impl Hub {
+    fn new(outside: Shared) -> Self {
+        let loaded = outside.settings_file().load();
+        Self {
+            outside,
+            settings: loaded.settings,
+            area: Area::default(),
+            copied: None,
+            recent: None,
+            resting: None,
+            problem: loaded.problem,
+        }
+    }
+
+    fn hear(&mut self, news: News, cx: &mut Context<Self>) {
+        match news {
+            News::History(Source::Copied, key, entries) => self.copied = Some((key, entries)),
+            News::History(Source::Recent, key, entries) => self.recent = Some((key, entries)),
+            News::Message(ToWindow::SettingsChanged) => self.read_settings(),
+            News::Message(ToWindow::HistoryRefused(reason)) => self.problem = Some(reason),
+            News::Message(_) => return,
+        }
+        cx.notify();
+    }
+
+    fn read_settings(&mut self) {
+        let loaded = self.outside.settings_file().load();
+        self.settings = loaded.settings;
+        self.problem = loaded.problem;
+        // What is off has forgotten everything.
+        if !self.settings.clipboard_history {
+            self.copied = None;
+        }
+        if !self.settings.tools().recent_captures {
+            self.recent = None;
+        }
+        if !self.area.is_shown(&self.settings) {
+            self.area = Area::Home;
+        }
+    }
+
+    /// Starts a tool. If this window would be in its way, it goes away until that is over.
+    fn start(&mut self, request: &Request, window: &mut Window) {
+        if !Start::needs_screen(request) {
+            return self.outside.send(FromWindow::Now(request.clone()));
+        }
+        self.resting = Some(window.window_bounds());
+        self.outside.send(FromWindow::Do(request.clone()));
+        window.remove_window();
+    }
+}
+
+pub struct MainWindow {
+    hub: Entity<Hub>,
+    page: Page,
+}
+
+impl MainWindow {
+    fn new(hub: Entity<Hub>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        cx.observe(&hub, |_, _, cx| cx.notify()).detach();
+        Self {
+            hub,
+            page: Page::new(window, cx),
+        }
+    }
+
+    fn go_to(&mut self, area: Area, cx: &mut Context<Self>) {
+        let is_new = self.hub.update(cx, |hub, cx| {
+            cx.notify();
+            area.is_shown(&hub.settings) && std::mem::replace(&mut hub.area, area) != area
+        });
+        if is_new {
+            self.page.to_top();
+        }
+    }
+
+    fn open(&self, request: &Request, window: &mut Window, cx: &mut Context<Self>) {
+        self.hub.update(cx, |hub, _| hub.start(request, window));
+    }
+
+    /// The areas, and Settings at the bottom. The three buttons of the window are above it.
+    fn side(&self, colors: Colors, cx: &mut Context<Self>) -> Div {
+        let hub = self.hub.read(cx);
+        let (open, settings) = (hub.area, hub.settings.clone());
+        let item = |name: &'static str, shape, is_open: bool| {
+            let look = if is_open { Look::Here } else { Look::Bare };
+            let colors = colors.on_marked(is_open);
+            let color = if is_open { colors.focus } else { colors.quiet };
+            pressable(name, name, look, colors)
+                .px(px(6.0))
+                .gap(px(8.0))
+                .justify_start()
+                .font_weight(FontWeight::MEDIUM)
+                .child(icons::icon(shape, color))
+                .child(name)
+        };
+        let areas = Area::ALL.into_iter().filter(|one| one.is_shown(&settings));
+        let areas = areas.map(|area| {
+            let is_open = area == open;
+            item(area.name(), area.sign(), is_open)
+                .role(Role::Tab)
+                .aria_selected(is_open)
+                .on_click(cx.listener(move |this, _, _, cx| this.go_to(area, cx)))
+        });
+        let areas: Vec<_> = areas.collect();
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .w(px(SIDE))
+            .border_r_1()
+            .border_color(colors.line)
+            .child(title_bar().h(px(BAR)))
+            .child(
+                div()
+                    .id("areas")
+                    .role(Role::TabList)
+                    .aria_label("Areas")
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .gap(px(2.0))
+                    .px(px(8.0))
+                    .children(areas),
+            )
+            .child(
+                div().p(px(8.0)).child(
+                    item("Settings", icons::SLIDERS, false)
+                        .role(Role::Button)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.open(&Request::Settings, window, cx);
+                        })),
+                ),
+            )
+    }
+
+    /// Looks like a field, and opens the search where one types.
+    fn search(colors: Colors, cx: &mut Context<Self>) -> impl IntoElement {
+        const NAME: &str = "Search or calculate";
+        pressable("search", NAME, Look::Field, colors)
+            .role(Role::Button)
+            .occlude()
+            .w(px(SEARCH))
+            .px(px(8.0))
+            .gap(px(8.0))
+            .rounded(px(CORNER))
+            .child(icons::icon(icons::SEARCH, colors.quiet))
+            .child(div().flex_1().text_color(colors.hint).child(NAME))
+            .child(
+                div()
+                    .text_size(px(SMALL))
+                    .text_color(colors.quiet)
+                    .child(symbols("cmd-k")),
+            )
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.open(&Request::Search, window, cx);
+            }))
+    }
+}
+
+impl Render for MainWindow {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = Colors::of(window);
+        let hub = self.hub.read(cx);
+        let (area, problem) = (hub.area, hub.problem.clone());
+        let can_search = hub.settings.is_on(Switch::QuickSearch);
+        let mut sections = match area {
+            Area::Home => self.home(colors, window, cx),
+            other => self.starts(other, colors, window, cx),
+        };
+        if let Some(problem) = problem {
+            let problem = message("problem", problem, Urgency::AtOnce).text_color(colors.error);
+            sections.insert(0, div().pb(px(12.0)).child(problem));
+        }
+        let search = can_search.then(|| Self::search(colors, cx).into_any_element());
+        let side = self.side(colors, cx);
+        let title = Title(area.name(), search);
+        self.page
+            .show(title, colors, Some(side), sections, None, window, cx)
+            .key_context(MAIN)
+            .on_action(cx.listener(|this, go: &GoTo, _, cx| {
+                if let Some(area) = Area::ALL.get(go.0) {
+                    this.go_to(*area, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
+                this.open(&Request::Settings, window, cx);
+            }))
+            .on_action(cx.listener(move |this, _: &FindAnything, window, cx| {
+                if can_search {
+                    this.open(&Request::Search, window, cx);
+                }
+            }))
+    }
+}
+
+fn options(bounds: WindowBounds) -> WindowOptions {
+    WindowOptions {
+        window_bounds: Some(bounds),
+        window_min_size: Some(super::least(size(px(LEAST.0), px(LEAST.1)))),
+        titlebar: Some(gpui::TitlebarOptions {
+            title: Some("boomrust".into()),
+            appears_transparent: true,
+            traffic_light_position: Some(point(px(19.0), px(19.0))),
+        }),
+        ..super::usual_options()
+    }
+}
+
+/// Opens the window, and again each time it was away.
+pub fn open(outside: Shared, cx: &mut gpui::App) {
+    let hub = cx.new(|_| Hub::new(outside));
+    // The window may be gone for a while.
+    cx.set_quit_mode(QuitMode::Explicit);
+    let rests = hub.clone();
+    cx.on_window_closed(move |cx, _| {
+        if rests.read(cx).resting.is_none() && cx.windows().is_empty() {
+            cx.quit();
+        }
+    })
+    .detach();
+    let place: Bounds<Pixels> = super::place(size(px(WIDTH), px(HEIGHT)), cx);
+    show(&hub, WindowBounds::Windowed(place), cx);
+    cx.spawn(async move |cx| {
+        loop {
+            let news = cx.background_executor().spawn(async { next_news() });
+            let news = news.await;
+            let was_last = news.is_none();
+            cx.update(|cx| match news {
+                // Without the menu bar process this window can do nothing.
+                None => cx.quit(),
+                Some(News::Message(news @ (ToWindow::ComeForward | ToWindow::Resume))) => {
+                    match hub.update(cx, |hub, _| hub.resting.take()) {
+                        Some(place) => show(&hub, place, cx),
+                        None if news == ToWindow::ComeForward => come_forward(cx),
+                        None => {}
+                    }
+                }
+                Some(news) => hub.update(cx, |hub, cx| hub.hear(news, cx)),
+            });
+            if was_last {
+                return;
+            }
+        }
+    })
+    .detach();
+}
+
+fn show(hub: &Entity<Hub>, place: WindowBounds, cx: &mut gpui::App) {
+    super::come_to_front(cx);
+    let hub = hub.clone();
+    let build = move |window: &mut Window, cx: &mut gpui::App| {
+        cx.new(|cx| MainWindow::new(hub, window, cx)).into()
+    };
+    let opening = super::open_window(options(place), Box::new(build), cx);
+    super::finish_opening(opening, cx);
+}
+
+fn come_forward(cx: &mut gpui::App) {
+    for window in cx.windows() {
+        let _ = window.update(cx, |_, window, _| window.activate_window());
+    }
+    super::come_to_front(cx);
+    #[cfg(windows)]
+    super::dialog::bring_window_forward();
+}
+
+#[cfg(test)]
+mod tests;

@@ -15,6 +15,15 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **A version tag builds a draft release, without tests.** CI has to pass on the commit before the tag, and the draft is published by hand. The steps are in [releasing.md](releasing.md).
 - **Work goes from the main queue to the run loop.** A dialog opened from the main queue holds up every timer and message until it closes.
 
+## Main window
+
+- **One window with areas, and no longer one for each tool.** Nineteen tools with a window each were nineteen things to learn. Areas are
+  named after what somebody has in mind: a picture, a color, a file. The windows move into it one after the other.
+- **The main window goes away for a capture, and its process stays.** It would be in the picture. Hiding it is not enough: on a Mac, the
+  next window of the app would bring it back, and Wayland can't hide windows. So it closes, and opens again in the same place
+  with the same area when the tray process says that nothing is open any more. That takes a fifth of a second.
+- **Only what looks at the screen sends it away.** Searching or converting pictures leaves it where it is.
+
 ## Tools
 
 - **boomrust is a small toolbox** (decided on 2026-12-26). Screenshots and Recording were its first two tools. The list shows only tools that exist.

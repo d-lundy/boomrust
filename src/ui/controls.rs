@@ -273,6 +273,10 @@ pub enum Look {
     Bare,
     /// A choice that is on, among others that are `Bare`.
     Chosen,
+    /// Where the user is: the open area, or what a page shows more about.
+    Here,
+    /// A card that does something when it is pressed. Its size and what is in it are up to it.
+    Card,
     /// Shows something that can be typed.
     Field,
     /// The main action.
@@ -623,6 +627,8 @@ pub fn pressable(
         Look::Plain => (colors.control, colors.hover, colors.text),
         Look::Bare => (gpui::transparent_black(), colors.hover, colors.text),
         Look::Chosen => (colors.marked(), marked, colors.on_marked(true).text),
+        Look::Here => (colors.selected, colors.selected, colors.on_selected),
+        Look::Card => (colors.raised, colors.control, colors.text),
         Look::Field => (colors.list, colors.list, colors.text),
         Look::Strong => (colors.accent, colors.accent.opacity(0.85), colors.on_accent),
     };
@@ -646,6 +652,10 @@ pub fn pressable(
         .rounded(px(CORNER))
         .map(|button| match look {
             Look::Field => button.border_1().border_color(colors.edge),
+            Look::Card => button
+                .border_1()
+                .border_color(colors.line)
+                .rounded(px(CARD_CORNER)),
             _ => button.border_2().border_color(gpui::transparent_black()),
         })
         .when(matches!(look, Look::Plain | Look::Strong), |button| {
@@ -657,7 +667,11 @@ pub fn pressable(
         // The ring has to differ from the fill.
         .focus_visible(|style| match look {
             Look::Strong => colors.ring(style, colors.text),
-            Look::Chosen => colors.ring(style, colors.focus),
+            Look::Chosen | Look::Here => colors.ring(style, colors.focus),
+            // The other half of the ring, so that nothing moves.
+            Look::Card => style.border_color(colors.focus).shadow(vec![
+                BoxShadow::new(px(0.0), px(0.0), colors.focus).spread_radius(px(1.0)),
+            ]),
             _ => style.border_color(colors.focus),
         })
         .when(look == Look::Plain, |button| {
@@ -1117,11 +1131,14 @@ mod tests {
     /// New sizes have to come from the scheme. `scene.rs` is a small picture, so it has its own.
     #[test]
     fn sizes_come_from_the_scheme() {
-        const SOURCES: [&str; 10] = [
+        const SOURCES: [&str; 13] = [
             include_str!("controls.rs"),
             include_str!("editor/canvas.rs"),
             include_str!("editor/field.rs"),
             include_str!("editor/panels.rs"),
+            include_str!("main_window/mod.rs"),
+            include_str!("main_window/home.rs"),
+            include_str!("main_window/starts.rs"),
             include_str!("page.rs"),
             include_str!("permission_field.rs"),
             include_str!("settings.rs"),

@@ -895,20 +895,20 @@ fn windows(desktop: &Desktop, program: &Program) {
         program.helper("--window editor").is_none()
     });
 
-    // Starting it again shows the settings of the one that runs.
+    // Starting it again shows the window of the one that runs.
     program.run(&[]);
-    wait_until("the settings", || {
-        program.helper("--window settings").is_some()
+    wait_until("the main window", || {
+        program.helper("--window main").is_some()
     });
-    wait_until("the window with them", || has_window(desktop));
+    wait_until("it to be seen", || has_window(desktop));
     sleep(Duration::from_secs(4));
-    desktop.keep("6-settings");
-    tell_memory("settings", program.helper("--window settings").unwrap());
+    desktop.keep("6-main");
+    tell_memory("main", program.helper("--window main").unwrap());
     desktop.keys(&[CONTROL, W]);
-    wait_until("the settings to close", || {
-        program.helper("--window settings").is_none()
+    wait_until("the main window to close", || {
+        program.helper("--window main").is_none()
     });
-    println!("ok: a second start shows the settings of the first");
+    println!("ok: a second start shows the window of the first");
 }
 
 /// From the moment the last key goes down, or the command starts. Looks again and again without a
@@ -1875,6 +1875,18 @@ pub fn main() {
     }
     snap_windows(&desktop);
     clipboard_history(&desktop);
+    super::tools::main_window(&self::program(), |is_open| {
+        if !is_open {
+            return wait_until("the window to go away", || desktop.is_free());
+        }
+        wait_until("the main window", || has_window(&desktop));
+        sleep(Duration::from_secs(3));
+        // Home, Captures, Settings and the first card.
+        for key in [TAB, TAB, TAB, TAB, ENTER] {
+            desktop.keys(&[key]);
+        }
+    });
+    wait_until("the end of the main window", || desktop.is_free());
     if !has_wayland() {
         without_drivers();
     }

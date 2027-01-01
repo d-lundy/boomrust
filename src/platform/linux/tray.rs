@@ -81,6 +81,8 @@ pub enum Command {
     ClosePins,
     /// The settings, with the page of the tools.
     Tools,
+    /// The main window.
+    Home,
     Settings,
     /// Gets the newer version that was found.
     Update,
@@ -314,6 +316,8 @@ fn entries(state: &State) -> Vec<Entry> {
     ]);
     more.extend(options);
     vec![
+        Entry::new("Open _boomrust", Command::Home),
+        line(),
         // One line for each tool, in the same order as in Settings.
         Entry::new("Chan_ge Copied Text", Command::ChangeText).shown(change_text),
         Entry::new("Clipboard _History", Command::History).shown(clipboard_history),
@@ -880,7 +884,14 @@ mod tests {
         };
         assert_eq!(
             shown([false; 18]),
-            ["Tools…", "Settings…", "", "Quit boomrust"]
+            [
+                "Open boomrust",
+                "",
+                "Tools…",
+                "Settings…",
+                "",
+                "Quit boomrust"
+            ]
         );
         assert_eq!(
             shown([
@@ -888,6 +899,8 @@ mod tests {
                 false, false, false, false, false, false
             ]),
             [
+                "Open boomrust",
+                "",
                 "Record",
                 "",
                 "Edit Last Recording…",
@@ -905,6 +918,8 @@ mod tests {
                 true, true, true, true, true
             ]),
             [
+                "Open boomrust",
+                "",
                 "Change Copied Text",
                 "Clipboard History",
                 "Pick a Color",
@@ -938,7 +953,7 @@ mod tests {
             ])
             .contains(&"Record".into())
         );
-        assert_eq!(shown([true; 18]).len(), 30);
+        assert_eq!(shown([true; 18]).len(), 32);
     }
 
     /// Fails if it is not in the menu.
@@ -965,7 +980,7 @@ mod tests {
             number_of(&state, "Keep A_wake"),
             number_of(&state, "Scr_eenshots") * 100,
         );
-        assert_eq!(title(2), Some("Clipboard _History".into()));
+        assert_eq!(title(4), Some("Clipboard _History".into()));
         assert_eq!(title(more + 3), Some("Capture After _10 Seconds".into()));
         assert_eq!(title(more + 13), Some("Play Sound".into()));
         let last = number_of(&state, "_Quit boomrust");
