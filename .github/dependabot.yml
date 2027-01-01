@@ -11,6 +11,7 @@ updates:
       libraries: { patterns: ["*"] }
     # GPUI has these too. With another version, boomrust would hold both. Security fixes still come.
     ignore:
+      - { dependency-name: "accesskit", update-types: ["version-update:semver-major", "version-update:semver-minor"] }
       - { dependency-name: "block2", update-types: ["version-update:semver-major", "version-update:semver-minor"] }
       - { dependency-name: "cosmic-text", update-types: ["version-update:semver-major", "version-update:semver-minor"] }
       - { dependency-name: "dispatch2", update-types: ["version-update:semver-major", "version-update:semver-minor"] }
