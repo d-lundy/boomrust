@@ -229,6 +229,11 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 
 - **30 frames per second.** Sound and microphone are off until the user turns them on.
 - **A thin frame shows what is recorded,** from the first picture until the end. It is four windows, one for each side, and all of them lie outside of the area. So the frame can't get into the video, on any system. `tests/recording_frame.rs` and `tests/capture_screen/frame.rs` look at every pixel of real videos.
+- **A bar asks before each recording** (2027-01-01). Nobody looked for sound and microphone in the settings before they needed them. It costs
+  one more key, `Return`. What was chosen stays, and only the microphone's permission is asked for by the system.
+- **The bar is off the screen for 0.3 seconds before the first picture,** and the one with the time stands only where the video does not
+  reach. macOS and Windows could leave windows out of a video, but not on Linux, and not in what others record. One rule is enough.
+- **The bar with the time is a process of its own** and ends with the recording. Its only work is a new number each second.
 - **A side without room has no line,** so a whole display has no frame. Lines inside the area would be in the video on most systems.
 - **The frame disappears when its display changes,** because it could be in the wrong place. It ends with the process that shows it, so it never stays behind.
 - **There is no setting for it.** It costs next to nothing, clicks go through it, and it is in no list of windows.

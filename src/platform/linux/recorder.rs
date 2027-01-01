@@ -131,11 +131,16 @@ impl Recorder {
         number: u32,
         order: &Order,
         sounds: Sounds,
+        with_pointer: bool,
         path: &Path,
         tell: Tell,
     ) -> Result<Self, String> {
+        let pointer = if with_pointer { "" } else { NO_POINTER };
         let mut child = Command::new(system::PROGRAM)
-            .args(["--record", &format!("{} {}", sounds.key(), order.to_line())])
+            .args([
+                "--record",
+                &format!("{pointer}{} {}", sounds.key(), order.to_line()),
+            ])
             .arg(path)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -217,6 +222,9 @@ impl Sounds {
 
 // The process of the recorder
 
+/// At the beginning of an order.
+const NO_POINTER: &str = "no-pointer ";
+
 fn say(text: &str) {
     let mut output = std::io::stdout();
     let _ = writeln!(output, "{text}");
@@ -231,12 +239,14 @@ pub fn run(line: &str, path: &str) -> bool {
         // SAFETY: ignoring a signal runs no code.
         unsafe { libc::signal(signal, libc::SIG_IGN) };
     }
-    let order = line
+    let without = line.strip_prefix(NO_POINTER);
+    let order = without
+        .unwrap_or(line)
         .split_once(' ')
         .and_then(|(sounds, order)| Some((Sounds::from_key(sounds)?, Order::from_line(order)?)));
     let result = order
         .ok_or_else(|| "The recorder got a wrong order.".to_string())
-        .and_then(|(sounds, order)| record(&order, sounds, Path::new(path)));
+        .and_then(|(sounds, order)| record(&order, sounds, without.is_none(), Path::new(path)));
     match &result {
         Ok(true) => say("ended"),
         Ok(false) => say("cancelled"),
@@ -276,7 +286,7 @@ impl Wish {
 }
 
 /// Returns false if the user decided against it.
-fn record(order: &Order, sounds: Sounds, path: &Path) -> Result<bool, String> {
+fn record(order: &Order, sounds: Sounds, with_pointer: bool, path: &Path) -> Result<bool, String> {
     let wish = Wish::listen();
     let is_wayland = system::has_wayland();
     // Before the desktop asks anything, because without them its question would be for nothing.
@@ -287,7 +297,8 @@ fn record(order: &Order, sounds: Sounds, path: &Path) -> Result<bool, String> {
     let size = order.size();
     let encoder = working_encoder(size)?;
     let cast = if is_wayland {
-        let Some(cast) = screencast::ask(&order.display, order.place, order.is_only, true)? else {
+        let Some(cast) = screencast::ask(&order.display, order.place, order.is_only, with_pointer)?
+        else {
             return Ok(false);
         };
         Some(cast)
@@ -295,7 +306,14 @@ fn record(order: &Order, sounds: Sounds, path: &Path) -> Result<bool, String> {
         None
     };
     wish.is_running.store(true, Ordering::SeqCst);
-    let mut pipeline = Pipeline::new(&description(order, size, cast.as_ref(), &encoder, sounds))?;
+    let mut pipeline = Pipeline::new(&description(
+        order,
+        size,
+        cast.as_ref(),
+        &encoder,
+        sounds,
+        with_pointer,
+    ))?;
     pipeline.set(
         "file",
         "location",
@@ -527,8 +545,9 @@ fn description(
     cast: Option<&Cast>,
     encoding: &str,
     sounds: Sounds,
+    with_pointer: bool,
 ) -> String {
-    let mut all = screen(order, size, cast, true);
+    let mut all = screen(order, size, cast, with_pointer);
     // If the computer is too slow, pictures are left out instead of filling the memory.
     let _ = write!(
         all,

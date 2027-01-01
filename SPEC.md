@@ -422,6 +422,10 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 - It records a selected area as an MP4 video (H.264) with the system's own encoder, 30 pictures a second, with the mouse
   pointer.
+- A bar next to the selection asks before each recording: computer sound, microphone, mouse pointer, and whether it starts after three
+  seconds. It remembers the choices. `Return` starts and `Esc` records nothing.
+- While it runs, a bar outside the selection shows the time and has **Stop**. Without room for it, or where a desktop can't show it,
+  the shortcut and the menu stop the recording.
 - The computer's sound and the microphone can be added. Both are off at first.
 - The menu bar or taskbar shows that a recording runs and for how long. The menu or the shortcut stops it.
 - On Linux, opening boomrust again stops it too, because some desktops have no place for an icon. The encoder is the

@@ -209,7 +209,7 @@ fn record(
     wait(Duration::from_millis(100));
     let (width, height) = what.pixels;
     let line = format!(
-        "{} {} {} {width} {height} false false",
+        "{} {} {} {width} {height} false false true",
         what.display, what.left, what.top
     );
     let mut recorder = Command::new(env!("CARGO_BIN_EXE_boomrust"))

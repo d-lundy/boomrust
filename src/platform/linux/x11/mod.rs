@@ -439,10 +439,7 @@ impl X11 {
             .height(area.height as u32);
         let _ = self.connection.configure_window(window, &place);
         if has_keyboard {
-            let time = x11rb::CURRENT_TIME;
-            let _ = self
-                .connection
-                .set_input_focus(InputFocus::PARENT, window, time);
+            self.give_keyboard(window);
         }
         // Waits for the answer, because the connection ends with this.
         let _ = self.connection.sync();
@@ -450,7 +447,11 @@ impl X11 {
     }
 
     /// Moves it to where `place` says, which gets its size. Returns whether it was there already.
-    pub fn move_newest(&self, place: impl Fn((i32, i32)) -> (i32, i32)) -> bool {
+    pub fn move_newest(
+        &self,
+        place: impl Fn((i32, i32)) -> (i32, i32),
+        has_keyboard: bool,
+    ) -> bool {
         let Some(window) = self.newest() else {
             return false;
         };
@@ -461,8 +462,18 @@ impl X11 {
         let (x, y) = place((size.width.into(), size.height.into()));
         let place = ConfigureWindowAux::new().x(x).y(y);
         let _ = self.connection.configure_window(window, &place);
+        if has_keyboard {
+            self.give_keyboard(window);
+        }
         let _ = self.connection.sync();
         true
+    }
+
+    fn give_keyboard(&self, window: Window) {
+        let time = x11rb::CURRENT_TIME;
+        let _ = self
+            .connection
+            .set_input_focus(InputFocus::PARENT, window, time);
     }
 
     /// The window of this process that is on top, once it can be seen.

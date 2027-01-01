@@ -13,6 +13,8 @@ use super::{
 
 /// Between the card and what was copied.
 const GAP: i32 = 12;
+/// The frame around a recording is in between, and nothing may reach into the video.
+const GAP_FOR_VIDEO: i32 = 16;
 /// Between the card and the edge of the display, if there is no room next to it.
 const EDGE: i32 = 24;
 /// A longer text is not passed on. Only the beginning could be shown anyway.
@@ -31,6 +33,10 @@ pub enum What {
     Text(Found),
     /// How it was copied, and the color itself.
     Color(String, Color),
+    /// What a recording should have, before it starts. Linux adds what its frame needs.
+    Ask(String),
+    /// A recording runs.
+    Runs,
 }
 
 /// Where the thing is that was copied. Both are in the same units and count from the same corner.
@@ -46,6 +52,15 @@ impl Near {
     /// Where a card of this size goes, from the corner of the display. `free` is the size of that display,
     /// in the units of the card.
     pub fn place(&self, free: (f64, f64), size: (i32, i32)) -> (i32, i32) {
+        self.beside(free, size, GAP).unwrap_or_else(|| {
+            let left = (free.0 as i32 - size.0) / 2;
+            let top = free.1 as i32 - size.1 - EDGE;
+            (left.max(0), top.max(0))
+        })
+    }
+
+    /// `None` if there is no room next to the area.
+    fn beside(&self, free: (f64, f64), size: (i32, i32), gap: i32) -> Option<(i32, i32)> {
         let (screen, area) = (self.screen, self.area);
         let across = free.0 / screen.width.max(1.0);
         let down = free.1 / screen.height.max(1.0);
@@ -57,15 +72,8 @@ impl Near {
             ((area.y - screen.y + area.height) * down).ceil() as i32,
         );
         let display = Area::new(0, 0, free.0 as i32, free.1 as i32);
-        let place = recording::beside(area, display, size, GAP);
-        place.map_or_else(
-            || {
-                let left = (display.right - size.0) / 2;
-                let top = display.bottom - size.1 - EDGE;
-                (left.max(0), top.max(0))
-            },
-            |place| (place.left, place.top),
-        )
+        let place = recording::beside(area, display, size, gap)?;
+        Some((place.left, place.top))
     }
 
     pub fn to_words(self) -> String {
@@ -112,11 +120,26 @@ impl What {
             Self::Size(width, height) => format!("Copied {width} × {height}"),
             Self::Text(found) => found.says(),
             Self::Color(name, _) => format!("Copied {name}"),
+            Self::Ask(_) => "Ready to record".into(),
+            Self::Runs => "The recording runs".into(),
         }
     }
 }
 
 impl Card {
+    /// Whether it gets the keyboard at once. Otherwise the user goes on where they were.
+    pub fn has_keyboard(&self) -> bool {
+        matches!(self.what, What::Ask(_))
+    }
+
+    /// As `Near::place`. `None` if it would be in the video.
+    pub fn place(&self, free: (f64, f64), size: (i32, i32)) -> Option<(i32, i32)> {
+        match self.what {
+            What::Runs => self.near.beside(free, size, GAP_FOR_VIDEO),
+            _ => Some(self.near.place(free, size)),
+        }
+    }
+
     pub fn to_words(&self) -> String {
         let near = self.near.to_words();
         match &self.what {
@@ -125,6 +148,8 @@ impl Card {
             What::Text(found) => {
                 format!("{near} text {}", escape(found.text().unwrap_or_default()))
             }
+            What::Ask(line) => format!("{near} ask {}", escape(line)),
+            What::Runs => format!("{near} runs "),
             What::Color(name, color) => {
                 format!(
                     "{near} color {} {}",
@@ -146,6 +171,8 @@ impl Card {
             }
             "text" => What::Text(Found::Text(unescape(rest))),
             "code" => What::Text(Found::Code(unescape(rest))),
+            "ask" => What::Ask(unescape(rest)),
+            "runs" => What::Runs,
             "color" => {
                 let (color, name) = rest.split_once(' ')?;
                 What::Color(unescape(name), *color::from_words(color)?.first()?)
@@ -183,7 +210,10 @@ mod tests {
                 What::Size("12.5".into(), "7".into()),
                 What::Text(Found::Text(text.clone())),
                 What::Text(Found::Code(text.clone())),
-                What::Color(text, [1, 2, 255]),
+                What::Color(text.clone(), [1, 2, 255]),
+                What::Ask(text),
+                What::Ask(String::new()),
+                What::Runs,
             ] {
                 let card = Card { what, near };
                 let words = card.to_words();
@@ -224,6 +254,11 @@ mod tests {
             ..near
         };
         assert_eq!(near.place((1000.0, 800.0), (100, 50)), (450, 726));
+        // And no place that the video does not show.
+        let card = |what| Card { what, near };
+        let place = |what| card(what).place((1000.0, 800.0), (100, 50));
+        assert_eq!(place(What::Runs), None);
+        assert_eq!(place(What::Ask(String::new())), Some((450, 726)));
     }
 
     #[test]

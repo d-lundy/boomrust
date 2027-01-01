@@ -1,7 +1,7 @@
 //! The card that stays for a moment after a size, a text or a color was copied from the screen. It does not
 //! take the keyboard, because the next thing that people type is often where they paste it.
 
-use std::time::Duration;
+use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use gpui::{
     AnyElement, App, Bounds, Context, Div, Entity, FocusHandle, FontWeight, Pixels, Role, Size,
@@ -21,6 +21,7 @@ use super::{
     keys::{CloseWindow, NextControl, PreviousControl},
     next_news,
     outside::Shared,
+    record_bar::{self, RecordBar},
 };
 use crate::{
     core::{
@@ -48,6 +49,8 @@ fn size_of(what: &What) -> (f32, f32) {
             let lines = shown(found).len() as f32;
             (360.0, 128.0 + lines * LINE)
         }
+        What::Ask(_) => record_bar::ASKS,
+        What::Runs => record_bar::RUNS,
     }
 }
 
@@ -96,6 +99,8 @@ impl CardWindow {
                 lines => format!("Copied, {lines} lines"),
             },
             What::Color(..) => "Copied".into(),
+            // They have a bar.
+            What::Ask(_) | What::Runs => String::new(),
         };
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
@@ -280,6 +285,7 @@ impl CardWindow {
                 buttons.push(self.leads("Select Again", again, colors, cx));
                 (top, buttons)
             }
+            What::Ask(_) | What::Runs => (div(), Vec::new()),
         }
     }
 }
@@ -330,8 +336,8 @@ impl Render for CardWindow {
     }
 }
 
-/// Where the window goes, with the room for its shadow.
-fn options(card: &Card, cx: &App) -> WindowOptions {
+/// Where the window goes, with the room for its shadow. `None` if there is no room for it.
+fn options(card: &Card, cx: &App) -> Option<WindowOptions> {
     let (width, height) = size_of(&card.what);
     let displays = cx.displays();
     let near = card.near;
@@ -347,33 +353,39 @@ fn options(card: &Card, cx: &App) -> WindowOptions {
         .or(displays.first());
     let bounds = display.map_or_else(Bounds::default, |display| display.bounds());
     let (wide, high) = (f64::from(bounds.size.width), f64::from(bounds.size.height));
-    let place = near.place((wide, high), (width as i32, height as i32));
+    // For GPUI, all displays of X11 are one.
+    let (wide, high) = match platform::drawing::is_one_display() {
+        true => (near.screen.width, near.screen.height),
+        false => (wide, high),
+    };
+    let place = card.place((wide, high), (width as i32, height as i32))?;
+    let has_keyboard = card.has_keyboard();
     let origin = point(px(place.0 as f32 - SHADOW), px(place.1 as f32 - SHADOW));
     let size: Size<Pixels> = gpui::size(px(width + 2.0 * SHADOW), px(height + 2.0 * SHADOW));
-    WindowOptions {
+    Some(WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds {
             origin: bounds.origin + origin,
             size,
         })),
         titlebar: None,
-        focus: false,
-        kind: kind(origin),
+        focus: has_keyboard,
+        kind: kind(origin, has_keyboard),
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
         display_id: display.map(|display| display.id()),
         window_background: WindowBackgroundAppearance::Transparent,
         ..super::usual_options()
-    }
+    })
 }
 
 #[cfg(not(target_os = "linux"))]
-fn kind(_: gpui::Point<Pixels>) -> WindowKind {
+fn kind(_: gpui::Point<Pixels>, _: bool) -> WindowKind {
     WindowKind::PopUp
 }
 
 #[cfg(target_os = "linux")]
-fn kind(origin: gpui::Point<Pixels>) -> WindowKind {
+fn kind(origin: gpui::Point<Pixels>, has_keyboard: bool) -> WindowKind {
     use gpui::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
     if !platform::system::has_wayland() {
         return WindowKind::PopUp;
@@ -385,7 +397,10 @@ fn kind(origin: gpui::Point<Pixels>) -> WindowKind {
         // From the edge of the display, also where there is a panel.
         exclusive_zone: Some(px(-1.0)),
         margin: Some((origin.y, px(0.0), px(0.0), origin.x)),
-        keyboard_interactivity: KeyboardInteractivity::None,
+        keyboard_interactivity: match has_keyboard {
+            true => KeyboardInteractivity::Exclusive,
+            false => KeyboardInteractivity::None,
+        },
         ..Default::default()
     })
 }
@@ -397,28 +412,50 @@ pub fn open(outside: Shared, cx: &mut App) {
         let Some(News::Message(ToWindow::Card(card))) = news.await else {
             return cx.update(|cx| cx.quit());
         };
-        let options = cx.update(|cx| options(&card, cx));
+        let Some(options) = cx.update(|cx| options(&card, cx)) else {
+            return cx.update(|cx| cx.quit());
+        };
+        let has_keyboard = card.has_keyboard();
+        if has_keyboard {
+            cx.update(super::come_to_front);
+        }
         #[cfg(windows)]
         let next = platform::first_frame::NextWindow::hide();
-        let what = card.what;
-        let says = what.says();
-        let build = move |window: &mut Window, cx: &mut App| {
-            let view: Entity<_> = cx.new(|cx| CardWindow::new(outside, what, window, cx));
-            view.into()
+        let what = card.what.clone();
+        let bar: Rc<RefCell<Option<Entity<RecordBar>>>> = Rc::default();
+        let (shown, there) = (bar.clone(), outside.clone());
+        let build = move |window: &mut Window, cx: &mut App| match what {
+            What::Ask(_) | What::Runs => {
+                let is_running = what == What::Runs;
+                let view = cx.new(|cx| RecordBar::new(there, is_running, window, cx));
+                *shown.borrow_mut() = Some(view.clone());
+                view.into()
+            }
+            _ => cx.new(|cx| CardWindow::new(there, what, window, cx)).into(),
         };
         let opening = cx.update(|cx| super::open_window(options, Box::new(build), cx));
         if let Err(error) = opening.await {
-            // It was copied, and that is what counts.
             eprintln!("The window could not be opened: {error}");
+            // What was wanted happens without it. Anything else was copied already.
+            if has_keyboard {
+                outside.send(FromWindow::Record);
+            }
             return cx.update(|cx| cx.quit());
         }
         #[cfg(windows)]
         next.show();
-        platform::drawing::settle_card(platform::main_thread(), card.near, &says);
+        platform::drawing::settle_card(platform::main_thread(), &card);
         loop {
             let news = cx.background_executor().spawn(async { next_news() });
-            if matches!(news.await, None | Some(News::Message(ToWindow::Close))) {
-                break;
+            match news.await {
+                None | Some(News::Message(ToWindow::Close)) => break,
+                Some(News::Message(ToWindow::Recorded(seconds))) => {
+                    let bar = bar.borrow().clone();
+                    if let Some(bar) = bar {
+                        cx.update(|cx| bar.update(cx, |bar, cx| bar.show_time(seconds, cx)));
+                    }
+                }
+                Some(_) => {}
             }
         }
         cx.update(|cx| cx.quit());

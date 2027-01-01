@@ -462,6 +462,7 @@ fn make(
     started: impl FnOnce(),
 ) -> Result<std::result::Result<(), String>> {
     let screen = Screen::new(HMONITOR(what.display as usize as *mut _))?;
+    screen.session.SetIsCursorCaptureEnabled(what.pointer)?;
     let right = what.left as u32 + what.pixels.0;
     let bottom = what.top as u32 + what.pixels.1;
     if right > screen.size.Width as u32 || bottom > screen.size.Height as u32 {

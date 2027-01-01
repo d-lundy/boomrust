@@ -118,6 +118,9 @@ pub struct Settings {
     /// Whether recordings have the computer's sound, and the microphone.
     pub record_sound: bool,
     pub record_microphone: bool,
+    /// Whether they show the mouse pointer, and wait for three seconds before they start.
+    pub record_pointer: bool,
+    pub record_later: bool,
     /// The tools that are on.
     pub screenshots: bool,
     /// Keeps the last captures until boomrust quits.
@@ -212,6 +215,8 @@ impl Default for Settings {
             updates: false,
             record_sound: false,
             record_microphone: false,
+            record_pointer: true,
+            record_later: false,
             screenshots: true,
             recent_captures: false,
             list_captures: true,
@@ -336,6 +341,8 @@ pub enum Switch {
     Updates,
     RecordSound,
     RecordMicrophone,
+    RecordPointer,
+    RecordLater,
     DisplaySleeps,
     SaveHistory,
     CleanLinks,
@@ -389,7 +396,7 @@ impl Switch {
         Self::Timer,
     ];
 
-    pub const ALL: [Self; 36] = [
+    pub const ALL: [Self; 38] = [
         Self::HighlightWindows,
         Self::Magnifier,
         Self::Pointer,
@@ -401,6 +408,8 @@ impl Switch {
         Self::Updates,
         Self::RecordSound,
         Self::RecordMicrophone,
+        Self::RecordPointer,
+        Self::RecordLater,
         Self::Screenshots,
         Self::Recording,
         Self::ColorPicker,
@@ -467,6 +476,8 @@ impl Switch {
             Self::Updates => ("", "updates"),
             Self::RecordSound => ("record", "sound"),
             Self::RecordMicrophone => ("record", "microphone"),
+            Self::RecordPointer => ("record", "pointer"),
+            Self::RecordLater => ("record", "later"),
             // `tools` was taken by the ones of the editor.
             Self::Screenshots => ("toolbox", "screenshots"),
             Self::Recording => ("toolbox", "recording"),
@@ -612,6 +623,8 @@ impl Settings {
             Switch::Updates => self.updates,
             Switch::RecordSound => self.record_sound,
             Switch::RecordMicrophone => self.record_microphone,
+            Switch::RecordPointer => self.record_pointer,
+            Switch::RecordLater => self.record_later,
             Switch::Screenshots => self.screenshots,
             Switch::Recording => self.recording,
             Switch::ColorPicker => self.color_picker,
@@ -653,6 +666,8 @@ impl Settings {
             Switch::Updates => &mut self.updates,
             Switch::RecordSound => &mut self.record_sound,
             Switch::RecordMicrophone => &mut self.record_microphone,
+            Switch::RecordPointer => &mut self.record_pointer,
+            Switch::RecordLater => &mut self.record_later,
             Switch::Screenshots => &mut self.screenshots,
             Switch::Recording => &mut self.recording,
             Switch::ColorPicker => &mut self.color_picker,

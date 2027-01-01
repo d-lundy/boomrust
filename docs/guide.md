@@ -105,9 +105,24 @@ Press `?` for all keys.
 
 ## Recording
 
-Select an area and press **Record**, or choose **Record** in the menu. Press `Ctrl+Shift+X` again to stop. A thin frame marks the
-area while you record, and is not in the video. A whole display has no frame. Settings can add the computer's sound and the
-microphone.
+Select an area and press **Record**, or choose **Record** in the menu. A bar asks what the video should have. boomrust remembers it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/bar-asks-dark.webp">
+  <img src="images/bar-asks-light.webp" width="640" alt="A bar with Computer Sound, Microphone Off, Mouse Pointer, After 3 s and Start Recording">
+</picture>
+
+**Start Recording** or `Return` begins, and `Esc` records nothing. While it runs, a small bar shows the time and has **Stop**.
+`Ctrl+Shift+X` stops as well, and so does the menu.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/bar-runs-dark.webp">
+  <img src="images/bar-runs-light.webp" width="400" alt="A bar with a red dot, the time 0:42 and Stop">
+</picture>
+
+A thin frame marks the area. Neither the frame nor the bar is in the video. If you record a whole display, there is no room for them,
+so stop with the shortcut or in the menu. Some Linux desktops, such as GNOME, let no program show such a bar. There, the recording starts
+at once, with what Settings say under Recording.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/trim-dark.webp">
