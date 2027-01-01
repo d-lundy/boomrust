@@ -12,7 +12,7 @@ description = "A small, fast toolbox: screenshots, recordings, colors and text f
 measure = []
 
 [dependencies]
-accesskit = "0.24"
+accesskit = "0.25"
 # The colors, sizes and times that boomzip has too. Only numbers. The one library that is not from crates.io.
 # The tag decides. The version is only there because deny.toml wants one, and it lets newer tags through.
 boomdesign = { git = "https://github.com/d-lundy/boomdesign", tag = "v0.3.1", version = ">=0.3.1" }
