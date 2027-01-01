@@ -268,7 +268,9 @@ pub fn change_text(
         Running(command.spawn().unwrap())
     };
     copy_text("pears\napples\nbananas");
-    let running = start(&[], "s o r t enter");
+    // The text is there a moment after the page. Going there again would only start over.
+    let page = "cmd-4 wait wait";
+    let running = start(&[], &format!("{page} tab tab right right right enter"));
     std::thread::sleep(Duration::from_secs(2));
     let mut asked = Command::new(program);
     let asked = asked.arg("change").env("BOOMRUST_DATA", folder.path());
@@ -279,7 +281,7 @@ pub fn change_text(
     drop(running);
     if let Some(copy_secret) = copy_secret {
         copy_secret("secret");
-        let mut window = start(&["--window", "change"], "enter escape");
+        let mut window = start(&["--window", "main"], &format!("{page} enter cmd-w"));
         wait_until("the window to close", || {
             window.0.try_wait().unwrap().is_some()
         });
@@ -322,7 +324,8 @@ pub fn draw_on_screen(program: &str, is_covered: impl Fn(u32) -> bool) {
 }
 
 /// Moves a window with the command, and back. It belongs to the test, is in front and can have any size.
-/// `frame` says where it is, and `pass` lets it answer meanwhile. `free` is what a display has left for it.
+/// `frame` says where it is, and `pass` lets it answer meanwhile, and may bring it to the front again.
+/// `free` is what a display has left for it.
 pub fn snap_windows(
     program: &str,
     free: PointRect,
@@ -341,6 +344,7 @@ pub fn snap_windows(
         pass();
     }
     let go = |place: &str, wanted: PointRect| {
+        pass();
         let mut asked = Running(data(Command::new(program).args(["snap", place])));
         let start = std::time::Instant::now();
         while asked.0.try_wait().unwrap().is_none() || !is_near(frame(), wanted) {

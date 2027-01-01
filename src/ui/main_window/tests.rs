@@ -802,6 +802,8 @@ mod system {
 mod clipboard {
     use super::*;
     use crate::core::{
+        history::{Content, Kept, Look},
+        message::Act,
         password::Wish,
         snippets::{Edit, Snippet, SnippetFile},
     };
@@ -933,5 +935,315 @@ mod clipboard {
         click(cx, "Clipboard");
         click(cx, "Snippets");
         assert!(cx.debug_bounds("text: Green").is_some());
+    }
+
+    fn text(id: u64, text: &str) -> Entry {
+        Entry {
+            id,
+            time: 1_000_000 - id * 3600,
+            is_pinned: false,
+            content: Content::Text(text.into(), None),
+        }
+    }
+
+    fn give(hub: &Entity<Hub>, all: Vec<Entry>, cx: &mut VisualTestContext) {
+        let news = News::History(Source::Copied, Key::new().unwrap(), all);
+        hub.update(cx, |hub, cx| hub.hear(news, cx));
+        cx.run_until_parked();
+    }
+
+    const BOTH: [Switch; 2] = [Switch::ClipboardHistory, Switch::ChangeText];
+
+    fn some() -> Vec<Entry> {
+        let kept = Kept {
+            width: 30,
+            height: 20,
+            size: 100,
+            mark: 1,
+        };
+        let html = Look::Html((*b"<b>Tea</b>").into());
+        vec![
+            text(1, "b\na"),
+            text(2, "https://example.com/?utm_source=mail"),
+            Entry {
+                content: Content::Picture(kept),
+                ..text(3, "")
+            },
+            Entry {
+                is_pinned: true,
+                ..text(4, "Pinned")
+            },
+            Entry {
+                content: Content::Text("Tea".into(), Some(html)),
+                ..text(5, "")
+            },
+        ]
+    }
+
+    fn sees(cx: &mut VisualTestContext, text: &str) -> bool {
+        let name: &'static str = crate::ui::controls::text_name(text).leak();
+        cx.debug_bounds(name).is_some()
+    }
+
+    #[gpui::test]
+    fn a_copied_text_is_changed(cx: &mut TestAppContext) {
+        let (_, hub, outside, cx) = open_view(Request::Change, &BOTH, cx);
+        give(&hub, vec![], cx);
+        assert!(sees(cx, "What you copy from now on appears here."));
+        give(&hub, some(), cx);
+        // The newest one, although a pinned one is above it.
+        assert!(sees(cx, "b\na"));
+        click(cx, "UPPER CASE");
+        assert!(sees(cx, "B\nA"));
+        click(cx, "Sort lines");
+        click(cx, "Copy");
+        assert_eq!(*outside.copied_text.borrow(), ["a\nb"]);
+        assert!(sees(cx, "Copied"));
+        assert!(cx.debug_bounds("From Base64").is_none());
+        click(cx, "More…");
+        click(cx, "Shorten JSON");
+        assert!(sees(cx, "This is not JSON: line 1."));
+        click(cx, "Copy");
+        assert_eq!(outside.copied_text.borrow().len(), 1);
+        // Another one starts as it is.
+        keys(cx, "down");
+        // Past the three buttons before them, the arrow keys go through the changes.
+        keys(cx, "tab tab tab tab left right right right right");
+        assert!(sees(cx, "https://example.com/?utm_source=mail"));
+        keys(cx, "left left enter");
+        let loud = "HTTPS://EXAMPLE.COM/?UTM_SOURCE=MAIL";
+        assert_eq!(outside.copied_text.borrow()[1], loud);
+        keys(cx, "shift-tab shift-tab shift-tab shift-tab");
+        click(cx, "Clean link");
+        keys(cx, "enter");
+        let link = "https://example.com/";
+        assert_eq!(outside.copied_text.borrow()[2], link);
+        check_controls(cx, 13);
+    }
+
+    #[gpui::test]
+    fn the_list_is_used_with_the_keyboard(cx: &mut TestAppContext) {
+        let (_, hub, outside, cx) = open_view(Request::History, &BOTH, cx);
+        give(&hub, some(), cx);
+        cx.simulate_input("tea");
+        assert!(sees(cx, "Tea"));
+        keys(cx, "enter");
+        assert!(outside.look.borrow().is_some());
+        keys(cx, "shift-enter");
+        assert!(outside.look.borrow().is_none());
+        click(cx, "As it is");
+        keys(cx, "enter");
+        click(cx, "Plain text");
+        keys(cx, "enter");
+        assert!(outside.look.borrow().is_none());
+        cx.simulate_input("nothing like this");
+        assert!(sees(cx, "Nothing found"));
+        keys(cx, "enter cmd-p cmd-backspace down up cmd-e");
+        assert!(outside.sent.borrow().is_empty());
+        assert_eq!(*outside.copied_text.borrow(), ["Tea"; 4]);
+    }
+
+    #[gpui::test]
+    fn the_menu_bar_keeps_the_list(cx: &mut TestAppContext) {
+        let (_, hub, outside, cx) = open_view(Request::History, &BOTH, cx);
+        give(&hub, some(), cx);
+        let at = cx.debug_bounds("copy 3").unwrap().center();
+        cx.simulate_click(at, Modifiers::none());
+        cx.run_until_parked();
+        check_controls(cx, 10);
+        keys(cx, "cmd-e cmd-p");
+        click(cx, "Edit");
+        click(cx, "Remove");
+        // The next one is chosen before the new list comes.
+        assert!(sees(cx, "Tea") && sees(cx, "Removed"));
+        click(cx, "Clear History…");
+        cx.simulate_prompt_answer("Cancel");
+        cx.run_until_parked();
+        click(cx, "Clear History…");
+        cx.simulate_prompt_answer("Clear History");
+        cx.run_until_parked();
+        let all = [
+            Act::Edit(3),
+            Act::Pin(3),
+            Act::Edit(3),
+            Act::Remove(3),
+            Act::Clear,
+        ];
+        let all = all.map(|act| FromWindow::History(Source::Copied, act));
+        assert_eq!(*outside.sent.borrow(), all);
+        let refused = News::Message(ToWindow::HistoryRefused("No room".into()));
+        hub.update(cx, |hub, cx| hub.hear(refused, cx));
+        cx.run_until_parked();
+        assert!(sees(cx, "No room"));
+        keys(cx, "down");
+        assert!(!sees(cx, "No room"));
+    }
+
+    #[gpui::test]
+    fn two_copies_are_compared(cx: &mut TestAppContext) {
+        let (_, hub, outside, cx) = open_view(Request::History, &BOTH, cx);
+        let new = text(1, "one\n2\nthree\nfour\nfive\nsix");
+        give(&hub, vec![new.clone()], cx);
+        click(cx, "Compare…");
+        assert!(sees(
+            cx,
+            "Copy the other text, too. Then it is in this list, and you can choose it."
+        ));
+        let old = text(7, "one\ntwo\nthree\nfour\nfive");
+        let picture = some().remove(2);
+        give(&hub, vec![new, picture, old], cx);
+        click(cx, "Compare…");
+        keys(cx, "enter");
+        assert!(sees(cx, "That is the same one. Choose another."));
+        keys(cx, "down enter");
+        assert!(sees(cx, "That is a picture. Choose a text."));
+        keys(cx, "down enter");
+        assert!(sees(cx, "2 differences"));
+        let [first, last] = ["line 1", "line 5"].map(|name| cx.debug_bounds(name).unwrap());
+        assert!(first.top() < last.top() && last.right() < px(WIDTH));
+        check_controls(cx, 7);
+        keys(cx, "down");
+        assert!(sees(cx, "Difference 1 of 2"));
+        keys(cx, "down down");
+        assert!(sees(cx, "Difference 2 of 2"));
+        keys(cx, "up");
+        click(cx, "Next");
+        assert!(sees(cx, "Difference 2 of 2"));
+        keys(cx, "escape");
+        assert!(
+            sees(cx, "one\n2\nthree\nfour\nfive\nsix"),
+            "back at the first"
+        );
+        // And once with the mouse, and back before choosing.
+        click(cx, "Compare…");
+        let at = cx.debug_bounds("copy 2").unwrap().center();
+        cx.simulate_click(at, Modifiers::none());
+        cx.run_until_parked();
+        click(cx, "Done");
+        click(cx, "Compare…");
+        keys(cx, "escape");
+        assert!(cx.debug_bounds("UPPER CASE").is_some());
+        assert!(outside.copied_text.borrow().is_empty());
+        assert_eq!(cx.windows().len(), 1);
+    }
+
+    #[gpui::test]
+    fn too_long_texts_are_not_compared(cx: &mut TestAppContext) {
+        let (_, hub, _, cx) = open_view(Request::History, &BOTH, cx);
+        give(
+            &hub,
+            vec![text(1, "one"), text(2, &"\n".repeat(300_000))],
+            cx,
+        );
+        click(cx, "Compare…");
+        keys(cx, "down enter");
+        assert!(sees(cx, "These texts are too long to compare."));
+        click(cx, "Cancel");
+        click(cx, "QR Code");
+        assert!(cx.debug_bounds("code").is_some());
+        keys(cx, "down");
+        assert!(cx.debug_bounds("code").is_none());
+    }
+
+    #[gpui::test]
+    fn a_text_becomes_a_code(cx: &mut TestAppContext) {
+        let (_, hub, outside, cx) = open_view(Request::History, &BOTH, cx);
+        give(
+            &hub,
+            vec![
+                text(1, "https://example.com"),
+                text(2, &"long ".repeat(2000)),
+            ],
+            cx,
+        );
+        click(cx, "UPPER CASE");
+        click(cx, "QR Code");
+        let code = cx.debug_bounds("code").unwrap();
+        assert_eq!(code.size.width, code.size.height);
+        assert!(code.right() < px(WIDTH) && code.bottom() < px(HEIGHT));
+        keys(cx, "enter");
+        let copied = outside.copied.borrow()[0].clone();
+        assert_eq!(crate::core::qr::codes(&copied), ["HTTPS://EXAMPLE.COM"]);
+        click(cx, "Show Text");
+        assert!(sees(cx, "HTTPS://EXAMPLE.COM"));
+        keys(cx, "down");
+        click(cx, "QR Code");
+        assert!(sees(cx, "This text is too long for a QR code."));
+        keys(cx, "enter");
+        assert_eq!(outside.copied.borrow().len(), 1);
+        assert!(outside.copied_text.borrow().is_empty());
+    }
+
+    /// Who only wants to change texts does not need the history.
+    #[gpui::test]
+    fn without_the_history_it_is_what_is_copied_now(cx: &mut TestAppContext) {
+        let (view, hub, outside, cx) = open_view(Request::Change, &[Switch::ChangeText], cx);
+        assert!(cx.debug_bounds("text: nothing").is_none());
+        check_controls(cx, 4);
+        let copy = |cx: &mut VisualTestContext, text: Option<&str>| {
+            *outside.from_outside.borrow_mut() = text.map(Into::into);
+            view.update(cx, |view, cx| view.look_at_clipboard(cx));
+            cx.run_until_parked();
+        };
+        copy(cx, Some("one"));
+        assert!(sees(cx, "one"));
+        copy(cx, None);
+        copy(cx, Some("two"));
+        copy(cx, Some("three"));
+        assert!(sees(cx, "three") && cx.debug_bounds("copy 2").is_none());
+        click(cx, "UPPER CASE");
+        keys(cx, "enter cmd-p cmd-backspace");
+        assert_eq!(*outside.copied_text.borrow(), ["THREE"]);
+        assert!(outside.sent.borrow().is_empty());
+        keys(cx, "down");
+        assert!(sees(cx, "two"));
+        // With the history, this is forgotten.
+        click(cx, "Remember What I Copy");
+        assert!(hub.read_with(cx, |hub, _| hub.settings.clipboard_history));
+        assert!(!sees(cx, "two"));
+    }
+
+    #[gpui::test]
+    fn a_desktop_without_a_history_can_still_change_a_text(cx: &mut TestAppContext) {
+        let (view, _, outside, cx) = open_view(Request::Settings, &BOTH, cx);
+        let reason = "Not possible here";
+        *outside.tool_problem.borrow_mut() = Some((Switch::ClipboardHistory, reason));
+        *outside.from_outside.borrow_mut() = Some("one".into());
+        view.update_in(cx, |view, window, cx| {
+            view.open(&Request::Change, window, cx);
+        });
+        cx.run_until_parked();
+        assert!(sees(cx, "one"));
+        click(cx, "UPPER CASE");
+        keys(cx, "enter");
+        assert_eq!(*outside.copied_text.borrow(), ["ONE"]);
+        click(cx, "Home");
+        assert!(!sees(cx, "What you copy appears here."));
+
+        // Without that, the page says why it has nothing.
+        let (view, _, outside, cx) = open_view(Request::Settings, &[Switch::ClipboardHistory], cx);
+        *outside.tool_problem.borrow_mut() = Some((Switch::ClipboardHistory, reason));
+        view.update_in(cx, |view, window, cx| {
+            view.open(&Request::History, window, cx);
+        });
+        cx.run_until_parked();
+        assert!(sees(cx, reason));
+    }
+
+    #[gpui::test]
+    fn it_fits_into_the_smallest_window(cx: &mut TestAppContext) {
+        let (_, hub, _, cx) = open_view(Request::History, &BOTH, cx);
+        give(&hub, some(), cx);
+        cx.simulate_resize(size(px(LEAST.0), px(LEAST.1)));
+        cx.run_until_parked();
+        for name in ["copied-text", "Base64", "Copy"] {
+            let Some(place) = cx.debug_bounds(name) else {
+                continue;
+            };
+            assert!(
+                place.bottom() < px(LEAST.1) && place.right() < px(LEAST.0),
+                "{name}"
+            );
+        }
     }
 }

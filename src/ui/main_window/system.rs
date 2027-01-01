@@ -569,7 +569,7 @@ impl MainWindow {
                 .aria_toggled(crate::ui::controls::toggled(is_on))
                 .h(px(24.0))
                 .w(px(NUMBER))
-                .px(px(0.0))
+                .px_0()
                 .justify_end()
                 .text_color(if is_on { colors.text } else { colors.quiet })
                 .child(if is_on {

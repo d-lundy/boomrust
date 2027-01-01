@@ -154,22 +154,6 @@ pub fn of_area(area: Area) -> Vec<Start> {
             Request::Capture(Then::Color),
             Some(Purpose::Color),
         )],
-        Area::Clipboard => vec![
-            start(
-                icons::CLIPBOARD,
-                "History",
-                "Find what you copied before, and copy it again",
-                Request::History,
-                Some(Purpose::History),
-            ),
-            start(
-                icons::LETTERS,
-                "Change copied text",
-                "Sort lines, format JSON, compare, and more",
-                Request::Change,
-                Some(Purpose::Change),
-            ),
-        ],
         Area::Files => vec![
             start(
                 icons::CONVERT,
@@ -207,8 +191,8 @@ pub fn of_area(area: Area) -> Vec<Start> {
             snap(icons::SNAP, "Middle", Place::Center, Purpose::SnapCenter),
             snap(icons::UNDO, "Put it back", Place::Back, Purpose::SnapBack),
         ],
-        // It has its own page.
-        Area::System => vec![],
+        // They have their own pages.
+        Area::Clipboard | Area::System => vec![],
     }
 }
 

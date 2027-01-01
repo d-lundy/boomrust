@@ -27,7 +27,7 @@ use boomrust::{
     platform::{
         APP_ID,
         canvas::Canvas,
-        clipboard, desktop_keys, drawing, front_window, permission, ports,
+        clipboard, clipboard_watch, desktop_keys, drawing, front_window, permission, ports,
         wayland::{self, Wayland},
         x11::{Board, X11},
     },
@@ -1295,22 +1295,28 @@ fn change_text(desktop: &Desktop, program: &Program) {
     copy("text", b"pears\napples\nbananas");
     program.run(&["change"]);
     wait_until("the window", || {
-        program.helper("--window change").is_some() && has_window(desktop)
+        program.helper("--window main").is_some() && has_window(desktop)
     });
     sleep(Duration::from_secs(3));
-    for _ in 0..7 {
-        desktop.keys(&[DOWN]);
+    // From the search to what can be done with the text, and there to the third change. Without a history, as
+    // on GNOME, nothing can be pinned or removed.
+    let steps = match clipboard_watch::problem() {
+        None => 4,
+        Some(_) => 2,
+    };
+    for _ in 0..steps {
+        desktop.keys(&[TAB]);
+    }
+    for _ in 0..3 {
+        desktop.keys(&[RIGHT]);
     }
     sleep(Duration::from_millis(500));
     desktop.keep("5-change");
     desktop.keys(&[ENTER]);
-    wait_until("the window to close", || {
-        program.helper("--window change").is_none()
-    });
-    wait_until("the end of the window", || desktop.is_free());
     wait_until("the new text", || {
         clipboard::text().is_some_and(|text| text == "apples\nbananas\npears")
     });
+    close_main(desktop, program);
     println!("ok: copied text is changed");
 }
 
@@ -1522,7 +1528,7 @@ fn snap_windows(desktop: &Desktop) {
 
 /// Finds an old copy in the window and copies it again, with the keyboard only.
 fn clipboard_history(desktop: &Desktop) {
-    if let Some(problem) = boomrust::platform::clipboard_watch::problem() {
+    if let Some(problem) = clipboard_watch::problem() {
         println!("skipped: the clipboard history, because: {problem}");
         return;
     }

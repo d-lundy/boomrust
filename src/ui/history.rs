@@ -623,11 +623,11 @@ pub(super) fn sign(entry: &Entry) -> &'static str {
 pub(super) fn title(entry: &Entry) -> SharedString {
     match &entry.content {
         Content::Text(text, _) => history::line(text, LONGEST_LINE).into(),
-        Content::Picture(kept) => format!("Picture, {} x {}", kept.width, kept.height).into(),
+        Content::Picture(kept) => format!("Picture, {} × {}", kept.width, kept.height).into(),
     }
 }
 
-fn note(entry: &Entry, ago: &str) -> String {
+pub(super) fn note(entry: &Entry, ago: &str) -> String {
     let size = match &entry.content {
         Content::Picture(_) => String::new(),
         Content::Text(text, _) => match text.trim().lines().count() {
@@ -921,7 +921,7 @@ mod tests {
         let tree = cx
             .update(|window, _| window.debug_a11y_tree_json())
             .unwrap();
-        assert!(tree.contains("Recent Captures") && tree.contains("Picture, 30 x 20"));
+        assert!(tree.contains("Recent Captures") && tree.contains("Picture, 30 × 20"));
         keys(cx, "cmd-e");
         let sent =
             [Act::Remove(6), Act::Edit(6)].map(|act| FromWindow::History(Source::Recent, act));

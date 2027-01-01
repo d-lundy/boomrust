@@ -212,7 +212,7 @@ impl MainWindow {
     fn last_copies(&self, colors: Colors, cx: &mut Context<Self>) -> Option<Div> {
         let hub = self.hub.read(cx);
         let card = card(colors);
-        if !hub.settings.clipboard_history {
+        if !hub.has_history() {
             if hub.outside.tool_problem(Switch::ClipboardHistory).is_some() {
                 return None;
             }

@@ -6,6 +6,8 @@
 
 mod captures;
 mod clipboard;
+mod compare;
+mod copies;
 mod gauges;
 mod home;
 mod passwords;
@@ -25,6 +27,7 @@ pub use self::captures::nothing;
 use self::{
     captures::{Grid, Kind},
     clipboard::Part,
+    copies::Copies,
     gauges::{Past, remember},
     passwords::Passwords,
     running::Other,
@@ -133,6 +136,8 @@ pub struct Hub {
     /// What the window should show next.
     wish: Option<Request>,
     problem: Option<String>,
+    /// Why the history did not do what was asked last.
+    refused: Option<String>,
 }
 
 impl Hub {
@@ -152,6 +157,7 @@ impl Hub {
             snippets: None,
             wish: None,
             problem: loaded.problem,
+            refused: None,
         }
     }
 
@@ -166,7 +172,7 @@ impl Hub {
             News::Message(ToWindow::Captures) => self.read_files(cx),
             News::Message(ToWindow::Running(running)) => self.running = running,
             News::Message(ToWindow::Show(request)) => self.wish = Some(request),
-            News::Message(ToWindow::HistoryRefused(reason)) => self.problem = Some(reason),
+            News::Message(ToWindow::HistoryRefused(reason)) => self.refused = Some(reason),
             News::Message(_) => return,
         }
         cx.notify();
@@ -214,6 +220,7 @@ pub struct MainWindow {
     system: System,
     /// Of the area Clipboard.
     part: Part,
+    copies: Copies,
     passwords: Passwords,
     /// A time that is being typed.
     other: Option<Other>,
@@ -225,15 +232,17 @@ impl MainWindow {
     fn new(hub: Entity<Hub>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_in(&hub, window, |this, _, window, cx| {
             this.follow_wish(window, cx);
-            cx.notify();
+            this.find_copies(cx);
         })
         .detach();
         // Files can have moved while another program was in front.
         cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
                 this.hub.update(cx, Hub::read_files);
-                if this.hub.read(cx).area == Area::System {
-                    this.look_at_ports(cx);
+                match this.hub.read(cx).area {
+                    Area::System => this.look_at_ports(cx),
+                    Area::Clipboard => this.look_at_clipboard(cx),
+                    _ => {}
                 }
             }
         })
@@ -255,10 +264,12 @@ impl MainWindow {
             problem: None,
             system: System::new(cx),
             part: Part::default(),
+            copies: Copies::new(cx),
             passwords: Passwords::new(cx),
             other: None,
             copied: None,
         };
+        this.find_copies(cx);
         this.follow_wish(window, cx);
         if this.hub.read(cx).area == Area::System {
             this.look_at_ports(cx);
@@ -287,6 +298,11 @@ impl MainWindow {
                 self.show_part(Part::Passwords, window, cx);
                 return true;
             }
+            Request::History | Request::Change => {
+                self.show_part(Part::History, window, cx);
+                self.show_newest_copy(cx);
+                return true;
+            }
             Request::Snippets => {
                 self.show_part(Part::Snippets, window, cx);
                 return true;
@@ -308,8 +324,11 @@ impl MainWindow {
             self.copied = None;
             self.other = None;
             self.passwords.forget();
-            if area == Area::System {
-                self.look_at_ports(cx);
+            self.hub.update(cx, |hub, _| hub.refused = None);
+            match area {
+                Area::System => self.look_at_ports(cx),
+                Area::Clipboard => self.look_at_clipboard(cx),
+                _ => {}
             }
         }
     }
@@ -467,7 +486,10 @@ impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = Colors::of(window);
         let hub = self.hub.read(cx);
-        let (area, problem) = (hub.area, hub.problem.clone());
+        let area = hub.area;
+        // The history says it next to what was clicked.
+        let refused = hub.refused.as_ref().filter(|_| area != Area::Clipboard);
+        let problem = hub.problem.as_ref().or(refused).cloned();
         let can_search = hub.settings.is_on(Switch::QuickSearch);
         let problem = problem.map(|problem| {
             let problem = message("problem", problem, Urgency::AtOnce).text_color(colors.error);

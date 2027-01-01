@@ -190,11 +190,13 @@ can't be moved. On Linux, it works on X11 only: Wayland lets no program move the
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/history-dark.webp">
-  <img src="images/history-light.webp" width="420" alt="The clipboard history with texts, a link and pictures">
+  <img src="images/history-light.webp" width="640" alt="The area Clipboard with a list of what was copied, and one text with what can be done with it">
 </picture>
 
-Type to search, choose with the arrow keys, and `Return` copies the entry again. `Shift+Return` leaves the formatting out. You can
-pin entries, show a text as a QR code for your phone, and copy links without their tracking parts.
+The area **Clipboard** shows what you copied, newest first. Choose something and copy it again, pin it so that it stays, or remove
+it. You can open a picture in the editor. With a shortcut, a small window with the same list opens over what you are doing.
+
+Type to search, choose with the arrow keys, and `Return` copies the entry again. `Shift+Return` leaves the formatting out.
 
 - **It forgets everything when you quit boomrust.** Until then, text stays in memory, and pictures are encrypted on the disk.
 - **Or it stays, if you turn that on.** Then all of it is encrypted on the disk. The key is in the Mac's Keychain, in Windows' data
@@ -203,31 +205,27 @@ pin entries, show a text as a QR code for your phone, and copy links without the
 
 ## Change Text
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/change-dark.webp">
-  <img src="images/change-light.webp" width="420" alt="A list of changes, and the new text next to it">
-</picture>
-
-Copy some text and choose **Change Copied Text** in the menu. You see at once what each change does. `Return` copies the new
-text, and `Shift+Return` goes on with it, for another change.
+Every text in the area **Clipboard** can be changed right there. Press a button under **Change it**: you see the new text at once,
+and **Copy** takes it. What you copied first stays as it was.
 
 - **Letters:** upper case, lower case, capitalize words or sentences.
 - **Lines:** sort, reverse, join, or remove empty ones, repeated ones and spaces at the edges.
 - **JSON:** format or shorten. Numbers and the order stay exactly as they are.
-- **Encodings:** Base64 and links, both ways.
+- **Links:** remove the parts that only follow you, or encode and decode.
+- **Base64:** both ways.
 - **QR code:** show the text to your phone, or copy the code as a picture.
-- **Compare with another text:** see what is different between two texts.
+
+It works without the clipboard history, too. Then the page shows the text that is on the clipboard now.
 
 ### Compare two texts
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/compare-dark.webp">
-  <img src="images/compare-light.webp" width="420" alt="Two versions of a recipe next to each other, with the different words marked">
+  <source media="(prefers-color-scheme: dark)" srcset="images/history-compare-dark.webp">
+  <img src="images/history-compare-light.webp" width="640" alt="Two versions of a text next to each other, with the different words marked">
 </picture>
 
-Copy the first text, open Change Text and choose **Compare with another text**. Then copy the second one and come back to the
-window. The arrow keys go to the next or the last difference, and `Esc` goes back to the list. If you have changed the first text in
-the window before, for example sorted its lines, it is compared like that.
+Choose the first text, press **Compare…** and choose the other one in the list. Both are next to each other then, with the
+different words marked. **Next** and **Previous**, or the arrow keys, go through the differences. **Done** or `Esc` goes back.
 
 ## Text Snippets
 

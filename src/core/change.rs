@@ -4,6 +4,8 @@ use std::{collections::HashSet, fmt::Write};
 
 use unicode_segmentation::UnicodeSegmentation;
 
+use super::link;
+
 /// JSON with more things in each other is refused. Written out, it would be mostly spaces.
 const DEEPEST: usize = 200;
 
@@ -25,10 +27,11 @@ pub enum TextChange {
     FromBase64,
     ToLink,
     FromLink,
+    CleanLink,
 }
 
 impl TextChange {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Upper,
         Self::Lower,
         Self::Title,
@@ -45,6 +48,7 @@ impl TextChange {
         Self::FromBase64,
         Self::ToLink,
         Self::FromLink,
+        Self::CleanLink,
     ];
 
     /// What the user reads.
@@ -59,13 +63,14 @@ impl TextChange {
             Self::NoDoubleLines => "Remove repeated lines",
             Self::Sort => "Sort lines",
             Self::Reverse => "Reverse the lines",
-            Self::Join => "Join into one line",
+            Self::Join => "One line",
             Self::Json => "Format JSON",
             Self::ShortJson => "Shorten JSON",
-            Self::ToBase64 => "Encode as Base64",
-            Self::FromBase64 => "Decode Base64",
+            Self::ToBase64 => "To Base64",
+            Self::FromBase64 => "From Base64",
             Self::ToLink => "Encode for a link",
             Self::FromLink => "Decode from a link",
+            Self::CleanLink => "Clean link",
         }
     }
 
@@ -103,6 +108,9 @@ impl TextChange {
             Self::FromBase64 => readable(from_base64(text).ok_or("This is not Base64.")?)?,
             Self::ToLink => to_link(text),
             Self::FromLink => readable(from_link(text).ok_or("This has a % without a number.")?)?,
+            Self::CleanLink => {
+                link::cleaned(text).ok_or("This is not a link that says who sent or opened it.")?
+            }
         })
     }
 }
@@ -431,9 +439,11 @@ mod tests {
         assert_eq!(to(Sort, "pear\nApple\nbanana"), "Apple\nbanana\npear");
         assert_eq!(to(Reverse, "1\r\n2\r\n3\r\n"), "3\n2\n1\n");
         assert_eq!(to(Join, " a\n\n b\r\nc "), "a b c");
+        let link = "https://example.com/a";
+        assert_eq!(to(CleanLink, &format!("{link}?utm_source=mail")), link);
         for change in TextChange::ALL {
             // Nothing to do is no reason to fail, except where a certain kind of text is needed.
-            let is_for_all = !matches!(change, Json | ShortJson | FromBase64);
+            let is_for_all = !matches!(change, Json | ShortJson | FromBase64 | CleanLink);
             assert_eq!(change.apply("").is_ok(), is_for_all, "{change:?}");
         }
     }

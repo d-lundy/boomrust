@@ -22,7 +22,7 @@ use crate::{
             heading, main_button, message, pressable, words,
         },
         icons,
-        keys::{CopyMarked, GoBack, OTHER_TIME},
+        keys::{CopyMarked, GoBack, STEP},
         search_field::{Changed, SearchField},
     },
 };
@@ -291,7 +291,7 @@ impl MainWindow {
         };
         row.child(
             div()
-                .key_context(OTHER_TIME)
+                .key_context(STEP)
                 .on_action(cx.listener(|this, _: &CopyMarked, window, cx| {
                     this.start_typed(window, cx);
                 }))

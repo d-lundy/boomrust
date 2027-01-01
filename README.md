@@ -73,7 +73,7 @@
 <td width="50%">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/history-dark.webp">
-    <img src="docs/images/history-light.webp" width="420" alt="The clipboard history with texts, a link and pictures">
+    <img src="docs/images/history-light.webp" width="420" alt="What was copied in a list, and one text with what can be done with it">
   </picture>
   <p><b>Find what you copied.</b> What a password manager marks as secret is never kept.</p>
 </td>
