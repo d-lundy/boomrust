@@ -27,6 +27,13 @@ impl Clock {
         self.0 <= u16::from(now.hour) * 60 + u16::from(now.minute)
     }
 
+    /// What the clock shows then. If the clocks change before that, it is an hour off.
+    fn after(now: LocalTime, left: Duration) -> Self {
+        let now = u64::from(now.hour) * 3600 + u64::from(now.minute) * 60 + u64::from(now.second);
+        let day = u64::from(Self::DAY);
+        Self(((now + left.as_secs() % (day * 60)) / 60 % day) as u16)
+    }
+
     /// How long it takes until the clock shows this time again.
     fn wait(self, now: LocalTime) -> Duration {
         let now = u64::from(now.hour) * 3600 + u64::from(now.minute) * 60 + u64::from(now.second);
@@ -159,8 +166,8 @@ impl Wish {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Awake {
     until: Option<SystemTime>,
-    /// What the user chose, if it was a time of day.
-    clock: Option<Clock>,
+    /// What the user chose.
+    pub length: Length,
 }
 
 impl Awake {
@@ -168,11 +175,41 @@ impl Awake {
     pub fn new(length: Length, now: SystemTime, local: LocalTime) -> Self {
         Self {
             until: length.time(local).and_then(|time| now.checked_add(time)),
-            clock: match length {
-                Length::Until(clock) => Some(clock),
-                _ => None,
-            },
+            length,
         }
+    }
+
+    /// For the windows, which are other processes: `1h@1767225600`. Without an end, it is only `on`.
+    pub fn to_word(self) -> String {
+        let length = Wish::Start(self.length).key();
+        match self.until {
+            Some(until) => format!("{length}@{}", seconds(until)),
+            None => length,
+        }
+    }
+
+    pub fn from_word(word: &str) -> Option<Self> {
+        let (length, until) = match word.split_once('@') {
+            Some((length, until)) => (length, Some(moment(until)?)),
+            None => (word, None),
+        };
+        match Wish::from_key(length)? {
+            Wish::Start(length) => Some(Self { until, length }),
+            Wish::Stop | Wish::Toggle => None,
+        }
+    }
+
+    /// In a window: `On until 18:00`. `now` and `local` are the same moment.
+    pub fn state(self, now: SystemTime, local: LocalTime) -> String {
+        let clock = match (self.length, self.until) {
+            (Length::Until(clock), _) => clock,
+            (_, Some(until)) => {
+                let left = until.duration_since(now).unwrap_or_default();
+                Clock::after(local, left)
+            }
+            (_, None) => return "On until you stop it".into(),
+        };
+        format!("On until {clock}")
     }
 
     pub fn until(self) -> Option<SystemTime> {
@@ -188,12 +225,23 @@ impl Awake {
         let Some(until) = self.until else {
             return "Awake until You Stop It".into();
         };
-        if let Some(clock) = self.clock {
+        if let Length::Until(clock) = self.length {
             return format!("Awake until {clock}");
         }
         let left = until.duration_since(now).unwrap_or_default();
         format!("Awake: {} left", left_text(left))
     }
+}
+
+/// Since 1970.
+pub(super) fn seconds(time: SystemTime) -> u64 {
+    let since = time.duration_since(SystemTime::UNIX_EPOCH);
+    since.map_or(0, |since| since.as_secs())
+}
+
+pub(super) fn moment(seconds: &str) -> Option<SystemTime> {
+    let since = Duration::from_secs(seconds.parse().ok()?);
+    SystemTime::UNIX_EPOCH.checked_add(since)
 }
 
 /// `1 h 5 min`. The last minute counts as one.
@@ -225,6 +273,25 @@ mod tests {
             hour,
             minute,
             second,
+        }
+    }
+
+    #[test]
+    fn windows_say_until_when() {
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+        let local = local(23, 30, 15);
+        for (length, says) in [
+            (Length::Hour, "On until 00:30"),
+            (Length::TwoHours, "On until 01:30"),
+            (Length::Until("18:00".parse().unwrap()), "On until 18:00"),
+            (Length::UntilStopped, "On until you stop it"),
+        ] {
+            let awake = Awake::new(length, now, local);
+            assert_eq!(awake.state(now, local), says);
+            assert_eq!(Awake::from_word(&awake.to_word()), Some(awake));
+        }
+        for wrong in ["", "off", "toggle", "1h@", "1h@x", "3h@5", "@5"] {
+            assert_eq!(Awake::from_word(wrong), None, "{wrong}");
         }
     }
 

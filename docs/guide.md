@@ -21,11 +21,15 @@ tool's page in Settings. The [command line](#command-line) can open all of them.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/home-dark.webp">
-  <img src="images/home-light.webp" width="640" alt="The main window with its areas on the left, and cards to capture, record, copy text, pick a color, draw and measure">
+  <img src="images/home-light.webp" width="640" alt="Home: cards to capture, record, copy text, pick a color, draw and measure, then the last captures, what was copied, Keep Awake, the timer and the load of the computer">
 </picture>
 
 Choose **Open boomrust** in the menu, or start boomrust again. Everything that is turned on can be found here, by area. What looks at
 the screen sends the window away and brings it back afterwards.
+
+**Home** has what you need most often. Click one of the last captures to see what you can do with it, or something that you copied to
+copy it again. Keep Awake and the timer start and stop here, and you see how long they still run. Only what is turned on is here. The
+button at the bottom has the rest.
 
 | Do this | Mac | Windows, Linux |
 | --- | --- | --- |

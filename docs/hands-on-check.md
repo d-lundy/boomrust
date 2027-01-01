@@ -17,10 +17,12 @@ These need a person at the Mac. Do all of it before a release, and the part that
 - [ ] Open boomrust a second time, or choose **Open boomrust** in its menu. The main window opens with Home.
 - [ ] Click **Capture** and press `Esc`. The window is gone while the capture screen is open, and comes back. Do the same and choose **Edit**: it comes back after the editor has closed.
 - [ ] Go through all areas with `Cmd+1` to `Cmd+7`, and then with `Tab` and `Return` alone. VoiceOver says the names of the areas and cards.
+- [ ] On Home, start **Keep awake** for 1 hour and a timer for 5 minutes. The time runs down, and the menu says the same. Stop both there, and start and stop them in the menu: Home follows.
+- [ ] Copy a text, and it appears on Home. Click it, and paste it somewhere.
 - [ ] Save a capture and a recording, and open **Captures**. Both are there with small pictures. Try each button of the card, for a picture and for a video.
 - [ ] Choose **Remove…** and then **Remove from List**: the file is still in its folder. Do it with another one and **Move to Trash** (on Windows **Move to Recycle Bin**): it can be put back from there.
 - [ ] Delete a saved file in Finder or Explorer and go back to boomrust: it has left the list.
-- [ ] Go through the captures with the arrow keys. VoiceOver says the time and the size of each.
+- [ ] Press `Cmd+2` and go through the captures with the arrow keys. VoiceOver says the time and the size of each.
 - [ ] Open **Tools…** in the menu. Turn off Recording: **Record** leaves the menu, and the capture screen has no such button.
 - [ ] Turn off Screenshots too. The menu has only Tools, Settings and Quit. `Ctrl+Shift+X` does nothing in boomrust, and works in other apps.
 - [ ] Turn on only Recording, and give it a shortcut. Press it and drag: the recording starts at once. Press it again: it stops.

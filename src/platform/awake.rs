@@ -57,8 +57,12 @@ pub fn start(host: Host, settings: &Settings) {
     }));
 }
 
+pub fn now() -> Option<Awake> {
+    with(|state| state.running.as_ref().map(|running| running.awake)).flatten()
+}
+
 pub fn is_running() -> bool {
-    with(|state| state.running.is_some()) == Some(true)
+    now().is_some()
 }
 
 /// Does what the settings say. While the tool is off, nothing is kept awake.

@@ -95,10 +95,13 @@ fn moment(stem: &str, now: LocalTime) -> Option<String> {
         .map_or((time, None), |(time, more)| (time, Some(more)));
     let [hour, minute, _] = parts(time, '.')?;
     let name = MONTHS.get(month.checked_sub(1)? as usize)?;
-    let is_this_year = year as i32 == now.year;
-    let day = match is_this_year && (month, day) == (now.month.into(), now.day.into()) {
+    let today = (now.year as i64, i64::from(now.month), u32::from(now.day));
+    let month = i64::from(month);
+    // In January, everybody knows which December that was.
+    let months = (today.0 - i64::from(year)) * 12 + today.1 - month;
+    let day = match (i64::from(year), month, day) == today {
         true => "Today".into(),
-        false if is_this_year => format!("{day} {name}"),
+        false if (0..12).contains(&months) => format!("{day} {name}"),
         false => format!("{day} {name} {year}"),
     };
     let more = more.map(|more| format!(" ({more})")).unwrap_or_default();
@@ -171,7 +174,8 @@ mod tests {
             ("boomrust 2027-01-02 at 08.05.59.png", "Today, 08:05"),
             ("boomrust 2027-01-02 at 08.05.59 2.png", "Today, 08:05 (2)"),
             ("boomrust 2027-01-01 at 23.59.00.mp4", "1 Jan, 23:59"),
-            ("boomrust 2026-12-31 at 23.59.00.mp4", "31 Dec 2026, 23:59"),
+            ("boomrust 2026-12-31 at 23.59.00.mp4", "31 Dec, 23:59"),
+            ("boomrust 2026-01-31 at 23.59.00.mp4", "31 Jan 2026, 23:59"),
             (
                 "boomrust 2026-13-31 at 23.59.00.mp4",
                 "boomrust 2026-13-31 at 23.59.00",

@@ -41,7 +41,7 @@ use crate::core::{
     update,
 };
 use crate::platform::{
-    awake, history, library, reader, recent,
+    awake, history, library, reader, recent, running,
     scroll::{self, Scroller},
     snap, timer, updates,
 };
@@ -942,6 +942,7 @@ fn open_window(kind: &'static str) -> Option<WindowLink> {
                 window.send(&ToWindow::Update(updates::stage()));
             }
             if kind == "main" {
+                window.send(&running::now());
                 for source in Source::ALL {
                     if let Some((key, entries)) = history::list(source) {
                         window.send_history(source, key, entries);
@@ -1081,7 +1082,7 @@ fn window_message(id: u32, message: FromWindow) {
                 Some(path) => library::forget(&path),
                 None => library::clear(),
             }
-            app.show_captures();
+            app.tell_main(&ToWindow::Captures);
         }
         FromWindow::PauseShortcut => app.shortcuts.pause(id),
         FromWindow::TryShortcut(purpose, shortcut) => {
@@ -1248,7 +1249,10 @@ fn tell_if_free(text: &str) {
 
 const AWAKE: awake::Host = awake::Host {
     show: |awake| {
-        with_app(|app| app.tray.show_awake(awake));
+        with_app(|app| {
+            app.tray.show_awake(awake);
+            app.tell_main(&running::now());
+        });
     },
     tell: tell_if_free,
     failed: |reason| say("The computer can't be kept awake", reason),
@@ -1256,7 +1260,10 @@ const AWAKE: awake::Host = awake::Host {
 
 const TIMER: timer::Host = timer::Host {
     show: |timer| {
-        with_app(|app| app.tray.show_timer(timer));
+        with_app(|app| {
+            app.tray.show_timer(timer);
+            app.tell_main(&running::now());
+        });
     },
     tell: tell_if_free,
     ring: |message| {
@@ -1959,10 +1966,9 @@ fn tell_always(text: &str) {
 }
 
 impl App {
-    /// The main window reads the list itself.
-    fn show_captures(&self) {
+    fn tell_main(&self, news: &ToWindow) {
         for (window, _) in self.windows.iter().filter(|(_, kind)| *kind == "main") {
-            window.send(&ToWindow::Captures);
+            window.send(news);
         }
     }
 
@@ -1971,7 +1977,7 @@ impl App {
         let _ = system::write_path(&system::last_saved_file(), &path);
         if self.tools.is_some_and(|tools| tools.list_captures) {
             library::add(path.clone());
-            self.show_captures();
+            self.tell_main(&ToWindow::Captures);
         }
         if files::is_video(&path) {
             self.last_video = Some(path.clone());
