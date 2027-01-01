@@ -294,8 +294,10 @@ impl MainWindow {
                 .children(keys.map(|keys| small(keys).flex_none()))
                 .into_any_element();
         }
+        // Two words have to fit next to five other cards.
         card.flex_col()
             .items_start()
+            .px(px(8.0))
             .gap(px(8.0))
             .child(sign)
             .child(

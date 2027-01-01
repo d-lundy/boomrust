@@ -9,8 +9,10 @@ mod home;
 mod shelf;
 mod starts;
 
+use std::{thread::available_parallelism, time::Duration};
+
 use gpui::{
-    Bounds, Context, Div, Entity, FontWeight, Pixels, QuitMode, Role, Window, WindowBounds,
+    Bounds, Context, Div, Entity, FontWeight, Pixels, QuitMode, Role, Task, Window, WindowBounds,
     WindowOptions, div, point, prelude::*, px, size,
 };
 
@@ -29,9 +31,10 @@ use super::{
 };
 use crate::core::{
     history::{Entry, Source},
-    message::{FromWindow, ToWindow},
+    message::{FromWindow, Running, ToWindow},
+    monitor::{Counters, Load},
     request::Request,
-    settings::{Settings, Switch},
+    settings::{Change, Settings, Switch},
     vault::Key,
 };
 
@@ -105,6 +108,8 @@ pub struct Hub {
     area: Area,
     copied: List,
     recent: List,
+    /// Keep Awake and the timer.
+    running: Running,
     shelf: Shelf,
     /// Which captures are shown, and the one that is chosen.
     kind: Kind,
@@ -123,6 +128,7 @@ impl Hub {
             area: Area::default(),
             copied: None,
             recent: None,
+            running: Running::default(),
             shelf: Shelf::default(),
             kind: Kind::default(),
             chosen: None,
@@ -140,6 +146,7 @@ impl Hub {
                 self.read_files(cx);
             }
             News::Message(ToWindow::Captures) => self.read_files(cx),
+            News::Message(ToWindow::Running(running)) => self.running = running,
             News::Message(ToWindow::HistoryRefused(reason)) => self.problem = Some(reason),
             News::Message(_) => return,
         }
@@ -177,6 +184,13 @@ pub struct MainWindow {
     hub: Entity<Hub>,
     page: Page,
     grid: Grid,
+    /// Ticks as long as something is shown that changes by itself.
+    clock: Option<Task<()>>,
+    counters: Option<Counters>,
+    /// `None` before the second look.
+    load: Option<Load>,
+    /// What happened to an entry of the clipboard.
+    copied: Option<(u64, Result<(), String>)>,
 }
 
 impl MainWindow {
@@ -194,6 +208,10 @@ impl MainWindow {
             hub,
             page: Page::new(window, cx),
             grid: Grid::new(cx),
+            clock: None,
+            counters: None,
+            load: None,
+            copied: None,
         }
     }
 
@@ -204,6 +222,61 @@ impl MainWindow {
         });
         if is_new {
             self.page.to_top();
+            self.copied = None;
+        }
+    }
+
+    /// Saves a setting. The menu bar process does what it says.
+    fn save(&self, change: &Change, cx: &mut Context<Self>) {
+        self.hub.update(cx, |hub, cx| {
+            let saved = hub.outside.settings_file().save(change);
+            hub.read_settings();
+            match saved {
+                Ok(()) => hub.outside.send(FromWindow::SettingsChanged),
+                Err(reason) => hub.problem = Some(reason),
+            }
+            hub.read_files(cx);
+            cx.notify();
+        });
+    }
+
+    /// Begins or ends the clock, which also looks at what the computer does if `looks`.
+    fn follow_clock(&mut self, is_needed: bool, looks: bool, cx: &mut Context<Self>) {
+        if !looks {
+            self.counters = None;
+            self.load = None;
+        }
+        if !is_needed {
+            self.clock = None;
+        } else if self.clock.is_none() {
+            self.clock = Some(cx.spawn(async move |this, cx| {
+                for tick in 0_u32.. {
+                    let counters = this.update(cx, |this, cx| {
+                        cx.notify();
+                        let hub = this.hub.read(cx);
+                        let looks = hub.settings.is_on(Switch::SystemMonitor);
+                        // The second look comes soon, because only two together say something.
+                        let is_time = tick == 0 || tick % 2 == 1;
+                        (looks && is_time).then(|| hub.outside.counters())
+                    });
+                    let Ok(counters) = counters else {
+                        return;
+                    };
+                    if let Some(look) = counters {
+                        let look = cx.background_executor().spawn(async move { look() });
+                        let look = look.await.ok();
+                        let _ = this.update(cx, |this, cx| {
+                            let cores = available_parallelism().map_or(1, usize::from);
+                            if let (Some(old), Some(new)) = (&this.counters, &look) {
+                                this.load = Some(Load::between(old, new, cores));
+                            }
+                            this.counters = look;
+                            cx.notify();
+                        });
+                    }
+                    cx.background_executor().timer(Duration::from_secs(1)).await;
+                }
+            }));
         }
     }
 
@@ -303,6 +376,9 @@ impl Render for MainWindow {
         });
         let search = can_search.then(|| Self::search(colors, cx).into_any_element());
         let side = Some(self.side(colors, cx));
+        if area != Area::Home {
+            self.follow_clock(false, false, cx);
+        }
         let title = Title(area.name(), search);
         let page = if area == Area::Captures {
             let content = self.captures(colors, window, cx);

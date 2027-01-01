@@ -50,7 +50,10 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 
 - Opening boomrust again, its Dock icon or **Open boomrust** in the menu shows one window with seven areas: Home, Captures, Colors,
   Clipboard, Files, Windows and System. Settings is at the bottom, and the search at the top.
-- Home starts what people need most often. Each area has what belongs to it. An area disappears when none of its tools is on.
+- Home starts what people need most often. Below that are the last four captures, the last five copies, Keep Awake and the timer with
+  their choices and what is left, and how busy the processor and the memory are. Each part is there only while its tool is on.
+- Without the clipboard history, Home says what it would do and offers to turn it on.
+- boomrust looks at the computer's load only while it is on the screen. Each area has what belongs to it. An area disappears when none of its tools is on.
 - For something that looks at the screen, the window goes away, and comes back when that is over. Shortcuts never open it.
 - It is one process, which ends when the window closes.
 - **Captures** shows the pictures and videos that boomrust saved, and the recent ones if they are kept, the newest first. All, only

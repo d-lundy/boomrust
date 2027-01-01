@@ -9,10 +9,12 @@ use std::{
 };
 
 use super::{
+    awake::Awake,
     history::{self, Entry, Source},
     picture::{Picture, byte_size},
     request::Request,
     shortcut::{Purpose, Shortcut},
+    timer::Timer,
     update::{Stage, Wish},
     vault::Key,
 };
@@ -118,8 +120,40 @@ pub enum ToWindow {
     Resume,
     /// The list of saved files is another one now.
     Captures,
+    /// Keep Awake or the timer has started or ended.
+    Running(Running),
     /// Why something could not be done with an entry.
     HistoryRefused(String),
+}
+
+/// What runs in the menu bar process until its time is over.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Running {
+    pub awake: Option<Awake>,
+    pub timer: Option<Timer>,
+}
+
+impl Running {
+    fn to_words(self) -> String {
+        let none = || "-".into();
+        let awake = self.awake.map_or_else(none, Awake::to_word);
+        let timer = self.timer.map_or_else(none, Timer::to_word);
+        format!("{awake} {timer}")
+    }
+
+    fn from_words(words: &str) -> Option<Self> {
+        let (awake, timer) = split(words);
+        Some(Self {
+            awake: match awake {
+                "-" => None,
+                word => Some(Awake::from_word(word)?),
+            },
+            timer: match timer {
+                "-" => None,
+                word => Some(Timer::from_word(word)?),
+            },
+        })
+    }
 }
 
 const LONGEST_LINE: u64 = 16 * 1024;
@@ -227,6 +261,7 @@ impl ToWindow {
             Self::History(source) => format!("history {}", source.window()),
             Self::Close => "close".into(),
             Self::Captures => "captures".into(),
+            Self::Running(running) => format!("running {}", running.to_words()),
             Self::Rest => "rest".into(),
             Self::Resume => "resume".into(),
             Self::HistoryRefused(reason) => format!("history-refused {}", escape(reason)),
@@ -254,6 +289,7 @@ impl ToWindow {
             ("history", source) => Self::History(Source::of_window(source)?),
             ("close", "") => Self::Close,
             ("captures", "") => Self::Captures,
+            ("running", words) => Self::Running(Running::from_words(words)?),
             ("rest", "") => Self::Rest,
             ("resume", "") => Self::Resume,
             ("history-refused", reason) => Self::HistoryRefused(unescape(reason)),
@@ -410,6 +446,11 @@ mod tests {
             ToWindow::History(Source::Recent),
             ToWindow::Close,
             ToWindow::Captures,
+            ToWindow::Running(Running::default()),
+            ToWindow::Running(Running {
+                awake: Awake::from_word("18:00@1767225600"),
+                timer: Timer::from_word("1m30s@1767225601"),
+            }),
             ToWindow::Rest,
             ToWindow::Resume,
             ToWindow::HistoryRefused("No\nroom.".into()),

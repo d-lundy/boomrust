@@ -184,34 +184,13 @@ impl HistoryWindow {
     /// Puts it on the clipboard, and closes the window.
     fn copy(&mut self, id: u64, is_plain: bool, window: &mut Window, cx: &mut Context<Self>) {
         let entry = self.all().iter().find(|entry| entry.id == id);
-        let done = match entry.map(|entry| &entry.content) {
-            Some(Content::Text(text, look)) => {
-                let cleans = || self.outside.settings_file().load().settings.clean_links;
-                match link::cleaned(text).filter(|_| cleans()) {
-                    // The formatting would still have the whole link.
-                    Some(link) => self.outside.copy_text(&link),
-                    None => {
-                        let look = look.as_ref().filter(|_| !is_plain);
-                        self.outside.copy_with_look(text, look)
-                    }
-                }
-            }
-            Some(Content::Picture(_)) => {
-                let picture = self
-                    .key
-                    .as_ref()
-                    .and_then(|key| self.outside.kept_picture(self.source, key, id));
-                let gone = || super::GONE.to_string();
-                picture
-                    .ok_or_else(gone)
-                    .and_then(|picture| self.outside.copy_picture(&picture))
-            }
-            None => return,
+        let (Some(entry), Some(key)) = (entry, &self.key) else {
+            return;
         };
-        match done {
+        match copy(&self.outside, self.source, key, entry, is_plain) {
             Ok(()) => window.remove_window(),
             Err(reason) => {
-                self.problem = Some(format!("This could not be copied. {reason}"));
+                self.problem = Some(reason);
                 cx.notify();
             }
         }
@@ -381,9 +360,7 @@ impl HistoryWindow {
                 .overflow_hidden()
                 .bg(colors.control)
                 .child(controls::image(preview.clone(), ObjectFit::Contain)),
-            (Content::Picture(_), _) => sign(icons::IMAGE),
-            (Content::Text(text, _), _) if history::is_link(text) => sign(icons::LINK),
-            (Content::Text(..), _) => sign(icons::TEXT),
+            _ => sign(self::sign(entry)),
         };
         let title = title(entry);
         let ago = history::ago(self.outside.now().saturating_sub(entry.time));
@@ -608,8 +585,42 @@ impl HistoryWindow {
     }
 }
 
+/// Puts it on the clipboard again.
+pub(super) fn copy(
+    outside: &Shared,
+    source: Source,
+    key: &Key,
+    entry: &Entry,
+    is_plain: bool,
+) -> Result<(), String> {
+    let done = match &entry.content {
+        Content::Text(text, look) => {
+            let cleans = || outside.settings_file().load().settings.clean_links;
+            match link::cleaned(text).filter(|_| cleans()) {
+                // The formatting would still have the whole link.
+                Some(link) => outside.copy_text(&link),
+                None => outside.copy_with_look(text, look.as_ref().filter(|_| !is_plain)),
+            }
+        }
+        Content::Picture(_) => outside
+            .kept_picture(source, key, entry.id)
+            .ok_or_else(|| super::GONE.to_string())
+            .and_then(|picture| outside.copy_picture(&picture)),
+    };
+    done.map_err(|reason| format!("This could not be copied. {reason}"))
+}
+
+/// Shows what kind of thing it is.
+pub(super) fn sign(entry: &Entry) -> &'static str {
+    match &entry.content {
+        Content::Picture(_) => icons::IMAGE,
+        Content::Text(text, _) if history::is_link(text) => icons::LINK,
+        Content::Text(..) => icons::TEXT,
+    }
+}
+
 /// The first line of the row, and what screen readers say.
-fn title(entry: &Entry) -> SharedString {
+pub(super) fn title(entry: &Entry) -> SharedString {
     match &entry.content {
         Content::Text(text, _) => history::line(text, LONGEST_LINE).into(),
         Content::Picture(kept) => format!("Picture, {} x {}", kept.width, kept.height).into(),

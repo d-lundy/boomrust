@@ -10,7 +10,7 @@ use gpui::{
 };
 
 use super::{
-    Hub, MainWindow, SIDE,
+    Area, Hub, MainWindow, SIDE,
     shelf::{Facts, Item, Place},
 };
 use crate::{
@@ -174,7 +174,7 @@ impl MainWindow {
         self.chosen(&self.shown(cx), cx)
     }
 
-    pub(super) fn choose(&mut self, item: Item, cx: &mut Context<Self>) {
+    fn choose(&mut self, item: Item, cx: &mut Context<Self>) {
         self.hub.update(cx, |hub, cx| {
             hub.chosen = Some(item);
             cx.notify();
@@ -365,16 +365,11 @@ impl MainWindow {
         .detach();
     }
 
-    fn turn_on_list(&mut self, cx: &mut Context<Self>) {
-        self.hub.update(cx, |hub, cx| {
-            let on = Change::Switch(Switch::ListCaptures, true);
-            match hub.outside.settings_file().save(&on) {
-                Ok(()) => hub.outside.send(FromWindow::SettingsChanged),
-                Err(reason) => hub.problem = Some(reason),
-            }
-            hub.read_settings();
-            hub.read_files(cx);
-        });
+    /// The card shows this one.
+    pub(super) fn show_capture(&mut self, item: Item, cx: &mut Context<Self>) {
+        self.hub.update(cx, |hub, _| hub.kind = Kind::All);
+        self.choose(item, cx);
+        self.go_to(Area::Captures, cx);
     }
 
     /// The choices on the left, and how to make a new one on the right.
@@ -721,7 +716,9 @@ impl MainWindow {
         let start = match turns_on {
             true => main_button("first", "Turn It On", colors)
                 .px(px(16.0))
-                .on_click(cx.listener(|this, _, _, cx| this.turn_on_list(cx)))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.save(&Change::Switch(Switch::ListCaptures, true), cx);
+                }))
                 .into_any_element(),
             false => Self::new_ones(settings, colors, cx).into_any_element(),
         };
