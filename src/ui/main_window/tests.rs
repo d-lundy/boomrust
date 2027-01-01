@@ -62,9 +62,8 @@ fn every_area_can_be_opened_and_used(cx: &mut TestAppContext) {
         hub.read_with(cx, |hub, _| assert_eq!(hub.area, area));
         check_controls(cx, 9);
     }
-    click(cx, "Search or calculate");
     click(cx, "Settings");
-    let now = [Request::Search, Request::Settings].map(FromWindow::Now);
+    let now = [FromWindow::Now(Request::Settings)];
     assert_eq!(*outside.sent.borrow(), now);
     assert_eq!(cx.windows().len(), 1);
 }
@@ -1481,6 +1480,100 @@ mod files {
             },
         );
         cx.run_until_parked();
+        assert!(cx.windows().is_empty());
+    }
+}
+
+mod searching {
+    use super::*;
+    use crate::core::timer;
+
+    const OPEN: &str = if cfg!(target_os = "macos") {
+        "cmd-k"
+    } else {
+        "ctrl-k"
+    };
+
+    fn is_open(cx: &mut VisualTestContext) -> bool {
+        cx.debug_bounds("search-card").is_some()
+    }
+
+    #[gpui::test]
+    fn it_lies_over_the_page(cx: &mut TestAppContext) {
+        let (hub, outside, cx) = open(&[Switch::SystemMonitor], cx);
+        click(cx, "Search or calculate");
+        assert!(is_open(cx));
+        cx.simulate_resize(size(px(LEAST.0), px(LEAST.1)));
+        cx.run_until_parked();
+        let card = cx.debug_bounds("search-card").unwrap();
+        assert!(card.bottom() < px(LEAST.1) && card.left() > px(0.0));
+        // A click on it does nothing, and one next to it closes it.
+        let low = gpui::point(card.center().x, card.bottom() - px(8.0));
+        cx.simulate_click(low, Modifiers::none());
+        cx.run_until_parked();
+        assert!(is_open(cx));
+        cx.simulate_click(gpui::point(px(4.0), px(LEAST.1 - 4.0)), Modifiers::none());
+        cx.run_until_parked();
+        assert!(!is_open(cx));
+        keys(cx, OPEN);
+        keys(cx, "escape");
+        assert!(!is_open(cx));
+        assert_eq!(cx.windows().len(), 1);
+        // What has a page opens there.
+        keys(cx, OPEN);
+        cx.simulate_input("cpu");
+        keys(cx, "enter");
+        assert!(!is_open(cx));
+        hub.read_with(cx, |hub, _| assert_eq!(hub.area, Area::System));
+        assert!(outside.sent.borrow().is_empty());
+    }
+
+    #[gpui::test]
+    fn results_are_copied_and_it_stays(cx: &mut TestAppContext) {
+        let (_, outside, cx) = open(&[], cx);
+        keys(cx, OPEN);
+        cx.simulate_input("24*7");
+        keys(cx, "enter");
+        assert_eq!(*outside.copied_text.borrow(), ["168"]);
+        assert!(is_open(cx) && sees(cx, "Copied 168"));
+        // Tab stays in the field, because all others are behind it.
+        keys(cx, "tab");
+        cx.simulate_input("+1");
+        keys(cx, "enter");
+        assert_eq!(*outside.copied_text.borrow(), ["168", "169"]);
+    }
+
+    #[gpui::test]
+    fn a_timer_starts_and_stops_from_here(cx: &mut TestAppContext) {
+        let (hub, outside, cx) = open(&[Switch::Timer, Switch::ColorPicker], cx);
+        click(cx, "Colors");
+        keys(cx, OPEN);
+        cx.simulate_input("timer 10 min");
+        keys(cx, "enter");
+        let start = Request::from_line("timer 10m").unwrap();
+        assert_eq!(outside.sent.take(), [FromWindow::Now(start)]);
+        hub.read_with(cx, |hub, _| assert_eq!(hub.area, Area::Home));
+        let timer = timer::Timer::from_word(&format!("10m@{}", outside.now() + 600));
+        let running = Running {
+            timer,
+            ..Running::default()
+        };
+        keys(cx, OPEN);
+        hear(&hub, News::Message(ToWindow::Running(running)), cx);
+        cx.simulate_input("stop");
+        keys(cx, "enter");
+        let stop = Request::Timer(timer::Wish::Stop);
+        assert_eq!(outside.sent.take(), [FromWindow::Now(stop)]);
+    }
+
+    #[gpui::test]
+    fn what_looks_at_the_screen_gets_it_free(cx: &mut TestAppContext) {
+        let (_, outside, cx) = open(&[], cx);
+        keys(cx, OPEN);
+        cx.simulate_input("screenshot");
+        keys(cx, "enter");
+        let capture = FromWindow::Do(Request::Capture(Then::Choose));
+        assert_eq!(*outside.sent.borrow(), [capture]);
         assert!(cx.windows().is_empty());
     }
 }

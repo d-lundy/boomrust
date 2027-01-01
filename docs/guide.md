@@ -305,19 +305,22 @@ it, and press **Copy**. Then you can paste it. **Make a Password** in the menu o
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/search-dark.webp">
-  <img src="images/search-light.webp" width="420" alt="A search field, and under it tools of boomrust and programs">
+  <img src="images/search-light.webp" width="640" alt="A search over the main window, with what boomrust can do and the keys for it">
 </picture>
+
+In the main window, click **Search or calculate** or press `Cmd+K` (`Ctrl+K` on Windows and Linux), and say what you want to do. Other
+words work too: `screenshot`, `cpu`, `left half`, `timer 10 min`, `password`. `Esc` or a click next to it closes it.
 
 Type the beginning of a name, or the first letters of its words, such as `vsc` for Visual Studio Code. `Return` starts the program.
 It finds the tools of boomrust too, and it calculates and converts units: `(12 + 8) * 3`, `5 km in miles`. What you type is not kept.
 
-It works best with a shortcut, which you set in Settings.
+To have it in any program, turn on Quick Search in Settings and give it a shortcut. A small window opens then, without the main one.
 
 It also calculates with dates, and `Return` copies the result:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/dates-dark.webp">
-  <img src="images/dates-light.webp" width="420" alt="The question days until 24 dec, with the result and the full date">
+  <img src="images/dates-light.webp" width="640" alt="The question days until 24 dec, with the result and the full date">
 </picture>
 
 | Type | To find out |

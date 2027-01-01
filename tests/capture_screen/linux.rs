@@ -1885,8 +1885,8 @@ pub fn main() {
         }
         wait_until("the main window", || has_window(&desktop));
         sleep(Duration::from_secs(3));
-        // Home, Captures, Settings and the first card.
-        for key in [TAB, TAB, TAB, TAB, ENTER] {
+        // The search, Home, Captures, Settings and the first card.
+        for key in [TAB, TAB, TAB, TAB, TAB, ENTER] {
             desktop.keys(&[key]);
         }
     });

@@ -662,18 +662,25 @@ pub fn main_window(program: &str, press: impl Fn(bool)) {
     let window = window
         .args(["--window", "main"])
         .env("BOOMRUST_DATA", folder.path())
-        // Home, Captures, Settings and the first card.
-        .env("BOOMRUST_KEYS", "tab tab tab tab enter")
+        // The search, Home, Captures, Settings and the first card.
+        .env("BOOMRUST_KEYS", "tab tab tab tab tab enter")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped());
     let mut window = Running(window.spawn().unwrap());
     let mut to = window.0.stdin.take().unwrap();
     let said = BufReader::new(window.0.stdout.take().unwrap());
-    let asked = said.lines().map(Result::unwrap);
-    let mut asked = asked.filter(|line| line.starts_with("do "));
+    let (sender, asked) = channel();
+    std::thread::spawn(move || {
+        let lines = said.lines().map_while(Result::ok);
+        for line in lines.filter(|line| line.starts_with("do ")) {
+            let _ = sender.send(line);
+        }
+    });
     for _ in 0..3 {
         press(true);
-        assert_eq!(asked.next().as_deref(), Some("do capture choose"));
+        // Without a limit, a window that asks for nothing would stop the test for hours.
+        let asked = asked.recv_timeout(Duration::from_secs(30));
+        assert_eq!(asked.as_deref(), Ok("do capture choose"));
         std::thread::sleep(Duration::from_millis(500));
         press(false);
         assert!(window.0.try_wait().unwrap().is_none(), "it waits");

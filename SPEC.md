@@ -78,7 +78,7 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 ### Menu bar or taskbar
 
 - One copy runs at a time. Starting boomrust again does not add a second icon.
-- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, measure the screen, copy text, draw on the screen, change copied text, convert pictures, check a file, rename files, make a password, show the open ports, open the quick search, show the text snippets, show the system monitor, show and clear what was copied, start and stop a timer, keep the computer awake, open an image, edit the image on the clipboard, turn common
+- The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, measure the screen, copy text, draw on the screen, change copied text, convert pictures, rename files, make a password, show the open ports, open the quick search, show the text snippets, show the system monitor, show and clear what was copied, start and stop a timer, keep the computer awake, open an image, edit the image on the clipboard, turn common
   options on and off, open Tools and Settings, and quit. What there is only for screenshots is in a menu of its own,
   **Screenshots**. It has only what the tools that are on can do. Its first line opens the main window. It can show the last saved file in Finder or Explorer, also after a restart.
 - On Linux, some desktops have no place for the icon. There, opening boomrust again shows the main window, and the command line
@@ -290,12 +290,16 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Quick search
 
-- It is off at first. The menu, a shortcut of its own or the command line opens its window.
+- In the main window, it is always there: the field at the top or `Ctrl+K` (`Cmd+K` on a Mac) opens it over the page. As a small
+  window for use in any program, it is off at first. The menu, a shortcut of its own or the command line opens that.
+- Before anything is typed, it lists what boomrust can do, with the keys, and the last line has examples of what else to type.
 - It finds the installed programs and the tools of boomrust that are on. It does not find files, because every system already has
   a search for them.
 - What is typed can be the beginning of a name, of its words, their first letters, or a part of it. The better it fits, the
   higher it is. If two fit equally well, a tool of boomrust comes first, and then the alphabet decides.
-- `Return` opens it and closes the window. A tool that takes a picture of the screen starts when the window is gone.
+  The tools are also found by other words for them, such as `screenshot`, `ocr` or `cpu`, and a word such as `left half` finds the
+  places for a window.
+- `Return` opens it and closes the search. In the main window, a copied result stays in view for the next one. A tool that takes a picture of the screen starts when the window is gone.
 - It calculates with `+ - * / ^ %` and brackets, and `Return` copies the result. The decimal sign is a point.
 - It turns one unit into another: `5 km in miles`, `72 f in c`, `3 GB in MB`. It knows length, area, volume, weight, speed, time,
   data, temperature, energy and pressure. There are no currencies, because their rates would come from the internet.
