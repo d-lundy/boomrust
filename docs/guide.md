@@ -17,6 +17,22 @@ tool's page in Settings. The [command line](#command-line) can open all of them.
 | [Snap Windows](#snap-windows) | | [Rename Files](#rename-files) |
 | | | [Password Maker](#password-maker) |
 
+## The main window
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/home-dark.webp">
+  <img src="images/home-light.webp" width="640" alt="The main window with its areas on the left, and cards to capture, record, copy text, pick a color, draw and measure">
+</picture>
+
+Choose **Open boomrust** in the menu, or start boomrust again. Everything that is turned on can be found here, by area. What looks at
+the screen sends the window away and brings it back afterwards.
+
+| Do this | Mac | Windows, Linux |
+| --- | --- | --- |
+| Go to an area | `Cmd+1` to `Cmd+7` | `Ctrl+1` to `Ctrl+7` |
+| Search or calculate | `Cmd+K` | `Ctrl+K` |
+| Settings | `Cmd+,` | `Ctrl+,` |
+
 ## Screenshots
 
 <img src="images/capture-hover.webp" width="640" alt="A highlighted window, the magnifier with a color, and a line with the keys">

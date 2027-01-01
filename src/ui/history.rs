@@ -219,14 +219,15 @@ impl HistoryWindow {
 
     /// Opens a picture in the editor, and closes the window.
     fn edit(&mut self, id: u64, window: &mut Window) {
-        self.outside.send(FromWindow::History(Act::Edit(id)));
+        self.outside
+            .send(FromWindow::History(self.source, Act::Edit(id)));
         window.remove_window();
     }
 
     fn act(&mut self, act: Act, cx: &mut Context<Self>) {
         self.problem = None;
         // The new list comes back from the menu bar.
-        self.outside.send(FromWindow::History(act));
+        self.outside.send(FromWindow::History(self.source, act));
         cx.notify();
     }
 
@@ -911,7 +912,8 @@ mod tests {
             .unwrap();
         assert!(tree.contains("Recent Captures") && tree.contains("Picture, 30 x 20"));
         keys(cx, "cmd-e");
-        let sent = [Act::Remove(6), Act::Edit(6)].map(FromWindow::History);
+        let sent =
+            [Act::Remove(6), Act::Edit(6)].map(|act| FromWindow::History(Source::Recent, act));
         assert_eq!(*outside.sent.borrow(), sent);
         assert!(cx.windows().is_empty());
 
@@ -935,7 +937,7 @@ mod tests {
         press(cx, "space");
         assert_eq!(
             *outside.sent.borrow(),
-            [FromWindow::History(Act::Remove(4))]
+            [FromWindow::History(Source::Recent, Act::Remove(4))]
         );
         view.update(cx, |view, cx| view.show(Key::new().unwrap(), some(&[]), cx));
         cx.run_until_parked();
@@ -977,7 +979,10 @@ mod tests {
             Act::Pin(2),
             Act::Clear,
         ];
-        assert_eq!(asked, right.map(FromWindow::History));
+        assert_eq!(
+            asked,
+            right.map(|act| FromWindow::History(Source::Copied, act))
+        );
         assert!(outside.copied_text.borrow().is_empty());
 
         // The new list keeps the mark, or its place if the entry is gone.

@@ -12,8 +12,11 @@ These need a person at the Mac. Do all of it before a release, and the part that
 - [ ] Choose `Cmd+Shift+4`. boomrust says that macOS uses it itself. Click **Open Keyboard Settings**, then **Keyboard Shortcuts… > Screenshots**, and turn off **Save picture of selected area as a file**. Go back to boomrust: the message is gone.
 - [ ] After an update signed with the same certificate, capture again. macOS does not ask for the permission.
 
-## 2. Tools
+## 2. Main window and tools
 
+- [ ] Open boomrust a second time, or choose **Open boomrust** in its menu. The main window opens with Home.
+- [ ] Click **Capture** and press `Esc`. The window is gone while the capture screen is open, and comes back. Do the same and choose **Edit**: it comes back after the editor has closed.
+- [ ] Go through all areas with `Cmd+1` to `Cmd+7`, and then with `Tab` and `Return` alone. VoiceOver says the names of the areas and cards.
 - [ ] Open **Tools…** in the menu. Turn off Recording: **Record** leaves the menu, and the capture screen has no such button.
 - [ ] Turn off Screenshots too. The menu has only Tools, Settings and Quit. `Ctrl+Shift+X` does nothing in boomrust, and works in other apps.
 - [ ] Turn on only Recording, and give it a shortcut. Press it and drag: the recording starts at once. Press it again: it stops.

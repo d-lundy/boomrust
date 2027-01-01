@@ -110,6 +110,7 @@ pub fn main() {
     );
     board.clearContents();
     super::tools::timer(env!("CARGO_BIN_EXE_boomrust"));
+    super::tools::main_window(env!("CARGO_BIN_EXE_boomrust"));
     super::tools::keep_awake(env!("CARGO_BIN_EXE_boomrust"), |number| {
         let answer = std::process::Command::new("pmset")
             .args(["-g", "assertions"])

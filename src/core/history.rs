@@ -100,7 +100,7 @@ pub enum Source {
 }
 
 impl Source {
-    const ALL: [Self; 2] = [Self::Copied, Self::Recent];
+    pub const ALL: [Self; 2] = [Self::Copied, Self::Recent];
 
     /// The kind of its window.
     pub fn window(self) -> &'static str {

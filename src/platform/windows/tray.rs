@@ -96,6 +96,8 @@ pub enum Command {
     ClosePins,
     /// The settings, with the page of the tools.
     Tools,
+    /// The main window.
+    Home,
     Settings,
     /// Gets the newer version that was found.
     Update,
@@ -411,6 +413,8 @@ impl Request {
                 timer,
                 keep_awake,
             } = self.tools;
+            add(menu, "Open &boomrust", MF_STRING, Command::Home);
+            line();
             // One line for each tool, in the same order as in Settings.
             if change_text {
                 add(menu, "Chan&ge Copied Text", MF_STRING, Command::ChangeText);

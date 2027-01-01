@@ -642,3 +642,38 @@ pub fn timer(program: &str) {
     drop(running);
     println!("ok: only the last timer says that the time is up");
 }
+
+/// The main window goes away for a capture, and the process behind it opens it again afterwards. It
+/// presses its keys itself, in each window that opens.
+pub fn main_window(program: &str) {
+    use std::io::{BufRead, BufReader, Write};
+
+    let folder = tempfile::tempdir().unwrap();
+    let file = SettingsFile::new(folder.path().join("settings.toml"));
+    file.create().unwrap();
+    turn(&file, only(Switch::Screenshots));
+    let mut window = Command::new(program);
+    let window = window
+        .args(["--window", "main"])
+        .env("BOOMRUST_DATA", folder.path())
+        // Home, Captures, Settings and the first card.
+        .env("BOOMRUST_KEYS", "tab tab tab tab enter")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped());
+    let mut window = Running(window.spawn().unwrap());
+    let mut to = window.0.stdin.take().unwrap();
+    let said = BufReader::new(window.0.stdout.take().unwrap());
+    let asked = said.lines().map(Result::unwrap);
+    let mut asked = asked.filter(|line| line.starts_with("do "));
+    for _ in 0..3 {
+        assert_eq!(asked.next().as_deref(), Some("do capture choose"));
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(window.0.try_wait().unwrap().is_none(), "it waits");
+        writeln!(to, "resume").unwrap();
+    }
+    drop(to);
+    wait_until("the window to end", || {
+        window.0.try_wait().unwrap().is_some()
+    });
+    println!("ok: the main window goes away for a capture, and comes back");
+}

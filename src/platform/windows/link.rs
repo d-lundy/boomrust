@@ -15,7 +15,7 @@ use windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
 use super::events::run_soon;
 use crate::core::{
     files,
-    history::Entry,
+    history::{Entry, Source},
     message::{self, FromWindow, History, ToWindow},
     picture::Picture,
     vault::Key,
@@ -27,8 +27,8 @@ pub struct WindowLink {
     pub id: u32,
     input: Arc<Mutex<ChildStdin>>,
     child: Arc<Mutex<Child>>,
-    /// The newest clipboard history, until it is sent.
-    history: Arc<Mutex<Option<History>>>,
+    /// The newest list of each `Source`, until it is sent.
+    history: Arc<Mutex<[Option<History>; 2]>>,
 }
 
 impl WindowLink {
@@ -39,19 +39,23 @@ impl WindowLink {
         }
     }
 
-    /// Sends the clipboard history. If an older one still waits, only this one arrives.
-    pub fn send_history(&self, key: Key, entries: Vec<Entry>) {
+    /// Sends such a list. If an older one still waits, only this one arrives.
+    pub fn send_history(&self, source: Source, key: Key, entries: Vec<Entry>) {
         if let Ok(mut waiting) = self.history.lock() {
-            *waiting = Some((key, entries));
+            waiting[source as usize] = Some((key, entries));
         }
         let (input, history) = (self.input.clone(), self.history.clone());
         thread::spawn(move || {
             let Ok(input) = input.lock() else {
                 return;
             };
-            let newest = history.lock().ok().and_then(|mut waiting| waiting.take());
+            let newest = history
+                .lock()
+                .ok()
+                .and_then(|mut waiting| waiting[source as usize].take());
             if let Some((key, entries)) = newest {
-                let _ = message::write_history(&mut BufWriter::new(&*input), &key, &entries);
+                let _ =
+                    message::write_history(&mut BufWriter::new(&*input), source, &key, &entries);
             }
         });
     }

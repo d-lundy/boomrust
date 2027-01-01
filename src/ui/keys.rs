@@ -61,6 +61,8 @@ actions!(
     EditMarked,
     NewSnippet,
     GoBack,
+    FindAnything,
+    OpenSettings,
 );
 
 #[derive(Clone, Copy, Debug, PartialEq, Action)]
@@ -89,6 +91,11 @@ pub struct Nudge {
     pub resize: bool,
 }
 
+/// Opens an area of the main window, by its place in the list.
+#[derive(Clone, Copy, Debug, PartialEq, Action)]
+#[action(namespace = boomrust, no_json, no_register)]
+pub struct GoTo(pub usize);
+
 /// Moves the text cursor.
 #[derive(Clone, Copy, Debug, PartialEq, Action)]
 #[action(namespace = boomrust, no_json, no_register)]
@@ -103,6 +110,8 @@ const TYPING: Option<&str> = Some("Typing");
 /// The window with what was copied, and its search field.
 pub const HISTORY: &str = "History";
 pub const SEARCH: &str = "Search";
+/// The main window. Its keys work in all its areas.
+pub const MAIN: &str = "Main";
 /// The window that changes copied text. It has a search field, too.
 pub const CHANGE: &str = "Change";
 /// The same with open ports.
@@ -288,6 +297,11 @@ pub fn bind(cx: &mut App) {
 
     // Escape closes the window from everywhere. The others belong to the field, because Return on a
     // button presses that.
+    bindings.push(KeyBinding::new(native("cmd-k"), FindAnything, Some(MAIN)));
+    bindings.push(KeyBinding::new(native("cmd-,"), OpenSettings, Some(MAIN)));
+    for (at, key) in AREA_KEYS.into_iter().enumerate() {
+        bindings.push(KeyBinding::new(native(key), GoTo(at), Some(MAIN)));
+    }
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(HISTORY)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(CHANGE)));
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(PORTS)));
@@ -457,6 +471,11 @@ pub fn symbols(key: &str) -> SharedString {
 }
 
 /// The keys of other windows, for tooltips: what was copied, and drawing.
+/// Those of the areas in the main window, from the top.
+pub const AREA_KEYS: [&str; 7] = [
+    "cmd-1", "cmd-2", "cmd-3", "cmd-4", "cmd-5", "cmd-6", "cmd-7",
+];
+
 const HINTS: [(&str, &str); 6] = [
     (super::draw::CLEAR, "backspace"),
     ("Edit", "cmd-e"),

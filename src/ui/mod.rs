@@ -11,6 +11,7 @@ mod frame;
 mod history;
 pub(crate) mod icons;
 mod keys;
+mod main_window;
 mod monitor;
 mod motion;
 mod outside;
@@ -95,7 +96,7 @@ pub fn run(kind: &str) {
             // The user started boomrust, but the system found only this window. Pass it on. GPUI
             // tells about this only while no window is open.
             platform::delegate::when_opened_again(platform::main_thread(), || {
-                std::thread::spawn(|| platform::requests::send(&Request::Settings));
+                std::thread::spawn(|| platform::requests::send(&Request::Home));
             });
             let outside: Shared = Rc::new(Computer);
             match kind.as_str() {
@@ -116,6 +117,7 @@ pub fn run(kind: &str) {
                     let picture = cx.background_executor().spawn(async { named_file() });
                     edit_when_ready(picture, outside, cx);
                 }
+                "main" => main_window::open(outside, cx),
                 "settings" | "tools" => open_panel(
                     "boomrust Settings",
                     size(px(720.0), px(640.0)),
@@ -140,7 +142,7 @@ pub fn run(kind: &str) {
                     move |window, cx| HistoryWindow::new(outside, source, window, cx),
                     |view, news, cx| match news {
                         News::Message(message) => view.hear(message, cx),
-                        News::History(key, entries) => view.show(key, entries, cx),
+                        News::History(_, key, entries) => view.show(key, entries, cx),
                     },
                 ),
                 "change" => open_panel(
@@ -318,7 +320,7 @@ fn named_file() -> Result<Option<Picture>, String> {
 
 /// Opens the picture that the menu bar process names, from the files of its history.
 fn kept_picture(source: Source) -> Result<Option<Picture>, String> {
-    let Some(News::History(key, entries)) = next_news() else {
+    let Some(News::History(_, key, entries)) = next_news() else {
         return Ok(None);
     };
     let picture = entries
@@ -400,7 +402,7 @@ fn come_to_front(cx: &mut App) {
 /// What the menu bar process sends to a small window.
 enum News {
     Message(ToWindow),
-    History(Key, Vec<Entry>),
+    History(Source, Key, Vec<Entry>),
 }
 
 /// Waits for it. `None` at the end.
@@ -409,9 +411,9 @@ fn next_news() -> Option<News> {
     loop {
         let line = message::read_line(&mut input)?;
         match ToWindow::from_line(&line) {
-            Some(ToWindow::History) => {
+            Some(ToWindow::History(source)) => {
                 let (key, entries) = message::read_history(&mut input)?;
-                return Some(News::History(key, entries));
+                return Some(News::History(source, key, entries));
             }
             Some(message) => return Some(News::Message(message)),
             // From another version, perhaps.

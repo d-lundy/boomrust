@@ -44,6 +44,8 @@ pub enum Request {
     Snap(Place),
     /// Show the last captures.
     Recent,
+    /// Show the main window.
+    Home,
     Settings,
     /// Edit the picture on the clipboard. On Linux, not every desktop has a place for the icon and
     /// its menu, so the rest of the menu can be reached like this too.
@@ -57,7 +59,7 @@ pub enum Request {
 pub const HELP: &str = "\
 boomrust, a small toolbox
 
-boomrust                     start it, or show Settings if it runs
+boomrust                     start it, or show its window if it runs
 boomrust PICTURE             edit a PNG, JPEG or WebP picture
 boomrust capture             capture a part of the screen
 boomrust capture --copy      ... and copy it at once
@@ -95,7 +97,7 @@ boomrust --help              print this
 pub const HELP: &str = "\
 boomrust, a small toolbox
 
-boomrust                     start it, or show Settings if it runs
+boomrust                     start it, or show its window if it runs
 boomrust PICTURE             edit a PNG, JPEG or WebP picture
 boomrust capture             capture a part of the screen
 boomrust capture --copy      ... and copy it at once
@@ -224,7 +226,7 @@ impl Request {
             Self::Monitor => Some(Switch::SystemMonitor),
             Self::Draw => Some(Switch::DrawOnScreen),
             Self::Snap(_) => Some(Switch::SnapWindows),
-            Self::Settings => None,
+            Self::Home | Self::Settings => None,
             #[cfg(target_os = "linux")]
             Self::Quit => None,
         }
@@ -256,6 +258,7 @@ impl Request {
             Self::Draw => "draw".into(),
             Self::Snap(place) => format!("snap {}", place.key()),
             Self::Recent => "recent".into(),
+            Self::Home => "home".into(),
             Self::Settings => "settings".into(),
             #[cfg(target_os = "linux")]
             Self::Clipboard => "clipboard".into(),
@@ -286,6 +289,7 @@ impl Request {
             ("draw", "") => Self::Draw,
             ("snap", place) => Self::Snap(Place::from_key(place)?),
             ("recent", "") => Self::Recent,
+            ("home", "") => Self::Home,
             ("settings", "") => Self::Settings,
             #[cfg(target_os = "linux")]
             ("clipboard", "") => Self::Clipboard,

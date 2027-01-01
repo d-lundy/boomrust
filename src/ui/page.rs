@@ -2,12 +2,15 @@
 //! stays at the bottom.
 
 use gpui::{
-    Context, Div, FocusHandle, FontWeight, Pixels, Role, ScrollHandle, Window, div, point,
-    prelude::*, px,
+    AnyElement, Context, Div, FocusHandle, FontWeight, Pixels, Role, ScrollHandle, Window, div,
+    point, prelude::*, px,
 };
 
 use super::{
-    controls::{BAR, Colors, TITLE, keep_focus, root, title_bar, window_buttons, words},
+    controls::{
+        BAR, Colors, TITLE, keep_focus, root, title_bar, window_buttons, window_buttons_width,
+        words,
+    },
     frame,
     keys::CloseWindow,
 };
@@ -18,6 +21,15 @@ const EDGE: f32 = 24.0;
 const TOP: f32 = 4.0;
 /// Space above the row at the bottom.
 const BOTTOM: f32 = 16.0;
+
+/// What is in the title bar: the name, and maybe something at its end.
+pub struct Title(pub &'static str, pub Option<AnyElement>);
+
+impl From<&'static str> for Title {
+    fn from(name: &'static str) -> Self {
+        Self(name, None)
+    }
+}
 
 pub struct Page {
     focus: FocusHandle,
@@ -43,10 +55,11 @@ impl Page {
         }
     }
 
+    /// `title` is its name and maybe something at the end of the title bar.
     #[expect(clippy::too_many_arguments)]
     pub fn show<V>(
         &mut self,
-        title: &'static str,
+        title: impl Into<Title>,
         colors: Colors,
         side: Option<Div>,
         sections: Vec<Div>,
@@ -54,8 +67,6 @@ impl Page {
         window: &mut Window,
         cx: &mut Context<V>,
     ) -> Div {
-        #[cfg(windows)]
-        crate::platform::graphics::tidy_soon();
         self.follow_focus(window, cx);
         self.sections
             .resize_with(sections.len().max(self.sections.len()), || {
@@ -65,7 +76,6 @@ impl Page {
             .into_iter()
             .zip(&self.sections)
             .map(|(section, handle)| section.flex_none().track_focus(handle));
-        let has_side = side.is_some();
         // The row at the bottom has its own space above it.
         self.below = if bottom.is_some() { 0.0 } else { EDGE };
         let is_cut = self.scroll.max_offset().y > px(1.0);
@@ -74,6 +84,50 @@ impl Page {
         } else {
             gpui::transparent_black()
         };
+        let content = div()
+            .id("page")
+            .track_scroll(&self.scroll)
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .px(px(EDGE))
+            .pt(px(TOP))
+            .pb(px(self.below))
+            .children(sections);
+        let bottom = bottom.map(|bottom| {
+            bottom
+                .flex_none()
+                .px(px(EDGE))
+                .pt(px(BOTTOM))
+                .pb(px(EDGE))
+                .border_t_1()
+                .border_color(line)
+        });
+        self.fill(title, colors, side, content, bottom, window, cx)
+    }
+
+    /// The same for content that takes all the room there is, and scrolls itself.
+    #[expect(clippy::too_many_arguments)]
+    pub fn fill<V>(
+        &mut self,
+        title: impl Into<Title>,
+        colors: Colors,
+        side: Option<Div>,
+        content: impl IntoElement,
+        bottom: Option<Div>,
+        window: &mut Window,
+        cx: &mut Context<V>,
+    ) -> Div {
+        #[cfg(windows)]
+        crate::platform::graphics::tidy_soon();
+        let Title(title, end) = title.into();
+        let right = match end {
+            Some(_) => BOTTOM + window_buttons_width(window, cx),
+            None => EDGE,
+        };
+        let has_side = side.is_some();
         let page = root(colors)
             .track_focus(&self.focus)
             .on_action(|_: &CloseWindow, window, _| window.remove_window())
@@ -89,7 +143,9 @@ impl Page {
                     .child(
                         title_bar()
                             .h(px(BAR))
-                            .px(px(EDGE))
+                            .pl(px(EDGE))
+                            .pr(px(right))
+                            .justify_between()
                             .when(!title.is_empty(), |bar| {
                                 bar.child(
                                     words("title", title)
@@ -98,31 +154,11 @@ impl Page {
                                         .text_size(px(TITLE))
                                         .font_weight(FontWeight::SEMIBOLD),
                                 )
-                            }),
+                            })
+                            .children(end),
                     )
-                    .child(
-                        div()
-                            .id("page")
-                            .track_scroll(&self.scroll)
-                            .flex_1()
-                            .min_h_0()
-                            .overflow_y_scroll()
-                            .flex()
-                            .flex_col()
-                            .px(px(EDGE))
-                            .pt(px(TOP))
-                            .pb(px(self.below))
-                            .children(sections),
-                    )
-                    .children(bottom.map(|bottom| {
-                        bottom
-                            .flex_none()
-                            .px(px(EDGE))
-                            .pt(px(BOTTOM))
-                            .pb(px(EDGE))
-                            .border_t_1()
-                            .border_color(line)
-                    })),
+                    .child(content)
+                    .children(bottom),
             )
             .children(window_buttons(colors, window, cx));
         frame::around(page, colors, window)
