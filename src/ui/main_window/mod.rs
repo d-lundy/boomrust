@@ -16,6 +16,7 @@ mod passwords;
 mod places;
 mod running;
 mod searching;
+mod settings;
 mod shelf;
 mod starts;
 mod system;
@@ -30,7 +31,7 @@ use gpui::{
 pub use self::{
     captures::nothing,
     files::Complete,
-    starts::{Start, of_home},
+    starts::{Start, of_home, switches_of},
 };
 use self::{
     captures::{Grid, Kind},
@@ -56,6 +57,7 @@ use super::{
     },
     next_news,
     page::{Page, Title},
+    settings::SettingsPage,
     snippets::SnippetsWindow,
 };
 use crate::core::{
@@ -67,6 +69,7 @@ use crate::core::{
     request::Request,
     settings::{Change, Settings, Switch},
     snap::Place,
+    update::Stage,
     vault::Key,
 };
 
@@ -87,10 +90,12 @@ pub enum Area {
     Files,
     Windows,
     System,
+    /// At the bottom of the list, and not one of those that can be turned off.
+    Settings,
 }
 
 impl Area {
-    const ALL: [Self; AREA_KEYS.len()] = [
+    pub const ALL: [Self; AREA_KEYS.len()] = [
         Self::Home,
         Self::Captures,
         Self::Colors,
@@ -100,7 +105,7 @@ impl Area {
         Self::System,
     ];
 
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Home => "Home",
             Self::Captures => "Captures",
@@ -109,6 +114,7 @@ impl Area {
             Self::Files => "Files",
             Self::Windows => "Windows",
             Self::System => "System",
+            Self::Settings => "Settings",
         }
     }
 
@@ -121,6 +127,7 @@ impl Area {
             Self::Files => icons::FILES,
             Self::Windows => icons::SNAP,
             Self::System => icons::ACTIVITY,
+            Self::Settings => icons::SLIDERS,
         }
     }
 
@@ -158,6 +165,12 @@ pub struct Hub {
     files: Files,
     /// What the window should show next.
     wish: Option<Request>,
+    /// What is known about a newer version.
+    update: Stage,
+    /// What the desktop calls its keys, as it has said it.
+    kept: Vec<ToWindow>,
+    /// What the page Settings has not heard yet.
+    about_shortcuts: Vec<ToWindow>,
     problem: Option<String>,
     /// Why the history did not do what was asked last.
     refused: Option<String>,
@@ -183,6 +196,9 @@ impl Hub {
             snippets: None,
             files: Files::default(),
             wish: None,
+            update: Stage::Quiet,
+            kept: Vec::new(),
+            about_shortcuts: Vec::new(),
             problem: loaded.problem,
             refused: None,
         }
@@ -206,6 +222,28 @@ impl Hub {
             News::Message(ToWindow::Running(running)) => self.running = running,
             News::Message(ToWindow::Show(request)) => self.wish = Some(request),
             News::Message(ToWindow::HistoryRefused(reason)) => self.refused = Some(reason),
+            News::Message(ToWindow::Update(stage)) => {
+                if let Stage::Failed(reason) = &stage
+                    && self.area != Area::Settings
+                {
+                    self.refused = Some(reason.clone());
+                }
+                self.update = stage;
+            }
+            News::Message(news @ ToWindow::ShortcutIs(..)) => {
+                self.kept.push(news.clone());
+                self.about_shortcuts.push(news);
+            }
+            // One has to see it, wherever one is.
+            News::Message(news @ ToWindow::ShortcutFailed(..)) => {
+                self.about_shortcuts.push(news);
+                self.wish = Some(Request::Settings);
+            }
+            News::Message(
+                news @ (ToWindow::ShortcutReady
+                | ToWindow::ShortcutRefused(_)
+                | ToWindow::ShortcutArrived),
+            ) => self.about_shortcuts.push(news),
             News::Message(_) => return,
         }
         cx.notify();
@@ -263,6 +301,8 @@ pub struct MainWindow {
     other: Option<Other>,
     /// The search, while it lies over the page.
     search: Option<Searching>,
+    /// Made when it is opened first.
+    settings: Option<Entity<SettingsPage>>,
     /// The place under the mouse pointer.
     seen_place: Option<Place>,
     moving: Moving,
@@ -278,6 +318,7 @@ impl MainWindow {
             this.follow_wish(window, cx);
             this.find_copies(cx);
             this.tell_search(cx);
+            this.tell_settings(cx);
         })
         .detach();
         // Files can have moved while another program was in front.
@@ -318,6 +359,7 @@ impl MainWindow {
             passwords: Passwords::new(cx),
             other: None,
             search: None,
+            settings: None,
             seen_place: None,
             moving,
             copied_color: None,
@@ -356,6 +398,10 @@ impl MainWindow {
                 self.go_to(Area::Colors, cx);
                 return true;
             }
+            Request::Settings => {
+                self.show_settings(None, window, cx);
+                return true;
+            }
             Request::Places => {
                 self.go_to(Area::Windows, cx);
                 return true;
@@ -390,6 +436,7 @@ impl MainWindow {
             area.is_shown(&hub.settings) && std::mem::replace(&mut hub.area, area) != area
         });
         if is_new {
+            self.leave_settings(cx);
             self.page.to_top();
             self.copied = None;
             self.copied_color = None;
@@ -488,8 +535,10 @@ impl MainWindow {
                 .justify_start()
                 .font_weight(FontWeight::MEDIUM)
                 .child(icons::icon(shape, color))
-                .child(name)
+                .child(div().flex_1().child(name))
         };
+        let needs_help = self.settings_need_help(cx);
+        let has_update = matches!(hub.update, Stage::Found(..));
         let areas = Area::ALL.into_iter().filter(|one| one.is_shown(&settings));
         let areas = areas.map(|area| {
             let is_open = area == open;
@@ -521,8 +570,20 @@ impl MainWindow {
             )
             .child(
                 div().p(px(8.0)).child(
-                    item("Settings", icons::SLIDERS, false)
+                    item("Settings", icons::SLIDERS, open == Area::Settings)
                         .role(Role::Button)
+                        .when(has_update, |item| {
+                            item.aria_description("There is a newer version")
+                        })
+                        .when(needs_help, |item| item.aria_description("Needs your help"))
+                        .when(needs_help || has_update, |item| {
+                            let color = if needs_help {
+                                colors.error
+                            } else {
+                                colors.focus
+                            };
+                            item.child(div().size(px(8.0)).rounded_full().bg(color))
+                        })
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.open(&Request::Settings, window, cx);
                         })),
@@ -561,7 +622,9 @@ impl Render for MainWindow {
         let area = hub.area;
         // The history says it next to what was clicked.
         let refused = hub.refused.as_ref().filter(|_| area != Area::Clipboard);
-        let problem = hub.problem.as_ref().or(refused).cloned();
+        // Settings say it themselves.
+        let problem = hub.problem.as_ref().filter(|_| area != Area::Settings);
+        let problem = problem.or(refused).cloned();
         let problem = problem.map(|problem| {
             let problem = message("problem", problem, Urgency::AtOnce).text_color(colors.error);
             div().pb(px(12.0)).child(problem)
@@ -579,6 +642,7 @@ impl Render for MainWindow {
                 Area::Files => self.files(colors, cx).into_any_element(),
                 Area::Windows => self.places(colors, cx).into_any_element(),
                 Area::Clipboard => self.clipboard(colors, window, cx).into_any_element(),
+                Area::Settings => self.settings(window, cx).into_any_element(),
                 _ => self.captures(colors, window, cx).into_any_element(),
             };
             let problem = problem.map(|problem| problem.px(px(24.0)));

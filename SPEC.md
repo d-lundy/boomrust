@@ -65,12 +65,17 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 
 ### Tools
 
-- Settings opens with the page **Tools**, which has a switch for each tool and shows its shortcut. If a shortcut can't work,
-  Settings opens with that. The first window has the same switches.
+- Settings is a page of the main window with four pages of its own: Areas, Shortcuts, Captures and General. If a shortcut can't work,
+  it opens with Shortcuts.
+- Areas has one switch for each area, which turns everything in it on and off. Only what needs its own has one below: remembering
+  what is copied, because that listens. A permission that is missing is asked for there too.
+- People who chose single tools before keep them. The area then says what of it is still off, and offers to turn that on.
+- Shortcuts has everything that can have keys, by area. A click on the keys changes them, and the next step is said right below.
+- What few people need is behind **More**.
 - All tools are equal: lists show them by name, and the menu has one line for each, in the same order.
   Screenshots and Recording are on at first.
 - A switch works at once. The settings of a tool stay while it is off.
-- Off means off: the tool has no entry in the menu, no shortcut and no page in Settings, asks for no permission, and nothing
+- Off means off: the tool has no entry in the menu, no shortcut and no place in the main window, asks for no permission, and nothing
   of it runs. If all are off, boomrust listens for no keys.
 - Each works without the others. Without Recording, the capture screen has no **Record**. Without Screenshots, it only records.
 - If a command asks for a tool that is off, boomrust says so and where to turn it on.
@@ -84,7 +89,7 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 - A right click opens the menu. While something is recorded, captured or drawn, every click does, because the panel would be in the
   picture. VoiceOver opens the menu too. On Linux, the icon has only the menu.
 - The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, measure the screen, copy text, draw on the screen, change copied text, convert pictures, rename files, make a password, show the open ports, open the quick search, show the text snippets, show the system monitor, show and clear what was copied, start and stop a timer, keep the computer awake, open an image, edit the image on the clipboard, turn common
-  options on and off, open Tools and Settings, and quit. What there is only for screenshots is in a menu of its own,
+  options on and off, open Settings, and quit. What there is only for screenshots is in a menu of its own,
   **Screenshots**. It has only what the tools that are on can do. Its first line opens the main window. It can show the last saved file in Finder or Explorer, also after a restart.
 - On Linux, some desktops have no place for the icon. There, opening boomrust again shows the main window, and the command line
   does everything else.
@@ -350,7 +355,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Scrolling capture
 
-- **Scrolling capture**, in Settings under Screenshots, is off at first. With it, the capture screen has a button **Scroll**.
+- **Scrolling capture**, in Settings under Captures, is off at first. With it, the capture screen has a button **Scroll**.
 - The user scrolls down in the selected area, and boomrust puts what it sees together into one picture. Bars that stay at
   the top or the bottom are in it once. Scrolling up again changes nothing.
 - A hint next to the area says what to do. If the user scrolls too fast, it says so, and going back a little is enough.
@@ -359,7 +364,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Recent captures
 
-- **Keep recent captures**, in Settings under Screenshots, is off at first. With it, boomrust keeps the last 20 captures that
+- **Keep recent captures**, in Settings under Captures, is off at first. With it, boomrust keeps the last 20 captures that
   were copied, saved, pinned or edited, and at most 200 MB of them. The menu and `boomrust recent` show them.
 - It keeps what was captured, not what the editor made of it. The same capture is there only once.
 - `Return` copies one, and `Cmd+E` opens it in the editor. One or all can be removed.
@@ -410,7 +415,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 - It is off at first. The menu offers 1 hour, 2 hours, until a time of day and until the user stops it. It has no
   shortcut.
-- The time of day is 18:00 at first, and Settings changes it in steps of half an hour. The command line takes any time, also as
+- The time of day is 18:00 at first, and the card of Keep Awake changes it in steps of half an hour. The command line takes any time, also as
   `6pm`. If it is over for today, it counts for tomorrow, and boomrust says so. In a night when the clocks change, it can be an
   hour off.
 - While it runs, the icon has a dot, and the menu shows the time that is left whenever it is opened. No clock runs for that.

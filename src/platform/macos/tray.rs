@@ -79,8 +79,6 @@ pub enum Command {
     ShowLastSaved,
     /// Takes all pinned pictures away.
     ClosePins,
-    /// The settings, with the page of the tools.
-    Tools,
     /// The main window.
     Home,
     Settings,
@@ -137,7 +135,6 @@ pub struct Tray {
     more: Submenu,
     switches: [CheckMenuItem; 5],
     home: MenuItem,
-    tools: MenuItem,
     settings: MenuItem,
     quit: MenuItem,
     menu: Menu,
@@ -231,7 +228,6 @@ impl Tray {
             (item("Until I Stop It"), Length::UntilStopped),
         ];
         let home = item("Open boomrust");
-        let tools = item("Tools…");
         let settings = item("Settings…");
         let quit = item("Quit boomrust");
         let update = item("");
@@ -265,7 +261,6 @@ impl Tray {
             (last_saved.id().clone(), Command::ShowLastSaved),
             (close_pins.id().clone(), Command::ClosePins),
             (home.id().clone(), Command::Home),
-            (tools.id().clone(), Command::Tools),
             (settings.id().clone(), Command::Settings),
             (update.id().clone(), Command::Update),
             (quit.id().clone(), Command::Quit),
@@ -367,7 +362,6 @@ impl Tray {
             more,
             switches,
             home,
-            tools,
             settings,
             quit,
             menu,
@@ -503,12 +497,7 @@ impl Tray {
                 items.push(item);
             }
         }
-        items.extend([
-            &self.tools as &dyn IsMenuItem,
-            &self.settings,
-            &last,
-            &self.quit,
-        ]);
+        items.extend([&self.settings as &dyn IsMenuItem, &last, &self.quit]);
         // Settings can still be reached by opening boomrust again.
         let _ = self.menu.append_items(&items);
     }

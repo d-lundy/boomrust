@@ -55,8 +55,6 @@ pub enum FromWindow {
     Do(Request),
     /// Start a tool that is not in the way of this window.
     Now(Request),
-    /// Show the settings with the page of the tools.
-    Tools,
     /// Start the recording that was asked about.
     Record,
     Quit,
@@ -115,8 +113,6 @@ pub enum ToWindow {
     Open(PathBuf),
     /// The user wants to see this window again.
     ComeForward,
-    /// The same, with the page of the tools.
-    ShowTools,
     /// The main window shows where this is done.
     Show(Request),
     /// After this line come the key and the list, see `history`.
@@ -219,7 +215,6 @@ impl FromWindow {
             Self::Update(wish) => format!("update {}", wish.key()),
             Self::History(source, act) => format!("history {} {}", source.window(), act.to_words()),
             Self::Do(request) => format!("do {}", request.to_line()),
-            Self::Tools => "tools".into(),
             Self::Record => "record".into(),
             Self::Quit => "quit".into(),
             Self::Forget(None) => "forget".into(),
@@ -250,7 +245,6 @@ impl FromWindow {
                 Self::History(Source::of_window(source)?, Act::from_words(act)?)
             }
             ("do", request) => Self::Do(Request::from_line(request)?),
-            ("tools", "") => Self::Tools,
             ("record", "") => Self::Record,
             ("quit", "") => Self::Quit,
             ("forget", "") => Self::Forget(None),
@@ -275,7 +269,6 @@ impl ToWindow {
             Self::Update(stage) => format!("update {}", escape(&stage.to_line())),
             Self::Open(path) => format!("open {}", escape(&path.to_string_lossy())),
             Self::ComeForward => "come-forward".into(),
-            Self::ShowTools => "show-tools".into(),
             Self::Show(request) => format!("show {}", request.to_line()),
             Self::History(source) => format!("history {}", source.window()),
             Self::Close => "close".into(),
@@ -307,7 +300,6 @@ impl ToWindow {
             ("update", stage) => Self::Update(Stage::from_line(&unescape(stage))?),
             ("open", path) if !path.is_empty() => Self::Open(unescape(path).into()),
             ("come-forward", "") => Self::ComeForward,
-            ("show-tools", "") => Self::ShowTools,
             ("show", request) => Self::Show(Request::from_line(request)?),
             ("history", source) => Self::History(Source::of_window(source)?),
             ("close", "") => Self::Close,
@@ -452,7 +444,6 @@ mod tests {
             FromWindow::History(Source::Copied, Act::Clear),
             FromWindow::Do(Request::Search),
             FromWindow::Now(Request::Home),
-            FromWindow::Tools,
             FromWindow::Record,
             FromWindow::Quit,
             FromWindow::Forget(None),
@@ -469,7 +460,6 @@ mod tests {
             ToWindow::Update(Stage::Failed("one\ntwo".into())),
             ToWindow::ShortcutFailed(Purpose::Record, "Taken.".into()),
             ToWindow::ComeForward,
-            ToWindow::ShowTools,
             ToWindow::Recorded(3601),
             ToWindow::Show(Request::Ports),
             ToWindow::History(Source::Copied),

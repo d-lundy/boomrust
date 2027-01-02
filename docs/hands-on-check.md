@@ -23,11 +23,11 @@ These need a person at the Mac. Do all of it before a release, and the part that
 - [ ] Choose **Remove…** and then **Remove from List**: the file is still in its folder. Do it with another one and **Move to Trash** (on Windows **Move to Recycle Bin**): it can be put back from there.
 - [ ] Delete a saved file in Finder or Explorer and go back to boomrust: it has left the list.
 - [ ] Press `Cmd+2` and go through the captures with the arrow keys. VoiceOver says the time and the size of each.
-- [ ] Open **Tools…** in the menu. Turn off Recording: **Record** leaves the menu, and the capture screen has no such button.
-- [ ] Turn off Screenshots too. The menu has only Tools, Settings and Quit. `Ctrl+Shift+X` does nothing in boomrust, and works in other apps.
-- [ ] Turn on only Recording, and give it a shortcut. Press it and drag, then press `Return`: the recording starts. Press the shortcut again: it stops.
-- [ ] Turn both on again. Everything is as before, also the shortcuts.
-- [ ] Turn on **Keep recent captures** in Settings under Screenshots. Copy one capture, save one, and edit one. Choose **Recent Captures** in the menu: all three are there, the newest first. Edit the oldest, and it is as you captured it. Quit boomrust and open it again: the list is empty.
+- [ ] Open **Settings** in the main window, and turn off **Captures**: it leaves the list on the left, Home and the menu, and `Ctrl+Shift+X` works in other apps. Turn it on again. Everything is as before, also the shortcuts.
+- [ ] Turn off every area. The menu has only boomrust, Settings and Quit.
+- [ ] Go through the four pages of Settings with `Tab` and the arrow keys alone. The page follows to what has the focus. Open **Shortcuts**, press `Return` on the keys of **Record**, choose some, and press them once: it says that they work. Press them in another program and drag, then press `Return`: the recording starts. Press them again: it stops.
+- [ ] Start choosing keys, and click **Home** in the middle of it. All shortcuts work.
+- [ ] Turn on **Keep recent captures** in Settings under Captures. Copy one capture, save one, and edit one. Choose **Recent Captures** in the menu: all three are there, the newest first. Edit the oldest, and it is as you captured it. Quit boomrust and open it again: the list is empty.
 - [ ] Turn on Color Picker, and choose **Pick a Color** in the menu. The screen does not get darker. Click a color whose code you know, for example in the editor, and paste: it is the same code.
 - [ ] Open the main window, choose **Colors** and press **Pick a Color**: the window goes away, and comes back with the color after the click. Press the four **Copy** buttons and paste. Click a shade and one of the last colors: everything on the page is about it. Do the same with `Tab`, the arrow keys and `Return`.
 - [ ] Set it to **RGB**, and give it a shortcut. Pick a color with the arrow keys and Return. Do it on a second display with another scale, too.
@@ -73,7 +73,7 @@ These need a person at the Mac. Do all of it before a release, and the part that
 - [ ] Turn on Timer, and run `boomrust timer 10s`. Then look elsewhere: a sound plays, and a message stays in front. Start one for two minutes, send the computer to sleep, and wake it after four: the message comes at once and says how late it is.
 - [ ] Turn on Keep Awake, and choose **1 Hour** in the menu. The icon gets a dot. Open the menu a few minutes later: the time is right. The computer and the display stay on longer than usual. The system lists boomrust: `pmset -g assertions` on a Mac, `powercfg /requests` as administrator on Windows, the battery menu in KDE, `systemd-inhibit --list` in Sway.
 - [ ] Turn on **Let the display turn off**. The display turns off, and the computer goes on. Choose **Stop**: it sleeps as usual again.
-- [ ] Set the time of day in Settings to the next half hour, and choose it in the menu. The title of the menu says until when, and at that time it is over.
+- [ ] Set the time of day on the card of Keep Awake to the next half hour, and choose it in the menu. The title of the menu says until when, and at that time it is over.
 - [ ] Close a laptop for longer than the time, and open it. Keep Awake is over.
 
 ## 3. Capture
@@ -91,7 +91,7 @@ These need a person at the Mac. Do all of it before a release, and the part that
 - [ ] In Settings, turn on **Include the mouse pointer** and capture. The pointer is in the picture.
 - [ ] Hold `Option` over the sidebar of Finder or Mail and click. Only the sidebar is selected. Scroll first: the part gets larger.
 - [ ] Press **Pin** on a selection. It stays in place above other windows. Drag it, scroll over it, double-click it, right-click it, and close it with its button.
-- [ ] Turn on **Scrolling capture** in Settings under Screenshots. Select a long page in the browser, press **Scroll** and scroll down slowly. Press the shortcut: the editor shows the whole page, no line is missing or there twice, and the hint is not in it.
+- [ ] Turn on **Scrolling capture** in Settings under Captures. Select a long page in the browser, press **Scroll** and scroll down slowly. Press the shortcut: the editor shows the whole page, no line is missing or there twice, and the hint is not in it.
 - [ ] Do it again and scroll very fast. boomrust says so. Scroll back until it stops saying so, and go on slowly: the picture is whole.
 - [ ] Do it with a whole display, so that the hint has no room next to it. It goes away after two seconds.
 - [ ] Pin two pictures and choose **Close Pinned Pictures** in the menu.
@@ -138,16 +138,16 @@ These need a person at the Mac. Do all of it before a release, and the part that
   another side. Start each of the six things. The panel is in no picture. Start and stop **Keep awake** and a timer in it. Click the icon
   again, press `Esc`, and click elsewhere: each closes it. Right click: the menu opens. Use it with `Tab` and `Return` alone. With
   VoiceOver, the icon opens the menu. While a recording runs, a click opens the menu with **Stop Recording**.
-- [ ] Turn something on and off under **Screenshots** in the menu, with Settings open. Both show the same.
+- [ ] Turn something on and off under **Screenshots** in the menu, with Settings open at **Captures**. Both show the same.
 - [ ] In Terminal, run `/Applications/boomrust.app/Contents/MacOS/boomrust capture`, with boomrust running and after quitting it.
-- [ ] Turn on **Show in the Dock**. The icon appears, and a click on it opens Settings.
+- [ ] Turn on **Show in the Dock**. The icon appears, and a click on it opens the main window.
 - [ ] Turn on **Start at login**, log out and in again. The icon is there.
 
 ## 8. Updates
 
 This needs a newer release that is published, so do it with the version before it.
 
-- [ ] Turn on **Check for updates** in Settings, under **General**. A moment later the newer version shows there, and at the top of the menu.
+- [ ] Turn on **Check for updates** in Settings under **General**. A moment later the newer version shows there, and at the top of the menu.
 - [ ] Click **What's New**. The page of the release opens.
 - [ ] Pin a picture, then click **Update**. boomrust gets the update and waits. Close the picture: boomrust restarts by itself and says which version it is.
 - [ ] Capture. macOS does not ask for the permission again, or whether boomrust may change other apps.
@@ -172,7 +172,7 @@ Linux was only tested on virtual desktops so far, so do all the lists above too,
 - [ ] Stop a recording with the shortcut, with the panel's menu, with the desktop's own button, and by opening boomrust again.
 - [ ] Remove `gstreamer1.0-plugins-ugly` and record. boomrust shows the command that installs it.
 - [ ] Say no to each question. boomrust says what is missing and how to change it.
-- [ ] Look for the icon in the panel. Its menu works. Where there is none, opening boomrust again shows Settings.
+- [ ] Look for the icon in the panel. Its menu works. Where there is none, opening boomrust again shows the main window.
 - [ ] Copy, then paste into Firefox and LibreOffice. Paste also after `boomrust quit`.
 - [ ] Save with **Save As…** in the editor. The desktop's own dialog opens.
 - [ ] With two displays at different scales, also 125% or 150%: capture on each. The picture is sharp and in the right place.

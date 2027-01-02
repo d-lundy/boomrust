@@ -166,7 +166,7 @@ impl MainWindow {
 /// The tools of an area. It is there as long as one of them is on.
 pub fn tools_of(area: Area) -> &'static [Switch] {
     match area {
-        Area::Home => &[],
+        Area::Home | Area::Settings => &[],
         Area::Captures => &[Switch::Screenshots, Switch::Recording],
         Area::Colors => &[Switch::ColorPicker],
         Area::Clipboard => &[
@@ -183,5 +183,19 @@ pub fn tools_of(area: Area) -> &'static [Switch] {
             Switch::KeepAwake,
             Switch::Timer,
         ],
+    }
+}
+
+/// What the switch of an area in Settings turns on and off. Some of it has no page, only a card on Home.
+pub fn switches_of(area: Area) -> &'static [Switch] {
+    match area {
+        Area::Captures => &[
+            Switch::Screenshots,
+            Switch::Recording,
+            Switch::CopyText,
+            Switch::DrawOnScreen,
+            Switch::ScreenRuler,
+        ],
+        area => tools_of(area),
     }
 }

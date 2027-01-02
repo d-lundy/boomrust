@@ -92,8 +92,6 @@ pub enum Command {
     ShowLastSaved,
     /// Takes all pinned pictures away.
     ClosePins,
-    /// The settings, with the page of the tools.
-    Tools,
     /// The main window.
     Home,
     Settings,
@@ -581,7 +579,6 @@ impl Request {
             if self.tools.saves() || clipboard_history || color_picker {
                 line();
             }
-            add(menu, "&Tools…", MF_STRING, Command::Tools);
             add(menu, "&Settings…", MF_STRING, Command::Settings);
             line();
             add(menu, "&Quit boomrust", MF_STRING, Command::Quit);

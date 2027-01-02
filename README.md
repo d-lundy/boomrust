@@ -79,9 +79,9 @@
 <td width="50%">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.webp">
-    <img src="docs/images/settings-light.webp" width="420" alt="Settings, with a switch for each tool">
+    <img src="docs/images/settings-light.webp" width="420" alt="Settings, with a switch for each area">
   </picture>
-  <p><b>Only the tools you want.</b> Each has a switch.</p>
+  <p><b>Only what you want.</b> Each area has a switch.</p>
 </td>
 </tr>
 </table>

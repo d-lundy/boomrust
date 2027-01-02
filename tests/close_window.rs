@@ -58,10 +58,10 @@ fn window_of(process: u32) -> Option<HWND> {
     search.found
 }
 
-/// Opens the settings. They stay open as long as the child has its input.
+/// Opens the main window. It stays open as long as the child has its input.
 fn open(data: &std::path::Path) -> (Child, HWND) {
     let child = Command::new(env!("CARGO_BIN_EXE_boomrust"))
-        .args(["--window", "settings"])
+        .args(["--window", "main"])
         .env("BOOMRUST_DATA", data)
         // Without the taskbar process at the other end, the window would close by itself.
         .stdin(Stdio::piped())

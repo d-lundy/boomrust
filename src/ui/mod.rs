@@ -51,7 +51,6 @@ use self::{
     history::HistoryWindow,
     outside::{Computer, Shared},
     quick::QuickSearch,
-    settings::SettingsWindow,
     snippets::SnippetsWindow,
     trim::TrimWindow,
     welcome::Welcome,
@@ -110,17 +109,6 @@ pub fn run(kind: &str) {
                     edit_when_ready(picture, outside, cx);
                 }
                 "main" => main_window::open(outside, cx),
-                "settings" | "tools" => open_panel(
-                    "boomrust Settings",
-                    size(px(720.0), px(640.0)),
-                    cx,
-                    move |window, cx| SettingsWindow::new(outside, kind == "tools", window, cx),
-                    |view, news, cx| {
-                        if let News::Message(message) = news {
-                            view.hear(message, cx);
-                        }
-                    },
-                ),
                 kind if let Some(source) = Source::of_editor(kind) => {
                     let picture = cx
                         .background_executor()
@@ -414,10 +402,7 @@ fn listen(handle: AnyWindowHandle, hear: Hear, cx: &mut App) {
                 cx.update(|cx| cx.quit());
                 return;
             };
-            if matches!(
-                news,
-                News::Message(ToWindow::ComeForward | ToWindow::ShowTools)
-            ) {
+            if matches!(news, News::Message(ToWindow::ComeForward)) {
                 let _ = handle.update(cx, |_, window, cx| {
                     window.activate_window();
                     come_to_front(cx);

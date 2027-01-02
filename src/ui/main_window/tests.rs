@@ -4,7 +4,11 @@ use gpui::{Modifiers, TestAppContext, VisualTestContext};
 
 use super::*;
 use crate::{
-    core::{settings::Change, shortcut::Then},
+    core::{
+        settings::Change,
+        shortcut::{Purpose, Then},
+        update::Version,
+    },
     ui::{
         keys::bind,
         outside::Outside,
@@ -63,9 +67,80 @@ fn every_area_can_be_opened_and_used(cx: &mut TestAppContext) {
         check_controls(cx, 9);
     }
     click(cx, "Settings");
-    let now = [FromWindow::Now(Request::Settings)];
-    assert_eq!(*outside.sent.borrow(), now);
+    hub.read_with(cx, |hub, _| assert_eq!(hub.area, Area::Settings));
+    check_controls(cx, 19);
+    assert!(outside.sent.borrow().is_empty());
     assert_eq!(cx.windows().len(), 1);
+}
+
+#[gpui::test]
+fn settings_and_areas_follow_each_other(cx: &mut TestAppContext) {
+    let (hub, outside, cx) = open(&[], cx);
+    click(cx, "Settings");
+    click(cx, "switch Files");
+    // The new area is there at once.
+    click(cx, "Files");
+    hub.read_with(cx, |hub, _| assert_eq!(hub.area, Area::Files));
+    click(cx, "Settings");
+    click(cx, "switch Files");
+    assert!(cx.debug_bounds("Files").is_none());
+    let changed = [FromWindow::SettingsChanged, FromWindow::SettingsChanged];
+    assert_eq!(*outside.sent.borrow(), changed);
+
+    // What happens elsewhere shows here.
+    let on = Change::Switch(Switch::ColorPicker, true);
+    outside.settings_file().save(&on).unwrap();
+    hear(&hub, News::Message(ToWindow::SettingsChanged), cx);
+    assert!(cx.debug_bounds("Copy colors as").is_some());
+}
+
+#[gpui::test]
+fn going_elsewhere_ends_the_choice_of_keys(cx: &mut TestAppContext) {
+    let (_, outside, cx) = open(&[], cx);
+    click(cx, "Settings");
+    click(cx, "Shortcuts");
+    click(cx, "Change the copy shortcut");
+    click(cx, "Home");
+    // Then ⌘K is for the search again, and not one that boomrust would take.
+    keys(cx, "cmd-k");
+    let sent = [FromWindow::PauseShortcut, FromWindow::ResumeShortcut];
+    assert_eq!(*outside.sent.borrow(), sent);
+}
+
+#[gpui::test]
+fn a_shortcut_that_fails_opens_its_page(cx: &mut TestAppContext) {
+    let (hub, _, cx) = open(&[], cx);
+    let failed = ToWindow::ShortcutFailed(Purpose::Choose, "Taken.".into());
+    hear(&hub, News::Message(failed), cx);
+    hub.read_with(cx, |hub, _| assert_eq!(hub.area, Area::Settings));
+    assert!(cx.debug_bounds("Change the shortcut").is_some());
+}
+
+#[gpui::test]
+fn a_newer_version_is_shown_in_settings(cx: &mut TestAppContext) {
+    let (hub, _, cx) = open(&[], cx);
+    let version = Version::parse("9.9.9").unwrap();
+    let found = ToWindow::Update(Stage::Found(version, true));
+    hear(&hub, News::Message(found), cx);
+    click(cx, "Settings");
+    click(cx, "General");
+    assert!(sees(cx, "boomrust 9.9.9 is available."));
+    // Elsewhere, one has to hear why it did not work.
+    click(cx, "Home");
+    let failed = ToWindow::Update(Stage::Failed("No luck.".into()));
+    hear(&hub, News::Message(failed), cx);
+    assert!(sees(cx, "No luck."));
+}
+
+/// A button that goes away takes the focus with it.
+#[gpui::test]
+fn the_keyboard_works_after_a_button_is_gone(cx: &mut TestAppContext) {
+    let (_, _, cx) = open(&[Switch::ClipboardHistory], cx);
+    click(cx, "Settings");
+    click(cx, "More");
+    click(cx, "Home");
+    keys(cx, "cmd-w");
+    assert!(cx.windows().is_empty());
 }
 
 #[gpui::test]
@@ -438,7 +513,11 @@ mod home {
         cx.run_until_parked();
         assert!(outside.sent.borrow().is_empty());
         click(cx, "Choose Keys in Settings…");
-        assert_eq!(outside.sent.take(), [FromWindow::Now(Request::Settings)]);
+        assert!(sees(
+            cx,
+            "Click the keys to choose others. They work in every program."
+        ));
+        click(cx, "Windows");
         cx.simulate_resize(size(px(LEAST.0), px(LEAST.1)));
         cx.run_until_parked();
         for name in ["Put It Back", "Middle", "Choose Keys in Settings…"] {
@@ -784,10 +863,9 @@ mod system {
         *outside.fails.borrow_mut() = true;
         keys(cx, "enter");
         assert!(sees(cx, "This could not be copied. it is only a test"));
-        // The search of the whole window still opens from here.
-        outside.sent.borrow_mut().clear();
+        // The keys of the whole window still work from here.
         keys(cx, "cmd-,");
-        assert_eq!(*outside.sent.borrow(), [FromWindow::Now(Request::Settings)]);
+        assert!(cx.debug_bounds("Areas of boomrust").is_some());
     }
 
     #[gpui::test]

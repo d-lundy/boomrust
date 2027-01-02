@@ -46,11 +46,18 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 - **While something looks at the screen, the icon opens the menu.** The panel would be in the picture for longer, and **Stop** is what people
   look for then.
 - **Linux keeps its menu.** Its desktops do not say where the icon is.
+- **Settings is a page of the main window** (2027-01-01). As a window of its own with 22 pages, it looked like the app itself, and the
+  area next to it did not change until one went back. Four pages are left, because most of the old ones only said how to start a tool.
+- **One switch for an area, and the file still has one for each part.** So nobody loses what was chosen before, and files that people
+  edit by hand stay valid. Somebody who had only the ruler keeps only that, and sees what else there is now.
+- **Remembering what is copied has its own switch** below its area, because it listens all the time. The rest of the area does nothing by
+  itself.
+- **What a recording should have is asked on its bar,** and is in Settings only behind **More**, for desktops that can't show the bar.
 
 ## Tools
 
 - **boomrust is a small toolbox** (decided on 2026-12-26). Screenshots and Recording were its first two tools. The list shows only tools that exist.
-- **No tool comes first.** Settings opens with all of them, and lists show them by name. Before, Settings opened with
+- **No tool comes first.** Settings opens with all areas, and the menu shows the tools by name. Before, Settings opened with
   Screenshots, the first window began with its keys, and most lines of the menu belonged to it, so boomrust looked like a
   program for screenshots only. Now each tool has one line at the top of the menu, and the rest for screenshots is in a
   menu of its own.
@@ -433,7 +440,7 @@ This says what the desktops allow, from their source code and protocols: xdg-des
 - **KDE 5 counts as a desktop without that portal.** Its portal answers, but keeps no shortcut and only opens System Settings.
 - **boomrust asks for its shortcuts only if the desktop does not have them yet.** KDE 6 up to at least 6.3 opens System
   Settings with every request, so it would do that at every start. GNOME asks again at each start if the user said no.
-- **Every item of the tray menu can be reached without a tray:** opening boomrust again shows Settings, and the command line
+- **Every item of the tray menu can be reached without a tray:** opening boomrust again shows the main window, and the command line
   does the rest.
 - **A capture is a process of its own,** without GPUI. On Wayland, the clipboard belongs to the window that was used last, so
   this process stays until something else is copied. The one in the background only listens, so it stays small.
