@@ -125,6 +125,7 @@ pub const SNIPPETS: &str = "Snippets";
 pub const TEXT_BOX: &str = "Typing TextBox";
 /// Drawing on the screen.
 pub const DRAW: &str = "Draw";
+pub const RECORD: &str = "Record";
 /// The window that trims a video, and one of its two handles.
 pub const TRIM: &str = "Trim";
 pub const HANDLE: &str = "Handle";
@@ -367,6 +368,8 @@ pub fn bind(cx: &mut App) {
     ] {
         bindings.push(KeyBinding::new(key, DrawWith(tool), Some(DRAW)));
     }
+
+    bindings.push(KeyBinding::new("escape", CloseWindow, Some(RECORD)));
 
     bindings.push(KeyBinding::new("escape", CloseWindow, Some(TRIM)));
     bindings.push(KeyBinding::new(native("cmd-s"), Save, Some(TRIM)));

@@ -6,6 +6,8 @@
 //! does not, so there is none. X11 windows get a
 //! shadow there, which reaches into the area.
 
+use std::time::Duration;
+
 use super::{recorder::Order, system, wayland, x11};
 use crate::core::{
     geometry::Area,
@@ -26,6 +28,16 @@ impl RecordingFrame {
             return wayland::Frame::show(order).ok().map(Self::Wayland);
         }
         x11::frame::Frame::show(order).ok().map(Self::X11)
+    }
+
+    /// Shows it until this process ends, for the time before the recorder has its own.
+    pub fn stay(order: Order) {
+        std::thread::spawn(move || {
+            let mut frame = Self::show(&order);
+            while frame.as_mut().is_some_and(Self::is_right) {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        });
     }
 
     /// Does what the desktop asks for. Returns false when the display has changed or is gone, so that

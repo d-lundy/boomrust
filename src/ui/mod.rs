@@ -19,6 +19,7 @@ mod permission_field;
 #[cfg(any(target_os = "linux", test))]
 mod question;
 mod quick;
+mod record_bar;
 mod rename;
 mod scene;
 mod search_field;
@@ -158,7 +159,8 @@ pub fn run(kind: &str) {
                     },
                 ),
                 "draw" => draw::open(cx),
-                "card" => card::open(outside, cx),
+                // All of them stand next to a place on the screen.
+                "card" | "record" | "recording" => card::open(outside, cx),
                 "trim" => open_panel(
                     "Edit Recording",
                     size(px(trim::WIDTH), px(trim::HEIGHT)),

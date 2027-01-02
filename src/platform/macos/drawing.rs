@@ -3,7 +3,7 @@
 use objc2::MainThreadMarker;
 use objc2_app_kit::NSApplication;
 
-use crate::core::card::Near;
+use crate::core::card::Card;
 
 /// Why this can't work here.
 pub fn problem_now() -> Option<&'static str> {
@@ -14,8 +14,13 @@ pub fn problem() -> Option<&'static str> {
     None
 }
 
+/// Whether GPUI takes all displays for one.
+pub fn is_one_display() -> bool {
+    false
+}
+
 /// The card has a shadow of its own. macOS would draw another one around it.
-pub fn settle_card(mtm: MainThreadMarker, _: Near, _: &str) {
+pub fn settle_card(mtm: MainThreadMarker, _: &Card) {
     for window in NSApplication::sharedApplication(mtm).windows() {
         window.setHasShadow(false);
     }

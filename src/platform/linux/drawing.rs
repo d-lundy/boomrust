@@ -2,8 +2,11 @@
 
 use std::{sync::OnceLock, thread::sleep, time::Duration};
 
-use super::{MainThread, system, wayland, x11};
-use crate::core::{card::Near, selection::PointRect};
+use super::{MainThread, recorder::Order, recording_frame::RecordingFrame, system, wayland, x11};
+use crate::core::{
+    card::{Card, What},
+    selection::PointRect,
+};
 
 /// Why this can't work here. GNOME on Wayland has no way to put a window above the others, and without
 /// a compositor X11 shows black where a window should be clear.
@@ -28,21 +31,33 @@ pub fn areas() -> Vec<PointRect> {
     x11::X11::connect().map_or_else(|_| Vec::new(), |x11| x11.free_areas())
 }
 
-/// Puts the card next to what was copied. For X11, GPUI knows only one large display.
-pub fn settle_card(_: MainThread, near: Near, _: &str) {
+/// Whether GPUI takes all displays for one.
+pub fn is_one_display() -> bool {
+    !system::has_wayland()
+}
+
+/// Puts the card next to what it is about. Before a recording, there is the same frame as while it runs.
+pub fn settle_card(_: MainThread, card: &Card) {
+    if let What::Ask(line) = &card.what
+        && let Some(order) = Order::from_line(line)
+    {
+        RecordingFrame::stay(order);
+    }
     if system::has_wayland() {
         return;
     }
     let Ok(x11) = x11::X11::connect() else {
         return;
     };
-    let free = (near.screen.width, near.screen.height);
+    let screen = card.near.screen;
     for _ in 0..50 {
-        let is_done = x11.move_newest(|size| {
-            let (left, top) = near.place(free, size);
-            (near.screen.x as i32 + left, near.screen.y as i32 + top)
-        });
-        if is_done {
+        let place = |size| {
+            let (left, top) = card
+                .place((screen.width, screen.height), size)
+                .unwrap_or_default();
+            (screen.x as i32 + left, screen.y as i32 + top)
+        };
+        if x11.move_newest(place, card.has_keyboard()) {
             return;
         }
         sleep(Duration::from_millis(10));

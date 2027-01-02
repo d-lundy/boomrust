@@ -57,6 +57,8 @@ pub enum FromWindow {
     Now(Request),
     /// Show the settings with the page of the tools.
     Tools,
+    /// Start the recording that was asked about.
+    Record,
 }
 
 /// What the user does with the clipboard history. The number is the one of an entry.
@@ -131,6 +133,8 @@ pub enum ToWindow {
     Colors(Vec<Color>),
     /// What the card shows.
     Card(Card),
+    /// For how many seconds a recording runs.
+    Recorded(u64),
     /// Why something could not be done with an entry.
     HistoryRefused(String),
 }
@@ -215,6 +219,7 @@ impl FromWindow {
             Self::History(source, act) => format!("history {} {}", source.window(), act.to_words()),
             Self::Do(request) => format!("do {}", request.to_line()),
             Self::Tools => "tools".into(),
+            Self::Record => "record".into(),
             Self::Forget(None) => "forget".into(),
             Self::Forget(Some(path)) => format!("forget {}", escape(&path.to_string_lossy())),
             Self::Now(request) => format!("now {}", request.to_line()),
@@ -244,6 +249,7 @@ impl FromWindow {
             }
             ("do", request) => Self::Do(Request::from_line(request)?),
             ("tools", "") => Self::Tools,
+            ("record", "") => Self::Record,
             ("forget", "") => Self::Forget(None),
             ("forget", path) => Self::Forget(Some(unescape(path).into())),
             ("now", request) => Self::Now(Request::from_line(request)?),
@@ -274,6 +280,7 @@ impl ToWindow {
             Self::Running(running) => format!("running {}", running.to_words()),
             Self::Colors(all) => format!("colors {}", color::to_words(all)),
             Self::Card(card) => format!("card {}", card.to_words()),
+            Self::Recorded(seconds) => format!("recorded {seconds}"),
             Self::Rest => "rest".into(),
             Self::Resume => "resume".into(),
             Self::HistoryRefused(reason) => format!("history-refused {}", escape(reason)),
@@ -305,6 +312,7 @@ impl ToWindow {
             ("running", words) => Self::Running(Running::from_words(words)?),
             ("colors", words) => Self::Colors(color::from_words(words)?),
             ("card", words) => Self::Card(Card::from_words(words)?),
+            ("recorded", seconds) => Self::Recorded(seconds.parse().ok()?),
             ("rest", "") => Self::Rest,
             ("resume", "") => Self::Resume,
             ("history-refused", reason) => Self::HistoryRefused(unescape(reason)),
@@ -442,6 +450,7 @@ mod tests {
             FromWindow::Do(Request::Search),
             FromWindow::Now(Request::Home),
             FromWindow::Tools,
+            FromWindow::Record,
             FromWindow::Forget(None),
             FromWindow::Forget(Some("/a b.png".into())),
         ] {
@@ -457,6 +466,7 @@ mod tests {
             ToWindow::ShortcutFailed(Purpose::Record, "Taken.".into()),
             ToWindow::ComeForward,
             ToWindow::ShowTools,
+            ToWindow::Recorded(3601),
             ToWindow::Show(Request::Ports),
             ToWindow::History(Source::Copied),
             ToWindow::History(Source::Recent),

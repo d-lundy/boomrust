@@ -212,6 +212,7 @@ fn select(then: Then) -> Result<(), String> {
                 (Wish::Text, area)
             }
             Outcome::Record(area) | Outcome::Scroll(area) => {
+                say(&News::Near(shot.near(area)));
                 let place = shot.display.area;
                 let order = Order {
                     display: name_of(shot),

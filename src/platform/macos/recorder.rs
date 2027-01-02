@@ -70,7 +70,7 @@ impl Recorder {
             options.setWidth(what.pixels.0 as usize);
             options.setHeight(what.pixels.1 as usize);
             options.setMinimumFrameInterval(CMTime::new(1, FRAMES_PER_SECOND));
-            options.setShowsCursor(true);
+            options.setShowsCursor(what.pointer);
             options.setCapturesAudio(what.sound);
             // macOS asks for the permission the first time.
             options.setCaptureMicrophone(what.microphone);

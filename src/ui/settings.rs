@@ -1427,6 +1427,13 @@ impl Render for SettingsWindow {
                         colors,
                         cx,
                     ),
+                    self.switch(
+                        Switch::RecordPointer,
+                        "Show the mouse pointer",
+                        None,
+                        colors,
+                        cx,
+                    ),
                 ];
                 // They are for selecting an area, so they are also here if nowhere else.
                 if !self.settings.screenshots {

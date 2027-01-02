@@ -89,7 +89,7 @@ fn each_change_is_saved_at_once(cx: &mut TestAppContext) {
     assert!(!saved(&outside).highlight_windows);
     click(cx, "Show the magnifier");
     assert!(!saved(&outside).magnifier);
-    let mut switches = 9;
+    let mut switches = 10;
     for (page, name, is_on) in [
         (
             "Screenshots",
@@ -109,6 +109,7 @@ fn each_change_is_saved_at_once(cx: &mut TestAppContext) {
         ("Recording", "Record the microphone", |s| {
             s.record_microphone
         }),
+        ("Recording", "Show the mouse pointer", |s| !s.record_pointer),
         ("General", "Keep a log of times and sizes", |s| s.log),
         ("Saving", "Play a sound", |s| s.sounds),
         ("Saving", "Say when it is done", |s| !s.confirmations),

@@ -91,9 +91,10 @@ fn to_line(what: &Recording) -> String {
         pixels: (width, height),
         sound,
         microphone,
+        pointer,
         ..
     } = what;
-    format!("{display} {left} {top} {width} {height} {sound} {microphone}")
+    format!("{display} {left} {top} {width} {height} {sound} {microphone} {pointer}")
 }
 
 fn from_line(line: &str) -> Option<Recording> {
@@ -102,7 +103,7 @@ fn from_line(line: &str) -> Option<Recording> {
     let (display, left, top) = (number()?, number()?, number()?);
     let pixels = (number()?, number()?);
     let mut answer = || parts.next()?.parse::<bool>().ok();
-    let (sound, microphone) = (answer()?, answer()?);
+    let (sound, microphone, pointer) = (answer()?, answer()?, answer()?);
     parts.next().is_none().then_some(Recording {
         display,
         left: left.into(),
@@ -112,6 +113,7 @@ fn from_line(line: &str) -> Option<Recording> {
         pixels,
         sound,
         microphone,
+        pointer,
     })
 }
 
@@ -148,10 +150,16 @@ mod tests {
         };
         let what = Recording {
             sound: true,
+            pointer: false,
             ..Recording::new(65537, area, 1.0)
         };
         assert_eq!(from_line(&to_line(&what)), Some(what));
-        for wrong in ["", "1 2 3", "1 2 3 4 5 true maybe", "1 2 3 4 5 true true 6"] {
+        for wrong in [
+            "",
+            "1 2 3",
+            "1 2 3 4 5 true maybe true",
+            "1 2 3 4 5 true true true 6",
+        ] {
             assert_eq!(from_line(wrong), None);
         }
     }

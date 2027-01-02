@@ -66,6 +66,8 @@ enum Capture {
 /// A recording that has not ended yet.
 struct Running {
     number: u32,
+    /// For the bar that shows how long it is.
+    near: Near,
     what: Recording,
     recorder: Recorder,
     /// Around the area, while pictures arrive.
@@ -79,6 +81,17 @@ struct Running {
     problem: Option<String>,
 }
 
+/// What to record, while the user chooses what the video should have.
+struct Asked {
+    display: u32,
+    area: PixelRect,
+    /// Around the area, so that the user still sees what was chosen.
+    frame: Option<RecordingFrame>,
+    near: Near,
+    /// The bar goes away now, and would otherwise be in the video.
+    is_starting: bool,
+}
+
 struct App {
     tray: Tray,
     /// The colors in the menu.
@@ -89,6 +102,7 @@ struct App {
     /// An editor that has started but has no picture yet. Starting takes longer than the
     /// user needs to click Edit, so it begins as soon as something is selected.
     next_editor: Option<WindowLink>,
+    asked: Option<Asked>,
     recording: Option<Running>,
     scrolling: Option<Scrolling>,
     /// Counts recordings, so that late news about an old one is ignored.
@@ -173,6 +187,7 @@ pub fn run(after_restart: bool, request: Option<Request>) {
         shortcuts: Shortcuts::default(),
         windows: Vec::new(),
         next_editor: None,
+        asked: None,
         recording: None,
         scrolling: None,
         recordings: 0,
@@ -308,6 +323,7 @@ fn use_tools(settings: &Settings) -> Vec<(Purpose, String)> {
     }
     if !tools.recording {
         stop_recording(false);
+        end_window("record");
     }
     if !tools.snap_windows {
         snap::forget();
@@ -483,8 +499,10 @@ fn bring_back() {
         let has_new = app
             .windows
             .iter()
-            .any(|(window, _)| !before.contains(&window.id));
+            // A card is above all windows and in nobody's way.
+            .any(|(window, kind)| *kind != "card" && !before.contains(&window.id));
         let is_busy = !matches!(app.capture, Capture::Idle)
+            || app.asked.is_some()
             || app.recording.is_some()
             || app.scrolling.is_some();
         if has_new || is_busy {
@@ -1039,6 +1057,7 @@ fn window_message(id: u32, message: FromWindow) {
         }
         FromWindow::Now(request) => return answer(request),
         FromWindow::Tools => return run_command_now(Command::Tools),
+        FromWindow::Record => return start_asked(),
         FromWindow::Saved(ref path) => picture_is_out(Some(path.clone())),
         FromWindow::Copied => return picture_is_out(None),
         FromWindow::Update(wish) => return updates::answer(wish),
@@ -1083,6 +1102,7 @@ fn window_message(id: u32, message: FromWindow) {
         | FromWindow::Do(_)
         | FromWindow::Now(_)
         | FromWindow::Tools
+        | FromWindow::Record
         | FromWindow::Pin => {}
     });
 }
@@ -1095,8 +1115,13 @@ fn window_closed(id: u32, well: bool) {
         let Some(at) = app.windows.iter().position(|(window, _)| window.id == id) else {
             return false;
         };
-        if app.windows.remove(at).1 == "draw" {
-            app.tray.show_drawing(false);
+        match app.windows.remove(at).1 {
+            "draw" => app.tray.show_drawing(false),
+            // The user decided against it.
+            "record" => {
+                app.asked.take_if(|asked| !asked.is_starting);
+            }
+            _ => {}
         }
         // It may have closed while waiting for a key.
         app.shortcuts.resume(id);
@@ -1253,6 +1278,7 @@ const UPDATES: updates::Host = updates::Host {
     is_busy: || {
         let is_busy = with_app(|app| {
             !matches!(app.capture, Capture::Idle)
+                || app.asked.is_some()
                 || app.recording.is_some()
                 || app.scrolling.is_some()
                 || app.next_editor.is_some()
@@ -1472,9 +1498,10 @@ fn finish_now(outcome: Outcome) {
         Outcome::Record(area) => {
             // Windows numbers displays with 32 bits, also where a pointer is longer.
             let display = screen.shot().display.monitor.0 as usize as u32;
+            let near = screen.shot().near(area);
             remember_area(screen.shot(), area);
             drop((screen, next_editor));
-            return start_recording(display, area);
+            return ask_recording(display, area, near);
         }
         Outcome::Scroll(area) => {
             let display = screen.shot().display.monitor.0 as usize as u32;
@@ -1664,13 +1691,55 @@ fn save(mt: MainThread, picture: &Picture) -> Result<Option<PathBuf>, String> {
 
 // Recording
 
-fn start_recording(display: u32, area: PixelRect) {
+/// Shows the bar that asks what the video should have. Where nothing can be above the other windows, the
+/// recording starts at once, with what was chosen last.
+fn ask_recording(display: u32, area: PixelRect, near: Near) {
+    end_card();
+    let bar = match drawing::problem_now() {
+        None => link::open("record", HANDLER).ok(),
+        Some(_) => None,
+    };
+    let Some(bar) = bar else {
+        return start_recording(display, area, near);
+    };
+    let what = What::Ask(String::new());
+    bar.send(&ToWindow::Card(Card { what, near }));
+    with_app(|app| {
+        app.windows.push((bar, "record"));
+        app.asked = Some(Asked {
+            display,
+            area,
+            frame: RecordingFrame::show(main_thread(), &Recording::new(display, area, 1.0)),
+            near,
+            is_starting: false,
+        });
+    });
+}
+
+/// The user is done with the bar. It has to be off the screen before the first picture.
+fn start_asked() {
+    with_app(|app| {
+        let Some(asked) = &mut app.asked else {
+            return;
+        };
+        asked.is_starting = true;
+        asked.frame = None;
+    });
+    after(CLOSING, || {
+        if let Some(asked) = with_app(|app| app.asked.take()).flatten() {
+            start_recording(asked.display, asked.area, asked.near);
+        }
+    });
+}
+
+fn start_recording(display: u32, area: PixelRect, near: Near) {
     let path = system::recording_file();
     save_leftover_recording();
     let settings = settings();
     let what = Recording {
         sound: settings.record_sound,
         microphone: settings.record_microphone,
+        pointer: settings.record_pointer,
         ..Recording::new(display, area, 1.0)
     };
     let started = with_app(|app| {
@@ -1678,6 +1747,7 @@ fn start_recording(display: u32, area: PixelRect) {
         let number = app.recordings;
         app.recording = Some(Running {
             number,
+            near,
             recorder: Recorder::start(number, &what, &path, |number, news| {
                 recording_news(number, news);
                 show_waiting();
@@ -1711,6 +1781,7 @@ fn recording_news(number: u32, news: News) {
                     running.since = Some(Instant::now());
                 }
             });
+            show_recording_bar(number);
             show_recorded_time(number);
         }
         News::Ended(None) => recording_ended(number),
@@ -1742,6 +1813,7 @@ fn move_recording_frame() {
 
 /// Returns false if there is no recording.
 fn stop_recording(then_quit: bool) -> bool {
+    end_window("recording");
     with_app(|app| {
         let Some(running) = &mut app.recording else {
             return false;
@@ -1757,6 +1829,22 @@ fn stop_recording(then_quit: bool) -> bool {
     }) == Some(true)
 }
 
+/// The bar with the time and the button that stops. It goes away by itself where the video would show it.
+fn show_recording_bar(number: u32) {
+    let near = with_app(|app| {
+        let running = app.recording.as_ref()?;
+        (running.number == number && !running.is_stopped).then_some(running.near)
+    });
+    if let Some(near) = near.flatten()
+        && drawing::problem_now().is_none()
+        && let Ok(bar) = link::open("recording", HANDLER)
+    {
+        let what = What::Runs;
+        bar.send(&ToWindow::Card(Card { what, near }));
+        with_app(|app| app.windows.push((bar, "recording")));
+    }
+}
+
 /// Runs once a second, only while a recording runs.
 fn show_recorded_time(number: u32) {
     with_app(|app| {
@@ -1764,13 +1852,18 @@ fn show_recorded_time(number: u32) {
             && running.number == number
             && let Some(since) = running.since
         {
-            app.tray.show_recording(Some(since.elapsed().as_secs()));
+            let seconds = since.elapsed().as_secs();
+            app.tray.show_recording(Some(seconds));
+            for (bar, _) in app.windows.iter().filter(|(_, kind)| *kind == "recording") {
+                bar.send(&ToWindow::Recorded(seconds));
+            }
             after(1000, move || show_recorded_time(number));
         }
     });
 }
 
 fn recording_ended(number: u32) {
+    end_window("recording");
     let ended = with_app(|app| {
         let ended = app.recording.take_if(|running| running.number == number);
         if ended.is_some() {
@@ -2042,10 +2135,18 @@ fn show_card(screen: Display, what: Option<What>, near: Near, text: &str) {
     }
 }
 
-/// Takes the card away. It would be in the next picture.
+/// Takes the card or the bar away. They would be in the next picture.
 fn end_card() -> bool {
+    let had_card = end_window("card");
+    end_window("record") || had_card
+}
+
+fn end_window(kind: &'static str) -> bool {
     let window = with_app(|app| {
-        let at = app.windows.iter().position(|(_, kind)| *kind == "card")?;
+        let at = app.windows.iter().position(|(_, one)| *one == kind)?;
+        if kind == "record" {
+            app.asked = None;
+        }
         Some(app.windows.remove(at).0)
     });
     let window = window.flatten();

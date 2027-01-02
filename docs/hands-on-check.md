@@ -25,7 +25,7 @@ These need a person at the Mac. Do all of it before a release, and the part that
 - [ ] Press `Cmd+2` and go through the captures with the arrow keys. VoiceOver says the time and the size of each.
 - [ ] Open **Tools…** in the menu. Turn off Recording: **Record** leaves the menu, and the capture screen has no such button.
 - [ ] Turn off Screenshots too. The menu has only Tools, Settings and Quit. `Ctrl+Shift+X` does nothing in boomrust, and works in other apps.
-- [ ] Turn on only Recording, and give it a shortcut. Press it and drag: the recording starts at once. Press it again: it stops.
+- [ ] Turn on only Recording, and give it a shortcut. Press it and drag, then press `Return`: the recording starts. Press the shortcut again: it stops.
 - [ ] Turn both on again. Everything is as before, also the shortcuts.
 - [ ] Turn on **Keep recent captures** in Settings under Screenshots. Copy one capture, save one, and edit one. Choose **Recent Captures** in the menu: all three are there, the newest first. Edit the oldest, and it is as you captured it. Quit boomrust and open it again: the list is empty.
 - [ ] Turn on Color Picker, and choose **Pick a Color** in the menu. The screen does not get darker. Click a color whose code you know, for example in the editor, and paste: it is the same code.
@@ -119,11 +119,12 @@ These need a person at the Mac. Do all of it before a release, and the part that
 
 ## 6. Recording
 
-- [ ] Select an area and press **Record**. The menu bar shows the time.
+- [ ] Select an area and press **Record**. A frame and a bar appear. Change each choice, press `Esc`: nothing is recorded. Do it again: the choices are still there. Press **Start Recording**. A small bar and the menu bar show the time. Press **Stop** on it. Neither bar is in the video, also not at its beginning.
+- [ ] Turn on **After 3 s** and off **Mouse Pointer**. It counts to zero, and the video shows no pointer. Record a whole display: no bar is left while it runs.
 - [ ] A thin blue and white frame is around the area. It is easy to see on a light and on a dark background. Click and type through it, and look for it in the Dock and with `Cmd+Tab`: it is not there.
 - [ ] Stop with `Ctrl+Shift+X`. The frame disappears at once. Play the video. The frame is not in it, not even at the edges. The mouse pointer is in it.
 - [ ] Record again, and stop from the menu.
-- [ ] Turn on **Record the computer's sound** and **Record the microphone**. macOS asks for the microphone. Both are in the video.
+- [ ] Turn on **Computer Sound** and **Microphone** on the bar. macOS asks for the microphone. Both are in the video.
 - [ ] Record a whole display: there is no frame. Record an area at the edge of the display: only the sides with room have a line.
 - [ ] With two displays: record on the second one. The frame is there. Unplug that display while it records: the frame disappears.
 - [ ] Go to another Space and to a full-screen app while it records. The frame stays where the recording is. Quit boomrust while it records: the frame disappears.

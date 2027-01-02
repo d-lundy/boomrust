@@ -20,6 +20,8 @@ pub struct Recording {
     /// The computer's sound, and the microphone.
     pub sound: bool,
     pub microphone: bool,
+    /// Whether the video shows the mouse pointer.
+    pub pointer: bool,
 }
 
 impl Recording {
@@ -37,6 +39,7 @@ impl Recording {
             pixels,
             sound: false,
             microphone: false,
+            pointer: true,
         }
     }
 
@@ -75,6 +78,7 @@ impl Recording {
             pixels: (side(across)?, side(down)?),
             sound: false,
             microphone: false,
+            pointer: true,
         })
     }
 }

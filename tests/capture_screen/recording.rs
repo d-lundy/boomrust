@@ -202,6 +202,13 @@ fn begin(desktop: &Desktop, program: &Program) {
     desktop.drag(FROM, TO);
     sleep(Duration::from_millis(100));
     desktop.keys(&[CONTROL, R]);
+    if super::drawing::problem_now().is_none() {
+        wait_until("the bar", || program.helper("--window record").is_some());
+        sleep(Duration::from_secs(2));
+        desktop.keep("7-bar");
+        assert!(program.helper("--record").is_none(), "it waits");
+        desktop.keys(&[super::ENTER]);
+    }
     wait_until("the recorder", || program.helper("--record").is_some());
     static IS_ALLOWED: AtomicBool = AtomicBool::new(false);
     if (is_slow_to_look() || is_kde()) && !IS_ALLOWED.swap(true, Ordering::Relaxed) {
@@ -274,6 +281,7 @@ fn record(desktop: &Desktop, program: &Program, seconds: u64) -> PathBuf {
     let moving = Moving::start();
     wait_until("the recording", || is_running(program.folder.path()));
     sleep(Duration::from_secs(seconds));
+    desktop.keep("7-recording");
     if let Some(id) = program.helper("--record") {
         tell_memory("recorder", id);
     }
