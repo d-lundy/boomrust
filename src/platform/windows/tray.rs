@@ -219,8 +219,7 @@ impl Tray {
 
     /// Something happened with the icon.
     pub fn answer(&self, message: u32, at: (i32, i32)) -> Option<Request> {
-        // The keyboard sends the first one with its lowest bit set.
-        let is_wanted = matches!(message, WM_CONTEXTMENU) || message & !1 == NIN_SELECT;
+        let is_wanted = message == WM_CONTEXTMENU || is_click(message);
         is_wanted.then(|| Request {
             run: self.run,
             at,
@@ -310,6 +309,11 @@ impl Drop for Tray {
             let _ = DestroyIcon(self.icon.get());
         }
     }
+}
+
+/// Whether the icon was clicked, and not for its menu. The keyboard sends the same with the lowest bit set.
+pub fn is_click(message: u32) -> bool {
+    message & !1 == NIN_SELECT
 }
 
 /// A menu that is about to open. Messages keep arriving while it is open, so it must not hold on

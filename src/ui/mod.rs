@@ -15,6 +15,7 @@ mod main_window;
 mod motion;
 mod outside;
 mod page;
+mod panel;
 mod permission_field;
 #[cfg(any(target_os = "linux", test))]
 mod question;
@@ -160,7 +161,7 @@ pub fn run(kind: &str) {
                 ),
                 "draw" => draw::open(cx),
                 // All of them stand next to a place on the screen.
-                "card" | "record" | "recording" => card::open(outside, cx),
+                "card" | "record" | "recording" | "panel" => card::open(outside, cx),
                 "trim" => open_panel(
                     "Edit Recording",
                     size(px(trim::WIDTH), px(trim::HEIGHT)),

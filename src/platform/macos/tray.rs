@@ -11,10 +11,10 @@ use objc2::{
     rc::Retained,
     runtime::{NSObjectProtocol, ProtocolObject},
 };
-use objc2_app_kit::NSMenuDidBeginTrackingNotification;
+use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSMenuDidBeginTrackingNotification};
 use objc2_foundation::{NSNotification, NSNotificationCenter};
 use tray_icon::{
-    Icon, TrayIcon, TrayIconBuilder,
+    Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
     menu::{
         CheckMenuItem, Icon as Square, IconMenuItem, IsMenuItem, Menu, MenuEvent, MenuId, MenuItem,
         PredefinedMenuItem, Submenu,
@@ -187,7 +187,12 @@ impl Running {
 
 impl Tray {
     /// `run` is called on the main thread.
-    pub fn new(run: fn(Command)) -> Result<Self, String> {
+    pub fn new(
+        run: fn(Command),
+        pressed: fn(Place) -> bool,
+        set_menu: fn(bool),
+    ) -> Result<Self, String> {
+        follow_clicks(pressed, set_menu);
         let item = |title: &str| MenuItem::new(title, true, None);
         let capture = item("Capture");
         let delays =
@@ -369,6 +374,11 @@ impl Tray {
             update,
             has_update: Cell::new(false),
         })
+    }
+
+    /// Whether a click with the mouse opens the menu.
+    pub fn open_menu_on_click(&self, opens: bool) {
+        self.icon.set_show_menu_on_left_click(opens);
     }
 
     /// Shows how long a recording has been running, or that there is none.
@@ -572,6 +582,44 @@ impl Drop for Opening {
         // SAFETY: it is what the center gave for the block.
         unsafe { NSNotificationCenter::defaultCenter().removeObserver(self.0.as_ref()) };
     }
+}
+
+/// Where the icon is, in pixels from the top left corner of the main display.
+#[derive(Clone, Copy, Debug)]
+pub struct Place {
+    pub left: f64,
+    pub top: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// Asks with each click whether it opens the menu. Without the mouse, such as with VoiceOver, the icon always
+/// does, because `tray-icon` tells nothing about that. So the menu is off only while the button is down.
+fn follow_clicks(pressed: fn(Place) -> bool, set_menu: fn(bool)) {
+    TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
+        let TrayIconEvent::Click {
+            button: MouseButton::Left,
+            button_state,
+            rect,
+            ..
+        } = event
+        else {
+            return;
+        };
+        if button_state == MouseButtonState::Up {
+            return set_menu(true);
+        }
+        // That is a right click on a Mac.
+        if NSEvent::modifierFlags_class().contains(NSEventModifierFlags::Control) {
+            return;
+        }
+        set_menu(pressed(Place {
+            left: rect.position.x,
+            top: rect.position.y,
+            width: f64::from(rect.size.width),
+            height: f64::from(rect.size.height),
+        }));
+    }));
 }
 
 /// boomrust's mark, the same as in the app icon. It has a dot while the computer is kept awake.

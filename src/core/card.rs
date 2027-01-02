@@ -15,6 +15,8 @@ use super::{
 const GAP: i32 = 12;
 /// The frame around a recording is in between, and nothing may reach into the video.
 const GAP_FOR_VIDEO: i32 = 16;
+/// Between the panel and the bar that it belongs to.
+const GAP_FOR_PANEL: i32 = 6;
 /// Between the card and the edge of the display, if there is no room next to it.
 const EDGE: i32 = 24;
 /// A longer text is not passed on. Only the beginning could be shown anyway.
@@ -37,6 +39,8 @@ pub enum What {
     Ask(String),
     /// A recording runs.
     Runs,
+    /// The panel at the icon of boomrust: for how many copies it has room, and whether there is an update.
+    Panel(usize, bool),
 }
 
 /// Where the thing is that was copied. Both are in the same units and count from the same corner.
@@ -122,6 +126,7 @@ impl What {
             Self::Color(name, _) => format!("Copied {name}"),
             Self::Ask(_) => "Ready to record".into(),
             Self::Runs => "The recording runs".into(),
+            Self::Panel(..) => "boomrust".into(),
         }
     }
 }
@@ -129,13 +134,17 @@ impl What {
 impl Card {
     /// Whether it gets the keyboard at once. Otherwise the user goes on where they were.
     pub fn has_keyboard(&self) -> bool {
-        matches!(self.what, What::Ask(_))
+        matches!(self.what, What::Ask(_) | What::Panel(..))
     }
 
     /// As `Near::place`. `None` if it would be in the video.
     pub fn place(&self, free: (f64, f64), size: (i32, i32)) -> Option<(i32, i32)> {
         match self.what {
             What::Runs => self.near.beside(free, size, GAP_FOR_VIDEO),
+            What::Panel(..) => {
+                let close = self.near.beside(free, size, GAP_FOR_PANEL);
+                Some(close.unwrap_or_else(|| self.near.place(free, size)))
+            }
             _ => Some(self.near.place(free, size)),
         }
     }
@@ -150,6 +159,7 @@ impl Card {
             }
             What::Ask(line) => format!("{near} ask {}", escape(line)),
             What::Runs => format!("{near} runs "),
+            What::Panel(copies, has_update) => format!("{near} panel {copies} {has_update}"),
             What::Color(name, color) => {
                 format!(
                     "{near} color {} {}",
@@ -173,6 +183,10 @@ impl Card {
             "code" => What::Text(Found::Code(unescape(rest))),
             "ask" => What::Ask(unescape(rest)),
             "runs" => What::Runs,
+            "panel" => {
+                let (copies, has_update) = rest.split_once(' ')?;
+                What::Panel(copies.parse().ok()?, has_update.parse().ok()?)
+            }
             "color" => {
                 let (color, name) = rest.split_once(' ')?;
                 What::Color(unescape(name), *color::from_words(color)?.first()?)
@@ -214,6 +228,7 @@ mod tests {
                 What::Ask(text),
                 What::Ask(String::new()),
                 What::Runs,
+                What::Panel(3, true),
             ] {
                 let card = Card { what, near };
                 let words = card.to_words();
@@ -259,6 +274,25 @@ mod tests {
         let place = |what| card(what).place((1000.0, 800.0), (100, 50));
         assert_eq!(place(What::Runs), None);
         assert_eq!(place(What::Ask(String::new())), Some((450, 726)));
+    }
+
+    #[test]
+    fn the_panel_stays_at_its_bar() {
+        let screen = rect(0.0, 0.0, 1000.0, 800.0);
+        let place = |area| {
+            let near = Near {
+                display: 0,
+                screen,
+                area,
+            };
+            let what = What::Panel(3, false);
+            Card { what, near }.place((1000.0, 800.0), (340, 500))
+        };
+        // At the top, as on a Mac, and close to the edge.
+        assert_eq!(place(rect(900.0, 0.0, 30.0, 24.0)), Some((660, 30)));
+        // At the bottom, as on Windows, or at a side.
+        assert_eq!(place(rect(900.0, 752.0, 0.0, 48.0)), Some((660, 246)));
+        assert_eq!(place(rect(0.0, 700.0, 60.0, 0.0)), Some((0, 194)));
     }
 
     #[test]

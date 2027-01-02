@@ -360,6 +360,7 @@ fn answer(request: Request) {
         Request::History => show_history(Source::Copied),
         Request::Change => show_area(Request::Change),
         Request::Colors => show_area(Request::Colors),
+        Request::Places => show_area(Request::Places),
         Request::Ports => show_area(Request::Ports),
         Request::Rename => show_area(Request::Rename),
         Request::Password => show_area(Request::Password),
@@ -1066,6 +1067,7 @@ fn window_message(id: u32, message: FromWindow) {
         FromWindow::Now(request) => return answer(request),
         FromWindow::Tools => return run_command_now(Command::Tools),
         FromWindow::Record => return start_asked(),
+        FromWindow::Quit => return quit(),
         FromWindow::Saved(ref path) => picture_is_out(Some(path.clone())),
         FromWindow::Copied => return picture_is_out(None),
         FromWindow::Update(wish) => return updates::answer(wish),
@@ -1111,6 +1113,7 @@ fn window_message(id: u32, message: FromWindow) {
         | FromWindow::Now(_)
         | FromWindow::Tools
         | FromWindow::Record
+        | FromWindow::Quit
         | FromWindow::Pin => {}
     });
 }

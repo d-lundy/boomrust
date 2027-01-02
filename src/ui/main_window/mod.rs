@@ -27,7 +27,11 @@ use gpui::{
     WindowOptions, div, point, prelude::*, px, size,
 };
 
-pub use self::{captures::nothing, files::Complete};
+pub use self::{
+    captures::nothing,
+    files::Complete,
+    starts::{Start, of_home},
+};
 use self::{
     captures::{Grid, Kind},
     clipboard::Part,
@@ -40,7 +44,7 @@ use self::{
     running::Other,
     searching::Searching,
     shelf::{Item, Shelf},
-    starts::{Start, tools_of},
+    starts::tools_of,
     system::{System, View},
 };
 use super::{
@@ -350,6 +354,10 @@ impl MainWindow {
             }
             Request::Colors => {
                 self.go_to(Area::Colors, cx);
+                return true;
+            }
+            Request::Places => {
+                self.go_to(Area::Windows, cx);
                 return true;
             }
             Request::History | Request::Change => {

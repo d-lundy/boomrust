@@ -21,6 +21,7 @@ use super::{
     keys::{CloseWindow, NextControl, PreviousControl},
     next_news,
     outside::Shared,
+    panel::{self, Panel},
     record_bar::{self, RecordBar},
 };
 use crate::{
@@ -51,6 +52,8 @@ fn size_of(what: &What) -> (f32, f32) {
         }
         What::Ask(_) => record_bar::ASKS,
         What::Runs => record_bar::RUNS,
+        // It depends on the settings, see `panel::size_of`.
+        What::Panel(..) => (0.0, 0.0),
     }
 }
 
@@ -100,7 +103,7 @@ impl CardWindow {
             },
             What::Color(..) => "Copied".into(),
             // They have a bar.
-            What::Ask(_) | What::Runs => String::new(),
+            What::Ask(_) | What::Runs | What::Panel(..) => String::new(),
         };
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
@@ -285,7 +288,7 @@ impl CardWindow {
                 buttons.push(self.leads("Select Again", again, colors, cx));
                 (top, buttons)
             }
-            What::Ask(_) | What::Runs => (div(), Vec::new()),
+            What::Ask(_) | What::Runs | What::Panel(..) => (div(), Vec::new()),
         }
     }
 }
@@ -337,8 +340,7 @@ impl Render for CardWindow {
 }
 
 /// Where the window goes, with the room for its shadow. `None` if there is no room for it.
-fn options(card: &Card, cx: &App) -> Option<WindowOptions> {
-    let (width, height) = size_of(&card.what);
+fn options(card: &Card, (width, height): (f32, f32), cx: &App) -> Option<WindowOptions> {
     let displays = cx.displays();
     let near = card.near;
     let is_it = |bounds: Bounds<Pixels>| {
@@ -405,6 +407,13 @@ fn kind(origin: gpui::Point<Pixels>, has_keyboard: bool) -> WindowKind {
     })
 }
 
+/// What is told more after it has opened.
+#[derive(Clone)]
+enum Listener {
+    Bar(Entity<RecordBar>),
+    Panel(Entity<Panel>),
+}
+
 /// Waits for what there is to show, and stays until its time is over or boomrust takes it away.
 pub fn open(outside: Shared, cx: &mut App) {
     cx.spawn(async move |cx| {
@@ -412,7 +421,14 @@ pub fn open(outside: Shared, cx: &mut App) {
         let Some(News::Message(ToWindow::Card(card))) = news.await else {
             return cx.update(|cx| cx.quit());
         };
-        let Some(options) = cx.update(|cx| options(&card, cx)) else {
+        let size = match card.what {
+            What::Panel(copies, has_update) => {
+                let settings = outside.settings_file().load().settings;
+                panel::size_of(&settings, copies, has_update)
+            }
+            _ => size_of(&card.what),
+        };
+        let Some(options) = cx.update(|cx| options(&card, size, cx)) else {
             return cx.update(|cx| cx.quit());
         };
         let has_keyboard = card.has_keyboard();
@@ -422,13 +438,18 @@ pub fn open(outside: Shared, cx: &mut App) {
         #[cfg(windows)]
         let next = platform::first_frame::NextWindow::hide();
         let what = card.what.clone();
-        let bar: Rc<RefCell<Option<Entity<RecordBar>>>> = Rc::default();
-        let (shown, there) = (bar.clone(), outside.clone());
+        let listens: Rc<RefCell<Option<Listener>>> = Rc::default();
+        let (shown, there) = (listens.clone(), outside.clone());
         let build = move |window: &mut Window, cx: &mut App| match what {
             What::Ask(_) | What::Runs => {
                 let is_running = what == What::Runs;
                 let view = cx.new(|cx| RecordBar::new(there, is_running, window, cx));
-                *shown.borrow_mut() = Some(view.clone());
+                *shown.borrow_mut() = Some(Listener::Bar(view.clone()));
+                view.into()
+            }
+            What::Panel(copies, _) => {
+                let view = cx.new(|cx| Panel::new(there, copies, window, cx));
+                *shown.borrow_mut() = Some(Listener::Panel(view.clone()));
                 view.into()
             }
             _ => cx.new(|cx| CardWindow::new(there, what, window, cx)).into(),
@@ -437,7 +458,7 @@ pub fn open(outside: Shared, cx: &mut App) {
         if let Err(error) = opening.await {
             eprintln!("The window could not be opened: {error}");
             // What was wanted happens without it. Anything else was copied already.
-            if has_keyboard {
+            if matches!(card.what, What::Ask(_)) {
                 outside.send(FromWindow::Record);
             }
             return cx.update(|cx| cx.quit());
@@ -449,13 +470,18 @@ pub fn open(outside: Shared, cx: &mut App) {
             let news = cx.background_executor().spawn(async { next_news() });
             match news.await {
                 None | Some(News::Message(ToWindow::Close)) => break,
-                Some(News::Message(ToWindow::Recorded(seconds))) => {
-                    let bar = bar.borrow().clone();
-                    if let Some(bar) = bar {
-                        cx.update(|cx| bar.update(cx, |bar, cx| bar.show_time(seconds, cx)));
-                    }
+                Some(news) => {
+                    let listener = listens.borrow().clone();
+                    cx.update(|cx| match (listener, news) {
+                        (Some(Listener::Bar(bar)), News::Message(ToWindow::Recorded(seconds))) => {
+                            bar.update(cx, |bar, cx| bar.show_time(seconds, cx))
+                        }
+                        (Some(Listener::Panel(panel)), news) => {
+                            panel.update(cx, |panel, cx| panel.hear(news, cx));
+                        }
+                        _ => {}
+                    });
                 }
-                Some(_) => {}
             }
         }
         cx.update(|cx| cx.quit());

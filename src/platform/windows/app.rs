@@ -5,7 +5,7 @@ use std::{
     cell::RefCell,
     path::{Path, PathBuf},
     process::Command as Process,
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -28,7 +28,7 @@ use super::{
     recorder::{News, Recorder},
     recording_frame::RecordingFrame,
     requests, system, timing,
-    tray::{Command, Tray},
+    tray::{self, Command, Tray},
 };
 use crate::core::snap::Place;
 use crate::core::{
@@ -121,6 +121,8 @@ struct App {
     last_areas: LastAreas,
     /// Messages, as title and text, that wait until no capture is in the way.
     waiting: Vec<(String, String)>,
+    /// When the panel at the icon closed last.
+    panel_closed: Option<Instant>,
     /// The windows that were open when the main one went away for a moment. Later ones come first.
     resting_for: Option<Vec<u32>>,
     /// The tools that boomrust is running for. `None` until it has started.
@@ -202,6 +204,7 @@ pub fn run(after_restart: bool, request: Option<Request>) {
             .map(|text| LastAreas::parse(&text))
             .unwrap_or_default(),
         waiting: Vec::new(),
+        panel_closed: None,
         resting_for: None,
         tools: None,
     }));
@@ -391,6 +394,7 @@ fn answer(request: Request) {
         Request::History => show_history(Source::Copied),
         Request::Change => show_area(Request::Change),
         Request::Colors => show_area(Request::Colors),
+        Request::Places => show_area(Request::Places),
         Request::Ports => show_area(Request::Ports),
         Request::Rename => show_area(Request::Rename),
         Request::Password => show_area(Request::Password),
@@ -433,6 +437,9 @@ fn ending() {
 
 /// Something happened with the icon.
 fn icon_message(message: u32, at: (i32, i32)) {
+    if tray::is_click(message) && may_show_panel() {
+        return show_panel(at);
+    }
     // A menu lets messages through, so this must not hold on to the app's state.
     let menu = with_app(|app| app.tray.answer(message, at)).flatten();
     if let Some(menu) = menu.filter(|_| !dialog::is_open()) {
@@ -942,6 +949,48 @@ fn open_window(kind: &'static str) -> Option<WindowLink> {
     }
 }
 
+/// Whether a click on the icon may show the panel. Otherwise it shows the menu, which can stop what is going on
+/// and is in no picture for longer than that.
+fn may_show_panel() -> bool {
+    let is_busy = with_app(|app| {
+        !matches!(app.capture, Capture::Idle)
+            || app.asked.is_some()
+            || app.recording.is_some()
+            || app.scrolling.is_some()
+            || app.windows.iter().any(|(_, kind)| *kind == "draw")
+    });
+    is_busy == Some(false) && !dialog::is_open()
+}
+
+/// Shows the panel next to the icon, or takes it away again.
+fn show_panel(at: (i32, i32)) {
+    // A click on the icon also takes the focus from the panel, which closes it. Then nothing else has to happen.
+    const SAME_CLICK: Duration = Duration::from_millis(500);
+    let just_closed = with_app(|app| app.panel_closed.is_some_and(|at| at.elapsed() < SAME_CLICK));
+    if end_window("panel") || just_closed != Some(false) {
+        return;
+    }
+    let Some(near) = capture::near_icon(at) else {
+        return show_area(Request::Home);
+    };
+    match link::open("panel", HANDLER) {
+        Ok(window) => {
+            let copied = history::list(Source::Copied);
+            let copies = copied.as_ref().map_or(0, |(_, entries)| entries.len());
+            let stage = updates::stage();
+            let what = What::Panel(copies, stage.menu_line().is_some());
+            window.send(&ToWindow::Card(Card { what, near }));
+            window.send(&ToWindow::Update(stage));
+            window.send(&running::now());
+            if let Some((key, entries)) = copied {
+                window.send_history(Source::Copied, key, entries);
+            }
+            with_app(|app| app.windows.push((window, "panel")));
+        }
+        Err(reason) => dialog::error(main_thread(), "The window could not be opened", &reason),
+    }
+}
+
 fn prepare_editor() {
     let is_needed =
         with_app(|app| matches!(app.capture, Capture::Selecting(_)) && app.next_editor.is_none());
@@ -1058,6 +1107,7 @@ fn window_message(id: u32, message: FromWindow) {
         FromWindow::Now(request) => return answer(request),
         FromWindow::Tools => return run_command_now(Command::Tools),
         FromWindow::Record => return start_asked(),
+        FromWindow::Quit => return quit(),
         FromWindow::Saved(ref path) => picture_is_out(Some(path.clone())),
         FromWindow::Copied => return picture_is_out(None),
         FromWindow::Update(wish) => return updates::answer(wish),
@@ -1103,6 +1153,7 @@ fn window_message(id: u32, message: FromWindow) {
         | FromWindow::Now(_)
         | FromWindow::Tools
         | FromWindow::Record
+        | FromWindow::Quit
         | FromWindow::Pin => {}
     });
 }
@@ -1121,6 +1172,7 @@ fn window_closed(id: u32, well: bool) {
             "record" => {
                 app.asked.take_if(|asked| !asked.is_starting);
             }
+            "panel" => app.panel_closed = Some(Instant::now()),
             _ => {}
         }
         // It may have closed while waiting for a key.
@@ -1221,14 +1273,15 @@ const HISTORY: history::Host = history::Host {
     changed: |source| {
         let open = with_app(|app| {
             let all = app.windows.iter();
-            let some = all.filter(|(_, kind)| *kind == source.window() || *kind == "main");
+            let some = all
+                .filter(|(_, kind)| *kind == source.window() || matches!(*kind, "main" | "panel"));
             some.cloned().collect::<Vec<_>>()
         });
         for (window, kind) in open.unwrap_or_default() {
             match history::list(source) {
                 Some((key, entries)) => window.send_history(source, key, entries),
                 // The tool was turned off, and the main window has heard that already.
-                None if kind == "main" => {}
+                None if matches!(kind, "main" | "panel") => {}
                 None => window.send(&ToWindow::Close),
             }
         }
@@ -1285,7 +1338,7 @@ const UPDATES: updates::Host = updates::Host {
                 || !app.pins.is_empty()
                 || !app.waiting.is_empty()
                 // These hold nothing of the user's, and close with the icon.
-                || app.windows.iter().any(|(_, kind)| !matches!(*kind, "main" | "settings" | "welcome"))
+                || app.windows.iter().any(|(_, kind)| !matches!(*kind, "main" | "panel" | "settings" | "welcome"))
         });
         // A restart would also let the computer sleep, and forget what was copied.
         is_busy != Some(false)
@@ -2178,8 +2231,10 @@ fn tell_always(screen: Display, text: &str) {
 }
 
 impl App {
+    /// Also the panel at the icon.
     fn tell_main(&self, news: &ToWindow) {
-        for (window, _) in self.windows.iter().filter(|(_, kind)| *kind == "main") {
+        let all = self.windows.iter();
+        for (window, _) in all.filter(|(_, kind)| matches!(*kind, "main" | "panel")) {
             window.send(news);
         }
     }

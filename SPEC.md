@@ -78,6 +78,11 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 ### Menu bar or taskbar
 
 - One copy runs at a time. Starting boomrust again does not add a second icon.
+- On a Mac and on Windows, a click on the icon opens a small panel: capture, record, copy text, pick a color, draw and measure,
+  keep awake and the timer with their buttons, how busy the computer is, the last three copies, and the ways to the main window,
+  to Settings and to quit. It has only what is turned on. `Esc`, a second click or a click elsewhere closes it.
+- A right click opens the menu. While something is recorded, captured or drawn, every click does, because the panel would be in the
+  picture. VoiceOver opens the menu too. On Linux, the icon has only the menu.
 - The menu can capture, also after 3, 5 or 10 seconds, record, edit the last recording, show recent captures, pick a color, measure the screen, copy text, draw on the screen, change copied text, convert pictures, rename files, make a password, show the open ports, open the quick search, show the text snippets, show the system monitor, show and clear what was copied, start and stop a timer, keep the computer awake, open an image, edit the image on the clipboard, turn common
   options on and off, open Tools and Settings, and quit. What there is only for screenshots is in a menu of its own,
   **Screenshots**. It has only what the tools that are on can do. Its first line opens the main window. It can show the last saved file in Finder or Explorer, also after a restart.

@@ -39,6 +39,13 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
   trash, where it can be put back. Where Windows has no Recycle Bin, Windows itself asks before it deletes for good.
 - **A capture that was kept and saved is shown once.** The two are compared by their times, because the kept one is encrypted and
   the saved one may have been edited.
+- **The panel at the icon is a window of GPUI** (2027-01-01), and a process that starts with the click and ends with the panel. A window
+  opens in about 0.16 seconds on the Mac, so nothing has to wait in memory for it. It shares its look and its parts with the main window.
+- **The menu stays behind a right click.** It has more in it than a panel should, and screen readers know menus best. `tray-icon` does not
+  say when VoiceOver presses the icon, so the menu is only off while a mouse button is down on it.
+- **While something looks at the screen, the icon opens the menu.** The panel would be in the picture for longer, and **Stop** is what people
+  look for then.
+- **Linux keeps its menu.** Its desktops do not say where the icon is.
 
 ## Tools
 

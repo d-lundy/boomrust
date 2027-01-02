@@ -29,7 +29,7 @@ use objc2_screen_capture_kit::{
     SCContentFilter, SCDisplay, SCScreenshotManager, SCShareableContent, SCStreamConfiguration,
 };
 
-use super::timing;
+use super::{timing, tray::Place};
 use crate::core::{
     card::Near,
     picture::Picture,
@@ -206,6 +206,28 @@ fn screen_under_pointer(mtm: MainThreadMarker) -> Option<Screen> {
             (frame.size.width * scale).round() as usize,
             (frame.size.height * scale).round() as usize,
         ),
+    })
+}
+
+/// Where the icon is that was just clicked.
+pub fn near_icon(mtm: MainThreadMarker, place: Place) -> Option<Near> {
+    let screen = screen_under_pointer(mtm)?;
+    let scale = screen.pixels.0 as f64 / screen.frame.size.width.max(1.0);
+    let corner = screen.area.origin;
+    Some(Near {
+        display: screen.id.into(),
+        screen: PointRect {
+            x: 0.0,
+            y: 0.0,
+            width: screen.area.size.width,
+            height: screen.area.size.height,
+        },
+        area: PointRect {
+            x: place.left / scale - corner.x,
+            y: place.top / scale - corner.y,
+            width: place.width / scale,
+            height: place.height / scale,
+        },
     })
 }
 

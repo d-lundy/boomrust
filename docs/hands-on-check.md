@@ -134,6 +134,10 @@ These need a person at the Mac. Do all of it before a release, and the part that
 
 ## 7. Menu, terminal and login
 
+- [ ] On a Mac and on Windows, click the icon: the panel opens next to it, on each display, and on Windows also with the taskbar at
+  another side. Start each of the six things. The panel is in no picture. Start and stop **Keep awake** and a timer in it. Click the icon
+  again, press `Esc`, and click elsewhere: each closes it. Right click: the menu opens. Use it with `Tab` and `Return` alone. With
+  VoiceOver, the icon opens the menu. While a recording runs, a click opens the menu with **Stop Recording**.
 - [ ] Turn something on and off under **Screenshots** in the menu, with Settings open. Both show the same.
 - [ ] In Terminal, run `/Applications/boomrust.app/Contents/MacOS/boomrust capture`, with boomrust running and after quitting it.
 - [ ] Turn on **Show in the Dock**. The icon appears, and a click on it opens Settings.
@@ -187,7 +191,7 @@ Do the lists above too, with `Ctrl` for `Cmd` and `Alt` for `Option`. The key to
 
 - [ ] Open the installer. Windows warns that it is unknown. **More info > Run anyway** installs it without an administrator.
 - [ ] Choose `PrtSc` alone as the shortcut. If Windows uses it, boomrust says so and how to turn that off.
-- [ ] Click the icon in the taskbar, with the left and the right button. The menu opens, and `Esc` or a click elsewhere closes it.
+- [ ] Click the icon in the taskbar, with the right button. The menu opens, and `Esc` or a click elsewhere closes it.
 - [ ] Rest the pointer on the button that maximizes the editor. Windows shows its layouts. Double-click the title bar, drag it to an edge, and press `Alt+Space`.
 - [ ] With two displays at different scales: capture on each, also with the second one to the left of the first. The picture is sharp and in the right place. Drag the editor from one to the other.
 - [ ] Capture while a menu is open, and over a full-screen game or video.
