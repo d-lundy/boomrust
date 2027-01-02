@@ -88,6 +88,21 @@ With drawing on the screen, renaming, the comparison of copied texts, dates in Q
 The packages are from GitHub. Memory and time are from a Mac, 3 starts each. The Windows x64 app is 47 KB below its limit, so the next
 tool needs more room first.
 
+With one main window, the panel at the icon, and the bars for recording and drawing (2027-01-02):
+
+| | Before | Now |
+| --- | --- | --- |
+| Windows x64 app, installer | 8,953 and 4,922 KB | 9,237 and 4,995 KB |
+| Windows ARM64 app, installer | 8,087 and 4,742 KB | 8,349 and 4,818 KB |
+| Linux program, `.deb`, `.tar.gz` | 17,765, 6,373 and 8,125 KB | 18,006, 6,469 and 8,233 KB |
+| Mac app, disk image | 6,352 and 3,027 KB | 6,551 and 3,119 KB |
+| Memory, tray only | 11.5 to 12.0 MB | 12 MB |
+| Memory, the main window | | 32 MB |
+
+The packages are from GitHub, and memory is from a release build on a Mac. The Windows x64 installer is 5 KB below its limit. A larger
+dictionary and longer matches for its compression save only 1 to 2 KB, so they were not kept. The next larger function needs more room
+first.
+
 The color picker changed neither speed nor memory: the capture screen opened in 71 and 70 ms instead of 72 and 72 ms (2 rounds of 12), and the menu bar process needed 14.7 MB before, after, and with all tools on (averages of 6 starts each). The picker itself opens as fast as the capture screen: 63 ms from the command to the window, against 59 ms (medians of 6, without the time that macOS then needs to show it).
 
 Copy Text changed neither speed nor memory: the capture screen opened in 73 ms before and after (12 captures each), and the menu bar process needed 14.8 MB before, 14.7 MB after, and 14.6 MB with all tools on (4 starts each). Reading takes a process of its own, 0.1 s for an empty area and 0.2 to 0.6 s for a window full of text, with 160 to 180 MB for that moment. The first text after an update takes about 13 s, because macOS prepares its engine once for each version of a program. On Windows and Linux, the QR reader makes the program about 200 KB larger. Macs have one built in.
