@@ -16,6 +16,16 @@ boomrust has six areas: Captures, Colors, Clipboard, Files, Windows and System. 
 | [Draw on Screen](#draw-on-screen) | [Password Maker](#password-maker) | |
 | [Snap Windows](#snap-windows) | | |
 
+## The first start
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/first-dark.webp">
+  <img src="images/first-light.webp" width="640" alt="Home at the first start, with three cards: Capture the screen, Find what you copied and Arrange your windows">
+</picture>
+
+boomrust asks what you would like to do first. Click a card to do it, or look around in the list on the left. Nothing watches what you
+copy before you turn that on, and the system asks for a permission only when you use what needs it.
+
 ## The main window
 
 <picture>

@@ -4,9 +4,9 @@ These need a person at the Mac. Do all of it before a release, and the part that
 
 ## 1. Permission and shortcut
 
-- [ ] Open boomrust. The first-run window appears.
-- [ ] Give the Screen Recording permission with its button. boomrust offers to restart. Accept.
-- [ ] The first-run window shows `⌃⇧X` and no warning about the shortcut.
+- [ ] Open boomrust on a computer that never had it. Its window asks **What would you like to do first?**, and all seven areas are on the left.
+- [ ] Click **Capture the screen**. The window stays and asks for the Screen Recording permission. Give it with the button. boomrust offers to restart. Accept, and capture: the picture is then on Home.
+- [ ] Start it again like that with another data folder, and click **Find what you copied** and then **Arrange your windows**. The first shows an empty list that fills when you copy. The second shows the keys for windows.
 - [ ] **Press `Ctrl+Shift+X` (Control, not Command). The screen darkens and boomrust's own capture screen opens.** If nothing happens, another app catches the key: choose a different one in Settings.
 - [ ] In Settings, change the shortcut. boomrust asks you to press it once and says that it arrived.
 - [ ] Choose `Cmd+Shift+4`. boomrust says that macOS uses it itself. Click **Open Keyboard Settings**, then **Keyboard Shortcuts… > Screenshots**, and turn off **Save picture of selected area as a file**. Go back to boomrust: the message is gone.
@@ -158,9 +158,9 @@ This needs a newer release that is published, so do it with the version before i
 Linux was only tested on virtual desktops so far, so do all the lists above too, with `Ctrl` for `Cmd`. Leave out the Dock, and the parts of a window on Wayland. Do it once on GNOME and once on KDE, if you can.
 
 - [ ] Install the package with `sudo apt install ./boomrust-*.deb` and start boomrust from the menu.
-- [ ] **On GNOME 48 or KDE 6,** the desktop first asks for the shortcut, and no window hides that. Allow it. Then the first window opens and shows the keys, and they work. Log out and in: they still work, and nothing asks again.
-- [ ] **On GNOME,** the first window asks for the permission. Allow it. The window says so without a click. Capture.
-- [ ] **On older ones and on Sway,** the first window shows `boomrust capture` and how to set a key for it. Do that. It works.
+- [ ] **On GNOME 48 or KDE 6,** the desktop first asks for the shortcut, and no window hides that. Allow it. Then the window opens, **Settings** shows the keys under **Shortcuts**, and they work. Log out and in: they still work, and nothing asks again.
+- [ ] **On GNOME,** click **Capture the screen**. The window asks for the permission. Allow it. The window says so without a click. Capture.
+- [ ] **On older ones and on Sway,** the first start says that you add the keys yourself. **Settings** shows `boomrust capture` and how to set a key for it. Do that. It works.
 - [ ] **Record on Wayland.** The desktop asks which display to share. Choose the one with the selection. The video shows only the selection. Record again: nothing asks.
 - [ ] **Record on KDE.** In its question, choose your display. It can also offer a new, virtual one. Choose that too: boomrust says that it is the wrong one.
 - [ ] **The frame around a recording** shows on X11, KDE and Sway, also at 125%, 150% and 200%. It is not in the video. On GNOME there is none.

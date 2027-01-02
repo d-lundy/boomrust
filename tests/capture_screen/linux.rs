@@ -25,9 +25,8 @@ use boomrust::{
         snap::is_near,
     },
     platform::{
-        APP_ID,
         canvas::Canvas,
-        clipboard, clipboard_watch, desktop_keys, drawing, front_window, permission, ports,
+        clipboard, clipboard_watch, desktop_keys, drawing, front_window, ports,
         wayland::{self, Wayland},
         x11::{Board, X11},
     },
@@ -479,77 +478,29 @@ fn allow_shortcuts(desktop: &Desktop, program: &Program, name: &str) {
 fn first_start(desktop: &Desktop) {
     let program = Program::start_for_the_first_time();
     allow_shortcuts(desktop, &program, "0-question");
-    see_welcome(desktop, &program, "0-welcome");
+    see_first_window(desktop, &program, "0-welcome");
     drop(program);
     println!("ok: the first window opens, and hides no question");
-    if permission::is_needed() && is_installed() {
-        // The test needs the permission too, to see anything.
-        permit(false);
-        let program = Program::start_for_the_first_time();
-        wait_until_helper(&program);
-        sleep(Duration::from_secs(3));
-        permit(true);
-        see_welcome(desktop, &program, "0-permission");
-        println!("ok: the first window asks for the permission");
-    }
 }
 
 fn wait_until_helper(program: &Program) {
     let start = Instant::now();
-    while program.helper("--window welcome").is_none() {
+    while program.helper("--window first").is_none() {
         assert!(start.elapsed() < Duration::from_secs(30), "no window");
         sleep(Duration::from_millis(200));
     }
 }
 
-fn see_welcome(desktop: &Desktop, program: &Program, name: &str) {
+fn see_first_window(desktop: &Desktop, program: &Program, name: &str) {
     wait_until_helper(program);
     wait_until("the first window", || has_window(desktop));
     sleep(Duration::from_secs(3));
     desktop.keep(name);
-    if name == "0-welcome" {
-        let below = below_the_last_button(&desktop.now());
-        assert!((20..=30).contains(&below), "{below} px below the button");
-    }
     desktop.keys(&[CONTROL, W]);
     wait_until("the first window to close", || {
-        program.helper("--window welcome").is_none()
+        program.helper("--window first").is_none()
     });
     wait_until("the end of the window", || desktop.is_free());
-}
-
-/// How much of the window is empty below its lowest blue, which is the button at its end.
-fn below_the_last_button(now: &Canvas) -> usize {
-    let width = now.size().0 as usize;
-    let is = |pixel: &u32, color| pixel & 0xff_ff_ff == color;
-    let last = now.pixels.iter().rposition(|pixel| is(pixel, 0x25_63_eb));
-    let below = now.pixels[last.expect("no button")..].iter().step_by(width);
-    below
-        .skip(1)
-        .take_while(|pixel| is(pixel, 0xff_ff_ff))
-        .count()
-}
-
-/// Writes into the desktop's list whether boomrust may capture.
-fn permit(yes: bool) {
-    const STORE: &str = "org.freedesktop.impl.portal.PermissionStore";
-    let method = if yes {
-        "SetPermission"
-    } else {
-        "DeletePermission"
-    };
-    let mut call = Command::new("gdbus");
-    call.args(["call", "--session", "--dest", STORE])
-        .args([
-            "--object-path",
-            "/org/freedesktop/impl/portal/PermissionStore",
-        ])
-        .args(["--method", &format!("{STORE}.{method}"), "screenshot"]);
-    match yes {
-        true => call.args(["true", "screenshot", APP_ID, "['yes']"]),
-        false => call.args(["screenshot", APP_ID]),
-    };
-    assert!(call.status().unwrap().success());
 }
 
 fn capture_and_copy(desktop: &Desktop, program: &Program) {

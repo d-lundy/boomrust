@@ -32,9 +32,7 @@ mod stand_in;
 #[cfg(test)]
 mod tests;
 mod text_box;
-mod tools;
 mod trim;
-mod welcome;
 
 use std::{io::stdin, rc::Rc, sync::Arc};
 
@@ -53,7 +51,6 @@ use self::{
     quick::QuickSearch,
     snippets::SnippetsWindow,
     trim::TrimWindow,
-    welcome::Welcome,
 };
 use crate::{
     core::{
@@ -108,7 +105,7 @@ pub fn run(kind: &str) {
                     let picture = cx.background_executor().spawn(async { named_file() });
                     edit_when_ready(picture, outside, cx);
                 }
-                "main" => main_window::open(outside, cx),
+                "main" | "first" => main_window::open(outside, kind == "first", cx),
                 kind if let Some(source) = Source::of_editor(kind) => {
                     let picture = cx
                         .background_executor()
@@ -155,17 +152,6 @@ pub fn run(kind: &str) {
                     size(px(trim::WIDTH), px(trim::HEIGHT)),
                     cx,
                     |window, cx| TrimWindow::new(outside, window, cx),
-                    |view, news, cx| {
-                        if let News::Message(message) = news {
-                            view.hear(message, cx);
-                        }
-                    },
-                ),
-                "welcome" => open_panel(
-                    "Welcome to boomrust",
-                    size(px(welcome::WIDTH), px(welcome::height(&outside))),
-                    cx,
-                    |window, cx| Welcome::new(outside, window, cx),
                     |view, news, cx| {
                         if let News::Message(message) = news {
                             view.hear(message, cx);

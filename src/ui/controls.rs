@@ -1131,7 +1131,7 @@ mod tests {
     /// New sizes have to come from the scheme. `scene.rs` is a small picture, so it has its own.
     #[test]
     fn sizes_come_from_the_scheme() {
-        const SOURCES: [&str; 30] = [
+        const SOURCES: [&str; 29] = [
             include_str!("controls.rs"),
             include_str!("editor/canvas.rs"),
             include_str!("editor/field.rs"),
@@ -1160,8 +1160,7 @@ mod tests {
             include_str!("settings.rs"),
             include_str!("shortcut_field.rs"),
             include_str!("snippets/page.rs"),
-            include_str!("tools.rs"),
-            include_str!("welcome.rs"),
+            include_str!("main_window/first.rs"),
         ];
         // Without this test itself.
         let sources = SOURCES.map(|source| source.split("mod tests {").next().unwrap());

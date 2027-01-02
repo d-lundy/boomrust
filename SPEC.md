@@ -73,7 +73,7 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 - Shortcuts has everything that can have keys, by area. A click on the keys changes them, and the next step is said right below.
 - What few people need is behind **More**.
 - All tools are equal: lists show them by name, and the menu has one line for each, in the same order.
-  Screenshots and Recording are on at first.
+  For somebody new, everything is on, except for what listens to copies and what the computer can't do.
 - A switch works at once. The settings of a tool stay while it is off.
 - Off means off: the tool has no entry in the menu, no shortcut and no place in the main window, asks for no permission, and nothing
   of it runs. If all are off, boomrust listens for no keys.
@@ -135,7 +135,7 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 
 ### Color picker
 
-- It is off at first. The menu, a shortcut of its own or the command line starts it.
+- The menu, a shortcut of its own or the command line starts it.
 - The capture screen opens as it is, not darkened, with the magnifier and without a selection. A click copies the color of
   the pixel under the pointer. The arrow keys move by 1 or 10 pixels, and Return takes that pixel.
 - Colors are copied as HEX, RGB or HSL, as style sheets write them, or for Swift. The magnifier shows the same numbers.
@@ -152,7 +152,7 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 
 ### Screen ruler
 
-- It is off at first. The menu, a shortcut of its own or the command line starts it.
+- The menu, a shortcut of its own or the command line starts it.
 - The capture screen opens as it is, not darkened, with the magnifier. Lines go from the pointer left, right, up and down to
   where the color changes. The magnifier shows how wide and high that is.
 - A click copies the size, for example `320 × 48`. The arrow keys move by 1 or 10 pixels, and Return copies.
@@ -192,7 +192,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Copy text
 
-- It is off at first. The menu, a shortcut of its own or the command line starts it. The user selects an area or a window,
+- The menu, a shortcut of its own or the command line starts it. The user selects an area or a window,
   and its text is on the clipboard. boomrust says how many lines it copied, or that it found nothing.
 - A card next to the area shows the text, up to five lines of it. Its buttons copy it as one line, change it, or select again.
 - If there is a QR code in the area, what it says is copied instead. boomrust shows it, but never opens a link from it.
@@ -202,7 +202,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Draw on screen
 
-- It is off at first. The menu, a shortcut of its own or the command line starts it, and each of them ends it too.
+- The menu, a shortcut of its own or the command line starts it, and each of them ends it too.
 - A see-through window covers each display, and all of them show the same drawing. On a Mac the menu bar stays free, on Windows the
   taskbar and on Linux the panels.
 - There are a pen, arrows, lines, rectangles and numbers that count up, in six colors and three widths. The last one can be taken back,
@@ -217,7 +217,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Snap windows
 
-- It is off at first, and has no keys until the user sets them. The command line can do the same.
+- It has no keys until the user sets them. The command line can do the same.
 - The window in front goes to the left, right, top or bottom half, a quarter, the whole free part of the screen, or its middle.
   Panels, the Dock and the taskbar stay free. The same keys again take it to the next display.
 - The area **Windows** in the main window has a button for each of the ten places, with its keys, and a small screen that shows where
@@ -234,7 +234,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Change text
 
-- It is off at first. It is a part of the area **Clipboard** in the main window, and the menu, a shortcut of its own or the command
+- It is a part of the area **Clipboard** in the main window, and the menu, a shortcut of its own or the command
   line opens that.
 - Each text there has buttons under **Change it**: eight for what is needed often, and the others behind **More…**. Pressing one
   shows the new text at once, and **Copy** or `Return` copies it. For the keyboard the buttons are one group, and the arrow keys go
@@ -254,7 +254,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Convert pictures
 
-- It is off at first. It is a page in the area Files. The menu, a shortcut of its own or the command line opens it there.
+- It is a page in the area Files. The menu, a shortcut of its own or the command line opens it there.
 - Pictures are dropped anywhere in the window or chosen in a dialog, several at once. boomrust reads PNG, JPEG and WebP, and writes the same.
   WebP keeps every pixel, as PNG does. JPEG has the quality from Settings, and shows clear parts on white.
 - The longest side can be 2560, 1920 or 1280 pixels. The proportions stay, and smaller pictures are not enlarged.
@@ -267,7 +267,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Rename files
 
-- It is off at first. It is a page in the area Files. The menu or the command line opens it there. It has no shortcut.
+- It is a page in the area Files. The menu or the command line opens it there. It has no shortcut.
 - Files are dropped anywhere in the window or chosen in a dialog, up to 5,000. Folders are left out, and the window says so. A link gets a new
   name itself, not the file that it leads to.
 - One rule at a time: replace a text, add a text before or after the name, count, or change the letters to small, capital or a
@@ -283,7 +283,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Password maker
 
-- It is off at first. It is a page in the area Clipboard. The menu or the command line opens it there. It has no shortcut.
+- It is a page in the area Clipboard. The menu or the command line opens it there. It has no shortcut.
 - The password has 8, 12, 16, 20 or 32 signs: letters, and if wanted digits and symbols. It can leave out signs that look like each
   other: `0`, `O`, `1`, `l` and `I`. At first, it has 20 signs of all kinds. A bar and a word say how strong it is.
 - The random numbers come from the system, and each sign is as likely as every other one. So a short password can be without a digit
@@ -294,7 +294,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Port finder
 
-- It is off at first. **Open ports** in the area System lists the TCP ports on which programs wait for others. The menu, a shortcut of its
+- **Open ports** in the area System lists the TCP ports on which programs wait for others. The menu, a shortcut of its
   own and the command line open it there, with the keyboard in the search.
 - Each line has the port, the program with its number, and whether other computers can reach it. A firewall can still be in between, and
   boomrust does not look for one. The search finds the beginning of a port, a part of a name, or an address such as `localhost:3000`.
@@ -307,7 +307,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 ### Quick search
 
 - In the main window, it is always there: the field at the top or `Ctrl+K` (`Cmd+K` on a Mac) opens it over the page. As a small
-  window for use in any program, it is off at first. The menu, a shortcut of its own or the command line opens that.
+  window for use in any program, it has its own switch. The menu, a shortcut of its own or the command line opens that.
 - Before anything is typed, it lists what boomrust can do, with the keys, and the last line has examples of what else to type.
 - It finds the installed programs and the tools of boomrust that are on. It does not find files, because every system already has
   a search for them.
@@ -328,7 +328,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Text snippets
 
-- It is off at first. It is a page in the area Clipboard. The menu, a shortcut of its own or the command line opens a small window with
+- It is a page in the area Clipboard. The menu, a shortcut of its own or the command line opens a small window with
   the same, for quick use in another program.
 - Both list the saved texts by name, with the text of the chosen one next to it. The search looks in names and texts, and shows
   matching names first. `Return` copies one. The small window closes then, and the page says what was copied. boomrust never pastes
@@ -342,7 +342,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### System monitor
 
-- It is off at first. The area System shows it, and the menu, a shortcut of its own and the command line open it there.
+- The area System shows it, and the menu, a shortcut of its own and the command line open it there.
 - It shows the processor, the memory, the disk with the user's files, and the network, received and sent. Small charts show the last
   two minutes, except for the disk. A low window has no charts, so that the list keeps its room.
 - It shows the 40 programs that use most, by processor or by memory. The search finds the others. All copies of a program count
@@ -373,7 +373,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Clipboard history
 
-- It is off at first. While it is on, boomrust keeps texts with their formatting, links and pictures that any program copies.
+- It is off until the user turns it on. While it is on, boomrust keeps texts with their formatting, links and pictures that any program copies.
   Files are not kept.
 - The area **Clipboard** in the main window has a search field and a list, with pinned entries on top and then the newest first.
   Next to it is the chosen entry, with buttons to copy, pin and remove it, and to open a picture in the editor. The arrow keys
@@ -401,7 +401,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Timer
 
-- It is off at first. The menu offers 5, 10, 15, 30 and 60 minutes. Quick search and the command line take any time from a second to a
+- The menu offers 5, 10, 15, 30 and 60 minutes. Quick search and the command line take any time from a second to a
   day: `timer 25`, `90s`, `1h30m`. A number alone means minutes. It has no shortcut.
 - One timer runs at a time. A new one takes its place.
 - While it runs, the menu shows the time that is left whenever it is opened. No clock runs for that.
@@ -413,7 +413,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 ### Keep awake
 
-- It is off at first. The menu offers 1 hour, 2 hours, until a time of day and until the user stops it. It has no
+- The menu offers 1 hour, 2 hours, until a time of day and until the user stops it. It has no
   shortcut.
 - The time of day is 18:00 at first, and the card of Keep Awake changes it in steps of half an hour. The command line takes any time, also as
   `6pm`. If it is over for today, it counts for tomorrow, and boomrust says so. In a night when the clocks change, it can be an
@@ -455,11 +455,13 @@ A selection or an edited picture can stay on top of all windows. It can be moved
   the settings and adds the snippets that are new. The old settings stay in `settings-before.toml`, next to the others.
 - The file has no comments, and not what belongs to one computer or is private: the folders, the command, the log, and everything about
   the clipboard history and recent captures. If a file has them, boomrust ignores them. Shortcuts from another system are ignored too.
-- A first window shows the tools, on a Mac the permission, and the shortcut for screenshots.
+- Somebody new sees the main window with all areas, and Home asks what to do first: capture, find what was copied, or arrange windows.
+  Where one of them can't work, another takes its place. Each starts the real thing. After that, Home is as always.
+- The permission to see the screen is asked for when somebody captures, in the window where that was clicked.
 
 ### Updates
 
-- boomrust can look for a newer version once a day. That is off until the user turns it on, in the first window or in
+- boomrust can look for a newer version once a day. That is off until the user turns it on, at the first start or in
   Settings. A button there looks at once.
 - If there is one, the menu and Settings say so. Nothing is downloaded before the user clicks.
 - On a Mac, and on Windows with the installer, that click gets it and puts it in place. boomrust restarts once no capture,
@@ -485,7 +487,7 @@ boomrust is written in Rust. `Cargo.toml` has the versions.
 
 | Job | macOS | Windows | Linux |
 | --- | --- | --- | --- |
-| Editor, Settings, clipboard history, changing text, converting, open ports, first window | `gpui` | `gpui` | `gpui` |
+| Editor, Settings, clipboard history, changing text, converting, open ports, first start | `gpui` | `gpui` | `gpui` |
 | Capture screen and pinned pictures | AppKit | GDI | X11 with `x11rb`, Wayland with `wayland-client` |
 | Screen capture | ScreenCaptureKit | GDI | X11, `wlr-screencopy`, KWin or the desktop portal |
 | Recording | ScreenCaptureKit | Windows.Graphics.Capture and Media Foundation | the system's GStreamer, with the desktop portal and PipeWire on Wayland |

@@ -55,7 +55,7 @@ What boomrust can do depends on the desktop:
 | Snap Windows | yes | no | no | no |
 
 - **Set the key yourself:** where boomrust can't have a shortcut, add one for the command `boomrust capture` in your
-  desktop's keyboard settings. boomrust's first window says so if you need it.
+  desktop's keyboard settings. boomrust's **Settings** shows the command under **Shortcuts**.
 - **Without an icon in the panel,** open boomrust again to get to its window. `boomrust quit` ends it.
 - **GNOME asks once** whether boomrust may take pictures of the screen. With displays at different scales, captures of the
   coarser one are a little soft there, because GNOME gives only one picture of all.
@@ -79,7 +79,7 @@ What boomrust can do depends on the desktop:
 
 ## Updates
 
-boomrust looks for a newer version only if you turn on **Check for updates**, in the first window or in
+boomrust looks for a newer version only if you turn on **Check for updates**, at the first start or in
 Settings under General. Then it asks GitHub once a day, and sends nothing about you or your pictures. On a Mac, and on
 Windows with the installer, one click updates it. It waits until your editors, recordings and pinned pictures are
 closed. On Linux, it opens the download page. It never updates by itself, and it refuses anything that boomrust's own

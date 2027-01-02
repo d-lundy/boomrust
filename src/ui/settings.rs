@@ -106,7 +106,7 @@ pub struct SettingsPage {
     /// Whether what few people need is shown as well.
     more: bool,
     pub(super) shortcut: Entity<ShortcutField>,
-    permission: Entity<PermissionField>,
+    pub(super) permission: Entity<PermissionField>,
     moving: Entity<PermissionField>,
     pub(super) sections: Sections,
 }
@@ -116,7 +116,7 @@ impl EventEmitter<Changed> for SettingsPage {}
 impl SettingsPage {
     pub fn new(outside: Shared, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let loaded = outside.settings_file().load();
-        let shortcut = cx.new(|cx| ShortcutField::new(outside.clone(), false, window, cx));
+        let shortcut = cx.new(|cx| ShortcutField::new(outside.clone(), window, cx));
         let mut ask = |kind| cx.new(|cx| PermissionField::new(outside.clone(), kind, window, cx));
         let (permission, moving) = (ask(Kind::SeeScreen), ask(Kind::MoveWindows));
         cx.observe(&shortcut, |_, _, cx| cx.notify()).detach();
@@ -197,6 +197,15 @@ impl SettingsPage {
             self.sections.to_top();
         }
         cx.notify();
+    }
+
+    /// The page with the shortcuts, from those of this area on.
+    pub fn show_keys_of(&mut self, area: Area, cx: &mut Context<Self>) {
+        self.open(Tab::Shortcuts, cx);
+        if let Some(place) = self.shortcut.read(cx).place_of(area) {
+            self.sections
+                .show_from(place + usize::from(self.problem.is_some()));
+        }
     }
 
     fn change(&mut self, change: &Change, cx: &mut Context<Self>) {
@@ -428,8 +437,11 @@ impl SettingsPage {
                     all.push(below(self.moving.clone()));
                 }
                 if self.settings.snap_shortcuts.iter().all(Option::is_none) {
-                    let keys = button("snap-keys", "Choose Keys", colors)
-                        .on_click(cx.listener(|this, _, _, cx| this.open(Tab::Shortcuts, cx)));
+                    let keys = button("snap-keys", "Choose Keys", colors).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            this.show_keys_of(Area::Windows, cx);
+                        },
+                    ));
                     let note = Some("There are none at first, so that none gets in your way");
                     all.push(below(setting(
                         "Keys that move a window",

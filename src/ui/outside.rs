@@ -255,12 +255,7 @@ impl Outside for Computer {
     }
 
     fn tool_problem(&self, tool: Switch) -> Option<&'static str> {
-        match tool {
-            Switch::ClipboardHistory => platform::clipboard_watch::problem(),
-            Switch::DrawOnScreen => platform::drawing::problem(),
-            Switch::SnapWindows => platform::front_window::problem(),
-            _ => None,
-        }
+        platform::tool_problem(tool)
     }
 
     fn save_history_problem(&self) -> Option<&'static str> {

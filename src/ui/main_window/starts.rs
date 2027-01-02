@@ -143,7 +143,7 @@ impl MainWindow {
             .h_auto()
             .p(px(12.0))
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.hub.update(cx, |hub, _| hub.start(&request, window));
+                this.start(&request, window, cx);
             }));
         // Two words have to fit next to five other cards.
         card.flex_col()

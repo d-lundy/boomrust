@@ -1309,6 +1309,15 @@ impl SettingsFile {
         self.rewrite(|old| Ok(old.into()))
     }
 
+    /// For somebody new: every area is there, except for what this computer can't do. Nothing listens to what is
+    /// copied before the user says so, and nothing looks for updates.
+    pub fn begin(&self, can: impl Fn(Switch) -> bool) -> Result<(), String> {
+        let tools = Switch::TOOLS.into_iter();
+        let on = tools.filter(|tool| *tool != Switch::ClipboardHistory && can(*tool));
+        let changes: Vec<_> = on.map(|tool| Change::Switch(tool, true)).collect();
+        self.save_all(&changes)
+    }
+
     /// Saves them with the snippets in a file for another computer.
     pub fn export(&self, to: &Path) -> Result<(), String> {
         let snippets = SnippetFile::beside(&self.path).load()?;
