@@ -1,20 +1,20 @@
 # Guide
 
-What each tool of boomrust does, and its keys. [Back to the README](../README.md)
+What boomrust can do, and its keys. [Back to the README](../README.md)
 
-boomrust has six areas: Captures, Colors, Clipboard, Files, Windows and System. Turn on the ones that you want in
+boomrust has six areas: Captures, Colors, Clipboard, Files, Windows and System. Turn off what you do not need in
 [Settings](#settings). What is off is not in the app or its menu, its shortcuts are free for other apps, and nothing of it runs. The
 [command line](#command-line) can open everything that is on.
 
-| Screen | Text, clipboard and pictures | Computer |
-| --- | --- | --- |
-| [Screenshots](#screenshots) | [Clipboard History](#clipboard-history) | [Quick Search](#quick-search) |
-| [Recording](#recording) | [Change Text](#change-text) | [System Monitor](#system-monitor) |
-| [Color Picker](#color-picker) | [Text Snippets](#text-snippets) | [Port Finder](#port-finder) |
-| [Screen Ruler](#screen-ruler) | [Convert Pictures](#convert-pictures) | [Keep Awake](#keep-awake) |
-| [Copy Text](#copy-text) | [Rename Files](#rename-files) | [Timer](#timer) |
-| [Draw on Screen](#draw-on-screen) | [Password Maker](#password-maker) | |
-| [Snap Windows](#snap-windows) | | |
+| Area | What is in it |
+| --- | --- |
+| Captures | [Screenshots](#screenshots), [Recording](#recording), [Copy Text](#copy-text), [Draw on Screen](#draw-on-screen) |
+| Colors | [Color Picker](#color-picker), [Screen Ruler](#screen-ruler) |
+| Clipboard | [Clipboard History](#clipboard-history), [Text Snippets](#text-snippets), [Change Text](#change-text), [Password Maker](#password-maker) |
+| Files | [Convert Pictures](#convert-pictures), [Rename Files](#rename-files) |
+| Windows | [Snap Windows](#snap-windows) |
+| System | [System Monitor](#system-monitor), [Port Finder](#port-finder), [Keep Awake](#keep-awake), [Timer](#timer) |
+| Everywhere | [Quick Search](#quick-search) |
 
 ## The first start
 
@@ -33,8 +33,8 @@ copy before you turn that on, and the system asks for a permission only when you
   <img src="images/home-light.webp" width="640" alt="Home: cards to capture, record, copy text, pick a color, draw and measure, then the last captures, what was copied, Keep Awake, the timer and the load of the computer">
 </picture>
 
-It opens when you start boomrust, but not at login. Later, choose **Open boomrust** in the menu, or start boomrust again. Everything that is turned on can be found here, by area. What looks at
-the screen sends the window away and brings it back afterwards.
+It opens when you start boomrust, but not at login. Later, choose **Open boomrust** in the menu, or start boomrust again. Everything
+that is turned on can be found here, by area. What looks at the screen sends the window away and brings it back afterwards.
 
 **Home** has what you need most often. Click one of the last captures to see what you can do with it, or something that you copied to
 copy it again. Keep Awake and the timer start and stop here, and you see how long they still run. Only what is turned on is here. The

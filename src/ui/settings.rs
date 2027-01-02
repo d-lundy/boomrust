@@ -74,7 +74,7 @@ fn describe(area: Area) -> &'static str {
     match area {
         Area::Captures => "Pictures and videos of your screen",
         Area::Colors => "Pick any color on the screen",
-        Area::Clipboard => "Remembers what you copy, only on this computer",
+        Area::Clipboard => "What you copied, snippets and passwords",
         Area::Files => "Convert and rename many files at once",
         Area::Windows if cfg!(target_os = "macos") => {
             "Moves the window in front. macOS asks for a permission"
