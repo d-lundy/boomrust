@@ -183,6 +183,9 @@ What was chosen in boomrust, and why. [SPEC.md](../SPEC.md) says what it does.
 ## Libraries
 
 - **No library for the clipboard.** Copying a picture needs only a few lines of the system's own API, and libraries cost size.
+- **Starting boomrust by hand opens its window.** Somebody who clicks the icon wants to see something, and an icon in the menu bar is easy to
+  miss. The start at login stays quiet: Linux and Windows pass `--at-login`, and macOS says it in the event that starts an app.
+  An entry that version 0.1 wrote on Windows gets the word at the next start.
 - **Start at login uses macOS's `SMAppService`,** which shows boomrust in System Settings under Login Items.
 - **The licenses Zlib and Unicode-3.0 are allowed too.** GPUI brings libraries with them, and both allow any use, as MIT does. The full list is in `deny.toml`.
 - **Some libraries are no longer maintained:** `paste`, `ttf-parser`, and on Linux `zvariant`, `zvariant_derive` and `zbus_names`. All come with GPUI and have no known vulnerability. The last three were merged into `zbus` 6, which boomrust itself already uses. `cargo audit` reports all five as warnings.

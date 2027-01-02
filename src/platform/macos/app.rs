@@ -52,6 +52,7 @@ use crate::core::{
     shortcut::{Purpose, Shortcut, Then},
     update,
 };
+use crate::platform::Start;
 use crate::platform::{
     awake, history, library, reader, recent, running,
     scroll::{self, Scroller},
@@ -137,6 +138,8 @@ struct App {
     panel_closed: Option<Instant>,
     /// The windows that were open when the main one went away for a moment. Later ones come first.
     resting_for: Option<Vec<u32>>,
+    /// Whether the window opens once macOS has said how boomrust was started.
+    opens_window: bool,
 }
 
 thread_local! {
@@ -150,7 +153,13 @@ fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
 }
 
 /// `request` is what the user started boomrust for, if anything.
-pub fn run(after_restart: bool, request: Option<Request>) {
+pub fn run(start: Start) {
+    let after_restart = matches!(start, Start::AfterRestart);
+    let by_hand = matches!(start, Start::ByHand);
+    let request = match start {
+        Start::For(request) => request,
+        _ => None,
+    };
     let mtm = main_thread();
     let app = NSApplication::sharedApplication(mtm);
     show_in_dock(false);
@@ -176,6 +185,12 @@ pub fn run(after_restart: bool, request: Option<Request>) {
     delegate::install(
         mtm,
         delegate::Answers {
+            started: |at_login| {
+                let opens = with_app(|app| std::mem::take(&mut app.opens_window));
+                if opens == Some(true) && !at_login {
+                    run_soon(|| drop(open_window("main")));
+                }
+            },
             opened_again: || run_command(Command::Home),
             may_quit: || {
                 let may = !stop_recording(true);
@@ -224,6 +239,8 @@ pub fn run(after_restart: bool, request: Option<Request>) {
         waiting: Vec::new(),
         panel_closed: None,
         resting_for: None,
+        // macOS says later whether it was the login.
+        opens_window: by_hand && !first_run && timing::bench_runs() == 0,
     }));
 
     use_looks(&loaded.settings);

@@ -81,7 +81,7 @@ try {
     }
     Press 'General'
     Press 'Start at login'
-    Assert ((Get-Login) -eq "`"$program`"") 'Settings turns on the start at login'
+    Assert ((Get-Login) -eq "`"$program`" --at-login") 'Settings turns on the start at login'
     Assert (Test-Path "$data\settings.toml") 'settings are saved'
     # Another program may have the default shortcut. boomrust would then open Settings at each start.
     $settings = "shortcut = `"ctrl+alt+shift+f19`"`n" + [IO.File]::ReadAllText("$data\settings.toml")
@@ -90,14 +90,14 @@ try {
     Install $first
     Start-Sleep 2
     Assert (@(Get-Tray).Count -eq 1 -and @(Get-Tray)[0].ProcessId -ne $tray) 'an update closes it and starts it again'
-    Assert ((Get-Login) -eq "`"$program`"" -and [IO.File]::ReadAllText("$data\settings.toml") -eq $settings) 'an update keeps the settings and the start at login'
+    Assert ((Get-Login) -eq "`"$program`" --at-login" -and [IO.File]::ReadAllText("$data\settings.toml") -eq $settings) 'an update keeps the settings and the start at login'
 
     # What Windows does at login.
     $old = @(Get-Tray)[0].ProcessId
     Stop-Process -Id $old
     Start-Sleep -Milliseconds 500
-    $command = [regex]::Match((Get-Login), '^"(.+)"$').Groups[1].Value
-    Start-Process $command
+    $command = [regex]::Match((Get-Login), '^"(.+)" (--at-login)$')
+    Start-Process $command.Groups[1].Value $command.Groups[2].Value
     Start-Sleep 1
     Assert (@(Get-Tray).Count -eq 1) 'the command for the login starts it, without a window'
     Assert (@(Get-App).Count -eq 1) 'nothing else of it runs'

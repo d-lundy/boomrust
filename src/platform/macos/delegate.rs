@@ -11,6 +11,8 @@ use objc2_app_kit::{NSApplication, NSApplicationDelegate, NSApplicationTerminate
 /// What to do when the user opens boomrust again, and whether it may quit now.
 #[derive(Clone, Copy)]
 pub struct Answers {
+    /// Gets whether the login started boomrust, and not the user.
+    pub started: fn(bool),
     pub opened_again: fn(),
     pub may_quit: fn() -> bool,
 }
@@ -25,6 +27,11 @@ define_class!(
     unsafe impl NSObjectProtocol for Delegate {}
 
     unsafe impl NSApplicationDelegate for Delegate {
+        #[unsafe(method(applicationDidFinishLaunching:))]
+        fn started(&self, _: &AnyObject) {
+            (objc2::DefinedClass::ivars(self).started)(is_login());
+        }
+
         #[unsafe(method(applicationShouldHandleReopen:hasVisibleWindows:))]
         fn opened_again(&self, _: &NSApplication, _: Bool) -> Bool {
             (objc2::DefinedClass::ivars(self).opened_again)();
@@ -41,6 +48,26 @@ define_class!(
         }
     }
 );
+
+/// Whether the event that starts this app says that it is a login item. Only known while that event is handled.
+fn is_login() -> bool {
+    // From AEDataModel.h and AERegistry.h: keyAEPropData and keyAELaunchedAsLogInItem.
+    const PROPERTY: u32 = u32::from_be_bytes(*b"prdt");
+    const LOGIN: u32 = u32::from_be_bytes(*b"lgit");
+    // SAFETY: the methods have these signatures, and each of them can answer with nothing.
+    unsafe {
+        let manager: Retained<AnyObject> =
+            msg_send![class!(NSAppleEventManager), sharedAppleEventManager];
+        let event: Option<Retained<AnyObject>> = msg_send![&*manager, currentAppleEvent];
+        let Some(event) = event else { return false };
+        let property: Option<Retained<AnyObject>> =
+            msg_send![&*event, paramDescriptorForKeyword: PROPERTY];
+        property.is_some_and(|property| {
+            let code: u32 = msg_send![&*property, enumCodeValue];
+            code == LOGIN
+        })
+    }
+}
 
 pub fn install(mtm: MainThreadMarker, answers: Answers) {
     let this = Delegate::alloc(mtm).set_ivars(answers);

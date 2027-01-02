@@ -351,7 +351,8 @@ impl Program {
 
     fn spawn(folder: &Path) -> Child {
         let mut command = Command::new(program());
-        command.env("BOOMRUST_DATA", folder);
+        // Started by hand, it would open its window.
+        command.arg("--at-login").env("BOOMRUST_DATA", folder);
         command.env("BOOMRUST_TIMING", "1").spawn().unwrap()
     }
 

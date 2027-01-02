@@ -19,7 +19,17 @@ mod updates;
 
 pub use updates::exist as updates_exist;
 
-use crate::core::settings::Switch;
+use crate::core::{request::Request, settings::Switch};
+
+/// Why the process in the menu bar or the taskbar starts.
+pub enum Start {
+    /// Somebody opened boomrust, and wants to see it.
+    ByHand,
+    AtLogin,
+    AfterRestart,
+    /// The command line wants something, and boomrust did not run yet.
+    For(Option<Request>),
+}
 
 /// Why a tool can't work on this computer.
 pub fn tool_problem(tool: Switch) -> Option<&'static str> {

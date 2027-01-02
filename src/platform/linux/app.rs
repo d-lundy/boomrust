@@ -41,6 +41,7 @@ use crate::core::{
     shortcut::{Keeper, Purpose, Shortcut, Then},
     update,
 };
+use crate::platform::Start;
 use crate::platform::{
     awake, history, library, reader, recent, running,
     scroll::{self, Scroller},
@@ -122,7 +123,13 @@ fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
 }
 
 /// `request` is what the user started boomrust for, if anything.
-pub fn run(after_restart: bool, request: Option<Request>) {
+pub fn run(start: Start) {
+    let after_restart = matches!(start, Start::AfterRestart);
+    let by_hand = matches!(start, Start::ByHand);
+    let request = match start {
+        Start::For(request) => request,
+        _ => None,
+    };
     let mt = main_thread();
     let failed = |reason: &str| dialog::error(mt, "boomrust could not start", reason);
     let _only_copy = match system::become_only_copy(after_restart) {
@@ -201,6 +208,8 @@ pub fn run(after_restart: bool, request: Option<Request>) {
             with_app(|app| app.welcome_waits = true);
         } else if first_run {
             open_window(FIRST);
+        } else if by_hand {
+            open_window("main");
         }
         explain_refused(refused);
         if let Some(request) = request {
