@@ -474,12 +474,12 @@ pub fn symbols(key: &str) -> SharedString {
     words::keys(control, is_held("alt"), is_held("shift"), command, &last).into()
 }
 
-/// The keys of other windows, for tooltips: what was copied, and drawing.
-/// Those of the areas in the main window, from the top.
+/// The keys of the areas in the main window, from the top.
 pub const AREA_KEYS: [&str; 7] = [
     "cmd-1", "cmd-2", "cmd-3", "cmd-4", "cmd-5", "cmd-6", "cmd-7",
 ];
 
+/// The keys of other windows, for tooltips: what was copied, and drawing.
 const HINTS: [(&str, &str); 6] = [
     (super::draw::CLEAR, "backspace"),
     ("Edit", "cmd-e"),

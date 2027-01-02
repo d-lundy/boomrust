@@ -168,6 +168,8 @@ every display. Whoever sees your screen sees the drawing too, and so do boomrust
 | Clear everything | `Backspace` |
 | End | `Esc` |
 
+**More** has two more colors, the widths, and a button that moves the bar out of the way.
+
 While you draw, clicks don't reach the apps below. **Done** ends it as well, and so does whatever you started it with: the shortcut,
 `boomrust draw`, or the menu, where the line is now **Stop Drawing**. The drawing is not saved.
 
