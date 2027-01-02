@@ -392,7 +392,7 @@ fn answer(request: Request) {
         Request::Capture(then) => start_capture_for(then),
         Request::Awake(wish) => awake::answer(wish),
         Request::Timer(wish) => timer::answer(wish),
-        Request::History => show_history(Source::Copied),
+        Request::History => show_history(),
         Request::Change => show_area(Request::Change),
         Request::Colors => show_area(Request::Colors),
         Request::Places => show_area(Request::Places),
@@ -405,7 +405,7 @@ fn answer(request: Request) {
         Request::Monitor => show_area(Request::Monitor),
         Request::Draw => draw(),
         Request::Snap(place) => snap(place),
-        Request::Recent => show_history(Source::Recent),
+        Request::Recent => show_area(Request::Recent),
         Request::Trim(path) => trim(path),
         Request::Edit(path) => {
             if let Some(window) = open_window("file") {
@@ -540,7 +540,7 @@ fn run_command_now(command: Command) {
         Command::Awake(wish) => awake::answer(wish),
         Command::Timer(wish) => timer::answer(wish),
         Command::AwakeUntil => awake::until(settings().awake_until),
-        Command::History => show_history(Source::Copied),
+        Command::History => show_history(),
         Command::ChangeText => show_area(Request::Change),
         Command::Ports => show_area(Request::Ports),
         Command::Rename => show_area(Request::Rename),
@@ -550,7 +550,7 @@ fn run_command_now(command: Command) {
         Command::Snippets => show_tool("snippets"),
         Command::Monitor => show_area(Request::Monitor),
         Command::Draw => draw(),
-        Command::Recent => show_history(Source::Recent),
+        Command::Recent => show_area(Request::Recent),
         Command::Trim => trim(None),
         Command::CopyColor(at) => {
             if let Some(color) = with_app(|app| app.picked.get(at)).flatten() {
@@ -833,7 +833,7 @@ fn shortcut_pressed(id: i32) {
                     Purpose::Draw => draw(),
                     _ => match purpose.place() {
                         Some(place) => snap(place),
-                        None => show_history(Source::Copied),
+                        None => show_history(),
                     },
                 };
             };
@@ -899,7 +899,7 @@ fn open_window(opens: &'static str) -> Option<WindowLink> {
     end_drawing();
     let kind = if opens == FIRST { "main" } else { opens };
     // One of these is enough.
-    let only_one = matches!(kind, "main" | "history" | "recent" | "search" | "snippets");
+    let only_one = matches!(kind, "main" | "history" | "search" | "snippets");
     let open = with_app(|app| {
         let mut open = app.windows.iter().filter(|_| only_one);
         let window = open.find(|(_, open)| *open == kind);
@@ -1196,11 +1196,12 @@ fn restart() {
 // Updates
 
 /// Shows what was copied before, or the last captures.
-fn show_history(source: Source) {
+fn show_history() {
+    let source = Source::Copied;
     if with_app(|app| matches!(app.capture, Capture::Selecting(_))) == Some(true) {
         return;
     }
-    if let Some(reason) = history::problem(source) {
+    if let Some(reason) = history::problem() {
         return (HISTORY.failed)(source, reason);
     }
     if let Some(window) = open_window(source.window())

@@ -461,12 +461,8 @@ pub fn has_unsaved() -> bool {
     has_copies == Some(true) || recent::has_any()
 }
 
-/// Why there is no list to show.
-pub fn problem(source: Source) -> Option<String> {
-    if source == Source::Recent {
-        let off = "Turn on Keep recent captures in Settings, under Captures.";
-        return recent::list().is_none().then(|| off.into());
-    }
+/// Why there is no list of copies to show.
+pub fn problem() -> Option<String> {
     with(|state| state.problem.clone()).flatten()
 }
 

@@ -112,11 +112,11 @@ pub fn run(kind: &str) {
                         .spawn(async move { kept_picture(source) });
                     edit_when_ready(picture, outside, cx);
                 }
-                kind if let Some(source) = Source::of_window(kind) => open_panel(
-                    source.title(),
+                "history" => open_panel(
+                    "Clipboard History",
                     size(px(history::WIDTH), px(history::HEIGHT)),
                     cx,
-                    move |window, cx| HistoryWindow::new(outside, source, window, cx),
+                    |window, cx| HistoryWindow::new(outside, window, cx),
                     |view, news, cx| match news {
                         News::Message(message) => view.hear(message, cx),
                         News::History(_, key, entries) => view.show(key, entries, cx),

@@ -1,11 +1,11 @@
-//! The window with what was copied before, and the one with the last captures. The menu bar process keeps the list and sends it here, again
-//! each time it changes. This one copies an entry and closes.
+//! The small window with what was copied before. The menu bar process keeps the list and sends it here, again each
+//! time it changes. This one copies an entry and closes.
 
 use std::{collections::HashMap, ops::Range, sync::Arc};
 
 use gpui::{
-    AnyElement, Context, Div, Entity, FontWeight, ObjectFit, RenderImage, Role, ScrollStrategy,
-    SharedString, UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
+    AnyElement, Context, Div, Entity, ObjectFit, RenderImage, Role, ScrollStrategy, SharedString,
+    UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
 };
 
 use super::{
@@ -17,7 +17,7 @@ use super::{
     frame, icons,
     keys::{
         CloseWindow, CopyMarked, CopyPlain, EditMarked, HISTORY, MarkNext, MarkPrevious, PinMarked,
-        RemoveMarked, SEARCH, ShowCode, symbols,
+        RemoveMarked, ShowCode, symbols,
     },
     outside::Shared,
     search_field::{Changed, SearchField},
@@ -32,11 +32,9 @@ use crate::core::{
 
 pub const WIDTH: f32 = 560.0;
 pub const HEIGHT: f32 = 560.0;
-/// The height of a row, and the size of its preview. Captures are told apart by how they look.
+/// The height of a row, and the size of its preview.
 const ROW: f32 = 56.0;
 const PREVIEW: (f32, f32) = (40.0, 40.0);
-const TALL_ROW: f32 = 88.0;
-const WIDE_PREVIEW: (f32, f32) = (112.0, 72.0);
 /// More than a window shows at once.
 const MOST_PREVIEWS: usize = 60;
 /// Longer lines are cut anyway.
@@ -58,8 +56,6 @@ type Preview = Option<Arc<RenderImage>>;
 
 pub struct HistoryWindow {
     outside: Shared,
-    source: Source,
-    /// With the last captures it is not shown, but the list uses its keys.
     pub(super) search: Entity<SearchField>,
     /// `None` until the list has arrived.
     entries: Option<Vec<Entry>>,
@@ -77,12 +73,7 @@ pub struct HistoryWindow {
 }
 
 impl HistoryWindow {
-    pub fn new(
-        outside: Shared,
-        source: Source,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(outside: Shared, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| SearchField::new("Search what you copied", window, cx));
         cx.subscribe(&search, |this, _, _: &Changed, cx| {
             this.marked = None;
@@ -93,7 +84,6 @@ impl HistoryWindow {
         keep_focus(&home, window, cx);
         Self {
             outside,
-            source,
             search,
             entries: None,
             key: None,
@@ -187,7 +177,7 @@ impl HistoryWindow {
         let (Some(entry), Some(key)) = (entry, &self.key) else {
             return;
         };
-        match copy(&self.outside, self.source, key, entry, is_plain) {
+        match copy(&self.outside, Source::Copied, key, entry, is_plain) {
             Ok(()) => window.remove_window(),
             Err(reason) => {
                 self.problem = Some(reason);
@@ -199,14 +189,14 @@ impl HistoryWindow {
     /// Opens a picture in the editor, and closes the window.
     fn edit(&mut self, id: u64, window: &mut Window) {
         self.outside
-            .send(FromWindow::History(self.source, Act::Edit(id)));
+            .send(FromWindow::History(Source::Copied, Act::Edit(id)));
         window.remove_window();
     }
 
     fn act(&mut self, act: Act, cx: &mut Context<Self>) {
         self.problem = None;
         // The new list comes back from the menu bar.
-        self.outside.send(FromWindow::History(self.source, act));
+        self.outside.send(FromWindow::History(Source::Copied, act));
         cx.notify();
     }
 
@@ -310,7 +300,7 @@ impl HistoryWindow {
                 return;
             };
             self.previews.insert(id, None);
-            let (load, source) = (self.outside.preview(), self.source);
+            let (load, source) = (self.outside.preview(), Source::Copied);
             let loading = cx
                 .background_executor()
                 .spawn(async move { load(source, &key, id) });
@@ -334,11 +324,7 @@ impl HistoryWindow {
         let (id, is_pinned) = (entry.id, entry.is_pinned);
         let is_marked = self.marked == Some(id);
         let (around, colors) = (colors, colors.on_marked(is_marked));
-        let is_capture = self.source == Source::Recent;
-        let (height, (wide, high)) = match is_capture {
-            true => (TALL_ROW, WIDE_PREVIEW),
-            false => (ROW, PREVIEW),
-        };
+        let (wide, high) = PREVIEW;
         let sign = |shape| {
             div()
                 .flex()
@@ -399,14 +385,14 @@ impl HistoryWindow {
                         ),
                     )
                 })
-                .when(!is_capture, |buttons| {
-                    buttons.child(icon_button("pin", icons::PIN, pin, look, colors).on_click(
-                        cx.listener(move |this, _, _, cx| {
+                .child(
+                    icon_button("pin", icons::PIN, pin, look, colors).on_click(cx.listener(
+                        move |this, _, _, cx| {
                             cx.stop_propagation();
                             this.pin(id, is_pinned, cx);
-                        }),
-                    ))
-                })
+                        },
+                    )),
+                )
                 .child(
                     icon_button("remove", icons::DELETE, "Remove", Look::Bare, colors).on_click(
                         cx.listener(move |this, _, _, cx| {
@@ -427,15 +413,13 @@ impl HistoryWindow {
                 ago.clone()
             })
             .aria_selected(is_marked)
-            // There the list has the keyboard, and not a search field.
-            .when(is_marked && is_capture, |row| row.aria_active_descendant())
             .aria_position_in_set(position + 1)
             .aria_size_of_set(self.shown.len())
             .flex()
             .items_center()
             .gap(px(12.0))
             .w_full()
-            .h(px(height))
+            .h(px(ROW))
             .px(px(8.0))
             .rounded(px(CORNER))
             .map(|row| marked_row(row, is_marked, around))
@@ -478,18 +462,10 @@ impl HistoryWindow {
         let area = div().flex().flex_col().flex_1().min_h_0().px(px(8.0));
         if self.shown.is_empty() {
             // Until the list has arrived there is nothing to say.
-            let text = self.entries.as_ref().map(|all| match self.source {
-                Source::Recent => "Nothing yet. What you capture from now on appears here.",
-                Source::Copied if all.is_empty() => {
-                    "Nothing yet. What you copy from now on appears here."
-                }
-                Source::Copied => "Nothing found",
+            let text = self.entries.as_ref().map(|all| match all.is_empty() {
+                true => "Nothing yet. What you copy from now on appears here.",
+                false => "Nothing found",
             });
-            let mut area = area;
-            if self.source == Source::Recent {
-                // Escape still has to arrive somewhere.
-                area = area.track_focus(&self.search.read(cx).focus);
-            }
             return area.items_center().justify_center().children(
                 text.map(|text| {
                     message("empty", text, Urgency::WhenQuiet).text_color(colors.quiet)
@@ -504,21 +480,8 @@ impl HistoryWindow {
             div()
                 .id("entries")
                 .role(Role::ListBox)
-                .aria_label(match self.source {
-                    Source::Copied => "What you copied",
-                    Source::Recent => self.source.title(),
-                })
-                .when(self.source == Source::Recent, |list| {
-                    let search = self.search.read(cx);
-                    // It has no search field, so the keys belong to the list.
-                    list.key_context(SEARCH)
-                        .track_focus(&search.focus)
-                        .tab_stop(true)
-                        .aria_description(search.description.clone())
-                })
-                .when(self.source == Source::Copied, |list| {
-                    says_marked(list, self.marked().map(title))
-                })
+                .aria_label("What you copied")
+                .map(|list| says_marked(list, self.marked().map(title)))
                 .size_full()
                 .child(
                     uniform_list("rows", self.shown.len(), rows)
@@ -533,12 +496,6 @@ impl HistoryWindow {
         let is_code = self.code.is_some();
         let hint = if is_code {
             format!("Point a camera at it. {} goes back.", symbols("escape"))
-        } else if self.source == Source::Recent {
-            format!(
-                "{} copies, {} edits. Gone when boomrust quits.",
-                symbols("enter"),
-                symbols("cmd-e")
-            )
         } else {
             format!(
                 "{} copies, {} without formatting",
@@ -549,12 +506,8 @@ impl HistoryWindow {
         let back = button("back", "Back", colors)
             .px(px(12.0))
             .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)));
-        let clear = match self.source {
-            Source::Copied => "Clear History",
-            Source::Recent => "Clear All",
-        };
         let clear = dimmed(!can_clear, colors, |colors| {
-            button("clear", clear, colors)
+            button("clear", "Clear History", colors)
                 .px(px(12.0))
                 .on_click(cx.listener(|this, _, _, cx| this.act(Act::Clear, cx)))
         });
@@ -654,12 +607,7 @@ impl Render for HistoryWindow {
             .h(px(BAR))
             .pl(px(left))
             .pr(px(right))
-            .child(match self.source {
-                Source::Copied => div().flex().flex_1().occlude().child(self.search.clone()),
-                Source::Recent => div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(self.source.title()),
-            });
+            .child(div().flex().flex_1().occlude().child(self.search.clone()));
         let page = root(colors)
             .key_context(HISTORY)
             .on_action(cx.listener(|this, _: &CloseWindow, window, cx| this.close(window, cx)))
@@ -681,7 +629,6 @@ impl Render for HistoryWindow {
             .on_action(cx.listener(|this, _: &PinMarked, _, cx| {
                 if let Some((id, is_pinned)) =
                     this.marked().map(|entry| (entry.id, entry.is_pinned))
-                    && this.source == Source::Copied
                 {
                     this.pin(id, is_pinned, cx);
                 }
@@ -784,19 +731,10 @@ mod tests {
     );
 
     fn open(cx: &mut TestAppContext, entries: Option<Vec<Entry>>) -> Opened<'_> {
-        open_from(Source::Copied, cx, entries)
-    }
-
-    fn open_from(
-        source: Source,
-        cx: &mut TestAppContext,
-        entries: Option<Vec<Entry>>,
-    ) -> Opened<'_> {
         cx.update(bind);
         let outside = StandIn::new();
         let shared: Shared = outside.clone();
-        let (view, cx) =
-            cx.add_window_view(|window, cx| HistoryWindow::new(shared, source, window, cx));
+        let (view, cx) = cx.add_window_view(|window, cx| HistoryWindow::new(shared, window, cx));
         cx.simulate_resize(size(px(WIDTH), px(HEIGHT)));
         if let Some(entries) = entries {
             view.update(cx, |view, cx| view.show(Key::new().unwrap(), entries, cx));
@@ -909,46 +847,15 @@ mod tests {
     }
 
     #[gpui::test]
-    fn recent_captures_are_copied_and_edited(cx: &mut TestAppContext) {
-        let some = || Some(vec![picture(4), picture(5), picture(6)]);
-        let (view, outside, cx) = open_from(Source::Recent, cx, some());
-        assert!(cx.debug_bounds("search").is_none());
-        // Letters search nothing, and there are no pins.
-        keys(cx, "x cmd-p down down cmd-backspace");
-        assert_eq!(shown(&view, cx), (vec![4, 5, 6], Some(6)));
-        // Edit, Remove and Clear All.
-        check_controls(cx, 3);
-        let tree = cx
-            .update(|window, _| window.debug_a11y_tree_json())
-            .unwrap();
-        assert!(tree.contains("Recent Captures") && tree.contains("Picture, 30 × 20"));
-        keys(cx, "cmd-e");
-        let sent =
-            [Act::Remove(6), Act::Edit(6)].map(|act| FromWindow::History(Source::Recent, act));
-        assert_eq!(*outside.sent.borrow(), sent);
-        assert!(cx.windows().is_empty());
-
-        let (_, outside, cx) = open_from(Source::Recent, cx, some());
-        keys(cx, "enter");
-        assert_eq!(outside.copied.borrow().len(), 1);
-        assert!(cx.windows().is_empty());
-        for entries in [None, Some(Vec::new())] {
-            let (_, _, cx) = open_from(Source::Recent, cx, entries);
-            keys(cx, "enter cmd-e escape");
-            assert!(cx.windows().is_empty());
-        }
-    }
-
-    #[gpui::test]
     fn the_keyboard_works_after_removing_with_a_button(cx: &mut TestAppContext) {
         let some = |ids: &[u64]| ids.iter().map(|id| picture(*id)).collect();
-        let (view, outside, cx) = open_from(Source::Recent, cx, Some(some(&[4, 5])));
-        // Past Edit.
-        keys(cx, "tab tab");
+        let (view, outside, cx) = open(cx, Some(some(&[4, 5])));
+        // Past Edit and Pin.
+        keys(cx, "tab tab tab");
         press(cx, "space");
         assert_eq!(
             *outside.sent.borrow(),
-            [FromWindow::History(Source::Recent, Act::Remove(4))]
+            [FromWindow::History(Source::Copied, Act::Remove(4))]
         );
         view.update(cx, |view, cx| view.show(Key::new().unwrap(), some(&[]), cx));
         cx.run_until_parked();
