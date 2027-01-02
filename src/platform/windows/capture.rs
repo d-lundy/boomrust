@@ -47,6 +47,7 @@ use super::{
     timing,
 };
 use crate::core::{
+    card::Near,
     picture::Picture,
     selection::{PixelRect, PointRect},
 };
@@ -123,6 +124,15 @@ impl Shot {
             x: place.x + self.display.area.x,
             y: place.y + self.display.area.y,
             ..place
+        }
+    }
+
+    /// The same for a window of another process.
+    pub fn near(&self, area: PixelRect) -> Near {
+        Near {
+            display: self.display.monitor.0 as usize as u64,
+            screen: self.display.area,
+            area: self.place_of(area),
         }
     }
 

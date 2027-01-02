@@ -37,6 +37,8 @@ first. This page has only what is special to boomrust.
 - **An area with many things** shows them on the left and one card for the chosen one on the right. Its main button is what most people
   want, and what can't be taken back easily comes last and asks.
 - **An empty page or card** says in the middle what will be there, and has the button that starts it.
+- **A card on the screen** is `raised` with the corner of a card. It has one title, at most five lines of text, and its main button at
+  the end. It is beside what it is about and never on it.
 - **What just happened** is said next to where it was clicked, in `focus`, or in `error` with the reason. It stays until the next choice.
 - **In Settings,** the version and updates are under General. A dot in the list on the left marks a page that
   needs help (red) or has an update (blue).

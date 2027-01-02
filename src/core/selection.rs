@@ -2,7 +2,7 @@
 //! so it can be tested without a screen.
 
 /// A rectangle in whole pixels of the captured picture.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PixelRect {
     pub x: u32,
     pub y: u32,

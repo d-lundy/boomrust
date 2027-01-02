@@ -26,6 +26,7 @@ use super::{
 };
 use crate::core::snap::Place;
 use crate::core::{
+    card::{Card, Near, What},
     color::{Lines, Picked},
     command,
     document::Color,
@@ -65,6 +66,8 @@ struct Running {
 
 struct App {
     tray: Tray,
+    /// Where the last thing was that was copied from the screen.
+    near: Near,
     /// The colors in the menu.
     picked: Picked,
     capture: Capture,
@@ -136,6 +139,7 @@ pub fn run(after_restart: bool, request: Option<Request>) {
     }
     APP.set(Some(App {
         tray,
+        near: Near::default(),
         picked: Picked::default(),
         capture: Capture::Idle,
         recording: None,
@@ -341,6 +345,7 @@ fn answer(request: Request) {
         Request::Timer(wish) => timer::answer(wish),
         Request::History => show_history(Source::Copied),
         Request::Change => show_area(Request::Change),
+        Request::Colors => show_area(Request::Colors),
         Request::Ports => show_area(Request::Ports),
         Request::Rename => show_area(Request::Rename),
         Request::Password => show_area(Request::Password),
@@ -1037,7 +1042,6 @@ fn window_message(id: u32, message: FromWindow) {
         }
         // It closes now, and would end up in the picture.
         FromWindow::Do(request) => {
-            const CLOSING: u64 = 300;
             return after(CLOSING, move || {
                 rest(id);
                 answer(request);
@@ -1368,6 +1372,9 @@ fn start_capture_for(then: Then) {
 
 /// The token lets the capture screen have the keyboard on desktops that are strict about that.
 fn start_capture_with(then: Then, token: Option<String>) {
+    if end_card() {
+        return after(CLOSING, move || start_capture_with(then, token));
+    }
     timing::mark("trigger");
     if !then.only_reads() && (finish_scrolling() || stop_recording(false)) {
         return;
@@ -1431,9 +1438,18 @@ fn end_selecting() {
     with_app(|app| app.capture = Capture::Idle);
 }
 
+/// Where the last thing was that was copied from the screen.
+fn near() -> Near {
+    with_app(|app| app.near).unwrap_or_default()
+}
+
 /// Does what the user wants with the selection.
 fn selected(news: News, picture: Option<Picture>) {
     let (wish, place, scale) = match news {
+        News::Near(near) => {
+            with_app(|app| app.near = near);
+            return;
+        }
         News::Open => return rest_drawing(true),
         News::Selected => return prepare_editor(),
         News::SettingsChanged => return settings_changed(),
@@ -1453,14 +1469,20 @@ fn selected(news: News, picture: Option<Picture>) {
             let name = remember_color(color);
             end_selecting();
             return match clipboard::copy_text(&name) {
-                Ok(()) => tell(&format!("Copied {name}")),
+                Ok(()) => {
+                    // Without the tool, there is nothing more to do with it.
+                    let what = settings()
+                        .color_picker
+                        .then(|| What::Color(name.clone(), color));
+                    show_card(what, near(), &format!("Copied {name}"));
+                }
                 Err(reason) => say("The color could not be copied", reason),
             };
         }
         News::Measured(size) => {
             end_selecting();
             return match clipboard::copy_text(&size) {
-                Ok(()) => tell(&format!("Copied {size}")),
+                Ok(()) => show_card(What::of_size(&size), near(), &format!("Copied {size}")),
                 Err(reason) => say("The size could not be copied", reason),
             };
         }
@@ -1480,7 +1502,7 @@ fn selected(news: News, picture: Option<Picture>) {
         select::Wish::Text => {
             end_selecting();
             drop(next_editor);
-            return copy_text_in(picture);
+            return copy_text_in(picture, near());
         }
         select::Wish::Pin => {
             end_selecting();
@@ -1526,7 +1548,7 @@ fn selected(news: News, picture: Option<Picture>) {
 }
 
 /// Copies the text or the QR code in the picture.
-fn copy_text_in(picture: Picture) {
+fn copy_text_in(picture: Picture, near: Near) {
     if settings().confirmations {
         // It stays until there is an answer.
         let timer = show_notice("Reading the text…");
@@ -1538,18 +1560,21 @@ fn copy_text_in(picture: Picture) {
         });
     }
     reader::read(picture, move |answer| {
-        run_soon(move || text_arrived(answer))
+        run_soon(move || text_arrived(near, answer))
     });
 }
 
-fn text_arrived(answer: Result<Found, String>) {
+fn text_arrived(near: Near, answer: Result<Found, String>) {
     with_app(|app| {
         app.timer += 1;
         app.notice = None;
     });
     match answer {
         Ok(found) => match found.text().map(clipboard::copy_text) {
-            Some(Ok(())) => tell(&found.says()),
+            Some(Ok(())) => {
+                let text = found.says();
+                show_card(What::of_text(found), near, &text);
+            }
             // Otherwise it would look as if something was copied.
             None => tell_always(&found.says()),
             Some(Err(reason)) => say("The text could not be copied", reason),
@@ -1937,6 +1962,43 @@ fn tell(text: &str) {
     if settings().confirmations {
         tell_always(text);
     }
+}
+
+/// Until a window is off the screen, in milliseconds.
+const CLOSING: u64 = 300;
+
+/// Shows what was copied and what can be done with it, next to where it is. Without such a card, a short text
+/// says it, and while a recording runs, because the card would be in the video.
+fn show_card(what: Option<What>, near: Near, text: &str) {
+    if !settings().confirmations {
+        return;
+    }
+    let is_recording = with_app(|app| app.recording.is_some()) == Some(true);
+    let can_show = !is_recording && drawing::problem_now().is_none();
+    let Some(what) = what.filter(|_| can_show) else {
+        return tell(text);
+    };
+    end_card();
+    match link::open("card", HANDLER) {
+        Ok(window) => {
+            window.send(&ToWindow::Card(Card { what, near }));
+            with_app(|app| app.windows.push((window, "card")));
+        }
+        Err(_) => tell(text),
+    }
+}
+
+/// Takes the card away. It would be in the next picture.
+fn end_card() -> bool {
+    let window = with_app(|app| {
+        let at = app.windows.iter().position(|(_, kind)| *kind == "card")?;
+        Some(app.windows.remove(at).0)
+    });
+    let window = window.flatten();
+    if let Some(window) = &window {
+        window.end();
+    }
+    window.is_some()
 }
 
 /// Shows it until something else takes its place.

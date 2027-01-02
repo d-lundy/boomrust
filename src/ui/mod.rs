@@ -1,5 +1,6 @@
 //! The windows, drawn with GPUI. Each runs in a process of its own.
 
+mod card;
 mod controls;
 mod convert;
 mod draw;
@@ -157,6 +158,7 @@ pub fn run(kind: &str) {
                     },
                 ),
                 "draw" => draw::open(cx),
+                "card" => card::open(outside, cx),
                 "trim" => open_panel(
                     "Edit Recording",
                     size(px(trim::WIDTH), px(trim::HEIGHT)),

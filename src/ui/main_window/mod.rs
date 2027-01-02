@@ -348,6 +348,10 @@ impl MainWindow {
                 self.show_part(Part::Passwords, window, cx);
                 return true;
             }
+            Request::Colors => {
+                self.go_to(Area::Colors, cx);
+                return true;
+            }
             Request::History | Request::Change => {
                 self.show_part(Part::History, window, cx);
                 self.show_newest_copy(cx);

@@ -31,6 +31,7 @@ use objc2_screen_capture_kit::{
 
 use super::timing;
 use crate::core::{
+    card::Near,
     picture::Picture,
     recording::Recording,
     selection::{PixelRect, PointRect},
@@ -71,6 +72,21 @@ impl Shot {
             ),
             NSSize::new(points.width, points.height),
         )
+    }
+
+    /// The same for a window of another process.
+    pub fn near(&self, area: PixelRect) -> Near {
+        let size = self.frame.size;
+        Near {
+            display: self.display.into(),
+            screen: PointRect {
+                x: 0.0,
+                y: 0.0,
+                width: size.width,
+                height: size.height,
+            },
+            area: area.to_points(self.scale),
+        }
     }
 
     pub fn pixels(&self) -> (u32, u32) {

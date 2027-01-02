@@ -133,6 +133,9 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
   white to nearly black, the last twelve colors, and the contrast of white and black text on it, in numbers and in words. Clicking a
   shade or a color shows all of that for it. For the keyboard, the shades are one group and the last colors another, and `Return` copies.
 - A color can also be picked while a recording runs.
+- A card next to the pixel shows the color that was copied, and leads to the area Colors or to the next color.
+- Such a card, also of the ruler and of Copy text, goes away after 8 seconds unless the pointer is on it. It never takes the keyboard
+  and is in no picture or recording of boomrust. Without confirmations there is none.
 - The menu has the last eight colors, each with a small square. Choosing one copies it again and moves it to the top. A line
   below shows the contrast of the top two, as WCAG 2 defines it and never rounded up, and whether it is enough for text.
 - They are only in memory, and gone when boomrust quits or the tool is turned off.
@@ -146,6 +149,7 @@ Which of these were really tried is in the [measurements](docs/measurements.md#n
 - Dragging measures the area instead, and copies its size when the button goes up.
 - Sizes are in pixels. Or they are in points, as apps and web pages count on a display with a scale.
 - It also works while a recording runs. Nothing but the size is kept.
+- A card next to what was measured shows the size. Its buttons copy only the width or the height, or measure again.
 
 ### Copy and save
 
@@ -180,6 +184,7 @@ A selection or an edited picture can stay on top of all windows. It can be moved
 
 - It is off at first. The menu, a shortcut of its own or the command line starts it. The user selects an area or a window,
   and its text is on the clipboard. boomrust says how many lines it copied, or that it found nothing.
+- A card next to the area shows the text, up to five lines of it. Its buttons copy it as one line, change it, or select again.
 - If there is a QR code in the area, what it says is copied instead. boomrust shows it, but never opens a link from it.
 - It also works while a recording runs. The editor can copy the text of a picture, too, also with this tool off.
 - Text is read with the system's own engine. boomrust downloads nothing. Linux has no engine of its own, so boomrust uses

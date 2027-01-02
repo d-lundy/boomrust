@@ -429,24 +429,9 @@ impl X11 {
     /// Puts the newest window of this process exactly there, and gives it the keyboard if wanted. No window
     /// manager does it for a window like this. Returns false while the window can't be seen yet.
     pub fn cover_with_newest(&self, area: PointRect, has_keyboard: bool) -> bool {
-        let own = std::process::id();
-        let children = self.connection.query_tree(self.screen.root).ok();
-        let Some(tree) = children.and_then(|cookie| cookie.reply().ok()) else {
-            return true;
-        };
-        let is_own = |window: &&Window| {
-            let kind = AtomEnum::CARDINAL;
-            self.numbers(**window, self.atoms._NET_WM_PID, kind) == [own]
-        };
-        // From the bottom to the top.
-        let Some(&window) = tree.children.iter().rev().find(is_own) else {
+        let Some(window) = self.newest() else {
             return false;
         };
-        let look = self.connection.get_window_attributes(window).ok();
-        let look = look.and_then(|cookie| cookie.reply().ok());
-        if look.is_none_or(|look| look.map_state != MapState::VIEWABLE) {
-            return false;
-        }
         let place = ConfigureWindowAux::new()
             .x(area.x as i32)
             .y(area.y as i32)
@@ -462,6 +447,38 @@ impl X11 {
         // Waits for the answer, because the connection ends with this.
         let _ = self.connection.sync();
         true
+    }
+
+    /// Moves it to where `place` says, which gets its size. Returns whether it was there already.
+    pub fn move_newest(&self, place: impl Fn((i32, i32)) -> (i32, i32)) -> bool {
+        let Some(window) = self.newest() else {
+            return false;
+        };
+        let size = self.connection.get_geometry(window).ok();
+        let Some(size) = size.and_then(|cookie| cookie.reply().ok()) else {
+            return false;
+        };
+        let (x, y) = place((size.width.into(), size.height.into()));
+        let place = ConfigureWindowAux::new().x(x).y(y);
+        let _ = self.connection.configure_window(window, &place);
+        let _ = self.connection.sync();
+        true
+    }
+
+    /// The window of this process that is on top, once it can be seen.
+    fn newest(&self) -> Option<Window> {
+        let own = std::process::id();
+        let tree = self.connection.query_tree(self.screen.root).ok()?;
+        let tree = tree.reply().ok()?;
+        let is_own = |window: &&Window| {
+            let kind = AtomEnum::CARDINAL;
+            self.numbers(**window, self.atoms._NET_WM_PID, kind) == [own]
+        };
+        // From the bottom to the top.
+        let window = *tree.children.iter().rev().find(is_own)?;
+        let look = self.connection.get_window_attributes(window).ok()?;
+        let look = look.reply().ok()?;
+        (look.map_state == MapState::VIEWABLE).then_some(window)
     }
 
     /// Where the visible windows are, from front to back.
